@@ -872,10 +872,30 @@ body.is-mobile-device #controls {
 .dash-btn {
     background: rgba(14, 165, 233, 0.9);
 }
-/* Trên điện thoại: dời Túi đồ lên mép trên để không bị 2 vòng xoay che khuất */
+/* TỰ ĐỘNG XOAY NGANG & CĂN CHỈNH GIAO DIỆN TRÊN ĐIỆN THOẠI */
+body.is-mobile-device.force-landscape-css {
+    overflow: hidden;
+    background: #000000;
+}
+
+body.is-mobile-device.force-landscape-css #game {
+    position: fixed !important;
+    top: 50% !important;
+    left: 50% !important;
+    width: 100vh !important;
+    height: 100vw !important;
+    transform: translate(-50%, -50%) rotate(90deg) !important;
+    transform-origin: center center !important;
+}
+
+body.force-landscape-css .joy-zone,
+body.force-landscape-css .mobile-action-btns {
+    position: absolute !important;
+}
+
 body.is-mobile-device #inventoryWrapper {
     top: 8px !important;
     bottom: auto !important;
-    transform: translateX(-50%) scale(0.78) !important;
+    transform: translateX(-50%) scale(0.76) !important;
     transform-origin: top center !important;
 }
