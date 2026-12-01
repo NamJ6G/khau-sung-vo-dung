@@ -5041,6 +5041,7 @@ function updateOnlineSync(dt) {
 
 offlineBtn.addEventListener("click", () => {
     ensureAudio();
+    enterLandscapeMode();
     isOnline = false;
     isRoomHost = false;
     currentRoom = null;
@@ -5280,9 +5281,9 @@ if (socket) {
     });
 }
 /* =======================
-   XỬ LÝ ĐIỀU KHIỂN CẢM ỨNG ĐA ĐIỂM TRÊN ĐIỆN THOẠI
+   XỬ LÝ ĐIỀU KHIỂN CẢM ỨNG ĐA ĐIỂM & TỰ ĐỘNG XOAY NGANG TRÊN ĐIỆN THOẠI
 ======================= */
-const isTouchDevice = ("ontouchstart" in window) || navigator.maxTouchPoints > 0;
+const isTouchDevice = ("ontouchstart" in window) || (navigator.maxTouchPoints > 0);
 const mobileControlsEl = document.getElementById("mobileControls");
 const joyMoveZone = document.getElementById("joyMoveZone");
 const joyMoveKnob = document.getElementById("joyMoveKnob");
@@ -5298,7 +5299,27 @@ const mobileInput = {
     aimTouchId: null
 };
 
+async function enterLandscapeMode() {
+    if (!isTouchDevice) return;
+    try {
+        const docEl = document.documentElement;
+        if (!document.fullscreenElement && docEl.requestFullscreen) {
+            await docEl.requestFullscreen();
+        } else if (!document.webkitFullscreenElement && docEl.webkitRequestFullscreen) {
+            await docEl.webkitRequestFullscreen();
+        }
+        if (screen.orientation && screen.orientation.lock) {
+            await screen.orientation.lock("landscape");
+        }
+    } catch (err) {
+        if (window.innerHeight > window.innerWidth) {
+            showToast("Hãy xoay ngang điện thoại để chơi dễ hơn!", "#facc15");
+        }
+    }
+}
+
 if (isTouchDevice && mobileControlsEl) {
+    document.body.classList.add("is-mobile-device");
     mobileControlsEl.classList.remove("hidden");
 
     const handleJoystickTouch = (zone, knob, touch, isMove) => {
@@ -5320,11 +5341,11 @@ if (isTouchDevice && mobileControlsEl) {
         if (isMove) {
             mobileInput.moveX = dx / maxR;
             mobileInput.moveY = dy / maxR;
-            keys["KeyA"] = mobileInput.moveX < -0.25;
-            keys["KeyD"] = mobileInput.moveX > 0.25;
-            keys["KeyW"] = mobileInput.moveY < -0.25;
-            keys["KeyS"] = mobileInput.moveY > 0.25;
-        } else if (dist > 8) {
+            keys["KeyA"] = mobileInput.moveX < -0.22;
+            keys["KeyD"] = mobileInput.moveX > 0.22;
+            keys["KeyW"] = mobileInput.moveY < -0.22;
+            keys["KeyS"] = mobileInput.moveY > 0.22;
+        } else if (dist > 6) {
             player.angle = Math.atan2(dy, dx);
         }
     };
@@ -5347,30 +5368,37 @@ if (isTouchDevice && mobileControlsEl) {
     joyMoveZone.addEventListener("touchstart", (e) => {
         e.preventDefault();
         ensureAudio();
-        const t = e.changedTouches;
+        const t = e.changedTouches[0];
+        if (!t) return;
         mobileInput.moveTouchId = t.identifier;
         handleJoystickTouch(joyMoveZone, joyMoveKnob, t, true);
     }, { passive: false });
 
     joyMoveZone.addEventListener("touchmove", (e) => {
         e.preventDefault();
-        for (const t of e.changedTouches) {
+        for (let i = 0; i < e.changedTouches.length; i++) {
+            const t = e.changedTouches[i];
             if (t.identifier === mobileInput.moveTouchId) {
                 handleJoystickTouch(joyMoveZone, joyMoveKnob, t, true);
             }
         }
     }, { passive: false });
 
-    joyMoveZone.addEventListener("touchend", (e) => {
-        for (const t of e.changedTouches) {
-            if (t.identifier === mobileInput.moveTouchId) resetJoystick(joyMoveKnob, true);
+    const endMoveTouch = (e) => {
+        for (let i = 0; i < e.changedTouches.length; i++) {
+            if (e.changedTouches[i].identifier === mobileInput.moveTouchId) {
+                resetJoystick(joyMoveKnob, true);
+            }
         }
-    });
+    };
+    joyMoveZone.addEventListener("touchend", endMoveTouch);
+    joyMoveZone.addEventListener("touchcancel", endMoveTouch);
 
     joyAimZone.addEventListener("touchstart", (e) => {
         e.preventDefault();
         ensureAudio();
-        const t = e.changedTouches;
+        const t = e.changedTouches[0];
+        if (!t) return;
         mobileInput.aimTouchId = t.identifier;
         handleJoystickTouch(joyAimZone, joyAimKnob, t, false);
         useClick();
@@ -5378,18 +5406,23 @@ if (isTouchDevice && mobileControlsEl) {
 
     joyAimZone.addEventListener("touchmove", (e) => {
         e.preventDefault();
-        for (const t of e.changedTouches) {
+        for (let i = 0; i < e.changedTouches.length; i++) {
+            const t = e.changedTouches[i];
             if (t.identifier === mobileInput.aimTouchId) {
                 handleJoystickTouch(joyAimZone, joyAimKnob, t, false);
             }
         }
     }, { passive: false });
 
-    joyAimZone.addEventListener("touchend", (e) => {
-        for (const t of e.changedTouches) {
-            if (t.identifier === mobileInput.aimTouchId) resetJoystick(joyAimKnob, false);
+    const endAimTouch = (e) => {
+        for (let i = 0; i < e.changedTouches.length; i++) {
+            if (e.changedTouches[i].identifier === mobileInput.aimTouchId) {
+                resetJoystick(joyAimKnob, false);
+            }
         }
-    });
+    };
+    joyAimZone.addEventListener("touchend", endAimTouch);
+    joyAimZone.addEventListener("touchcancel", endAimTouch);
 
     btnMobileSprint.addEventListener("touchstart", (e) => {
         e.preventDefault();
