@@ -5048,7 +5048,6 @@ function updateOnlineSync(dt) {
 offlineBtn.addEventListener("click", () => {
     ensureAudio();
         document.body.classList.add("mobile-in-game");
-    enterLandscapeMode();
     isOnline = false;
     isRoomHost = false;
     currentRoom = null;
