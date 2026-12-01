@@ -2781,7 +2781,10 @@ function updatePlayer(dt) {
     // Góc ngắm theo chuột
     mouse.worldX = player.x + (mouse.x - canvas.width * 0.5);
     mouse.worldY = player.y + (mouse.y - canvas.height * 0.5);
-    player.angle = Math.atan2(mouse.worldY - player.y, mouse.worldX - player.x);
+        if (!isTouchDevice) {
+        player.angle = Math.atan2(mouse.worldY - player.y, mouse.worldX - player.x);
+    }
+
 
     // Trang bị Súng Phụ: tự bắn 1 viên đạn mỗi giây
     const autoGunCount = countEffectiveEquip("common_gun");
@@ -5275,4 +5278,133 @@ if (socket) {
         showToast(reason || "Trận đấu kết thúc!", "#ef4444");
         endGame(false);
     });
+}
+/* =======================
+   XỬ LÝ ĐIỀU KHIỂN CẢM ỨNG ĐA ĐIỂM TRÊN ĐIỆN THOẠI
+======================= */
+const isTouchDevice = ("ontouchstart" in window) || navigator.maxTouchPoints > 0;
+const mobileControlsEl = document.getElementById("mobileControls");
+const joyMoveZone = document.getElementById("joyMoveZone");
+const joyMoveKnob = document.getElementById("joyMoveKnob");
+const joyAimZone = document.getElementById("joyAimZone");
+const joyAimKnob = document.getElementById("joyAimKnob");
+const btnMobileSprint = document.getElementById("btnMobileSprint");
+const btnMobileDash = document.getElementById("btnMobileDash");
+
+const mobileInput = {
+    moveX: 0,
+    moveY: 0,
+    moveTouchId: null,
+    aimTouchId: null
+};
+
+if (isTouchDevice && mobileControlsEl) {
+    mobileControlsEl.classList.remove("hidden");
+
+    const handleJoystickTouch = (zone, knob, touch, isMove) => {
+        const rect = zone.getBoundingClientRect();
+        const cx = rect.left + rect.width * 0.5;
+        const cy = rect.top + rect.height * 0.5;
+        const maxR = rect.width * 0.42;
+
+        let dx = touch.clientX - cx;
+        let dy = touch.clientY - cy;
+        const dist = Math.hypot(dx, dy);
+        if (dist > maxR) {
+            dx = (dx / dist) * maxR;
+            dy = (dy / dist) * maxR;
+        }
+
+        knob.style.transform = `translate(${dx}px, ${dy}px)`;
+
+        if (isMove) {
+            mobileInput.moveX = dx / maxR;
+            mobileInput.moveY = dy / maxR;
+            keys["KeyA"] = mobileInput.moveX < -0.25;
+            keys["KeyD"] = mobileInput.moveX > 0.25;
+            keys["KeyW"] = mobileInput.moveY < -0.25;
+            keys["KeyS"] = mobileInput.moveY > 0.25;
+        } else if (dist > 8) {
+            player.angle = Math.atan2(dy, dx);
+        }
+    };
+
+    const resetJoystick = (knob, isMove) => {
+        knob.style.transform = "translate(0px, 0px)";
+        if (isMove) {
+            mobileInput.moveX = 0;
+            mobileInput.moveY = 0;
+            mobileInput.moveTouchId = null;
+            keys["KeyA"] = false;
+            keys["KeyD"] = false;
+            keys["KeyW"] = false;
+            keys["KeyS"] = false;
+        } else {
+            mobileInput.aimTouchId = null;
+        }
+    };
+
+    joyMoveZone.addEventListener("touchstart", (e) => {
+        e.preventDefault();
+        ensureAudio();
+        const t = e.changedTouches;
+        mobileInput.moveTouchId = t.identifier;
+        handleJoystickTouch(joyMoveZone, joyMoveKnob, t, true);
+    }, { passive: false });
+
+    joyMoveZone.addEventListener("touchmove", (e) => {
+        e.preventDefault();
+        for (const t of e.changedTouches) {
+            if (t.identifier === mobileInput.moveTouchId) {
+                handleJoystickTouch(joyMoveZone, joyMoveKnob, t, true);
+            }
+        }
+    }, { passive: false });
+
+    joyMoveZone.addEventListener("touchend", (e) => {
+        for (const t of e.changedTouches) {
+            if (t.identifier === mobileInput.moveTouchId) resetJoystick(joyMoveKnob, true);
+        }
+    });
+
+    joyAimZone.addEventListener("touchstart", (e) => {
+        e.preventDefault();
+        ensureAudio();
+        const t = e.changedTouches;
+        mobileInput.aimTouchId = t.identifier;
+        handleJoystickTouch(joyAimZone, joyAimKnob, t, false);
+        useClick();
+    }, { passive: false });
+
+    joyAimZone.addEventListener("touchmove", (e) => {
+        e.preventDefault();
+        for (const t of e.changedTouches) {
+            if (t.identifier === mobileInput.aimTouchId) {
+                handleJoystickTouch(joyAimZone, joyAimKnob, t, false);
+            }
+        }
+    }, { passive: false });
+
+    joyAimZone.addEventListener("touchend", (e) => {
+        for (const t of e.changedTouches) {
+            if (t.identifier === mobileInput.aimTouchId) resetJoystick(joyAimKnob, false);
+        }
+    });
+
+    btnMobileSprint.addEventListener("touchstart", (e) => {
+        e.preventDefault();
+        ensureAudio();
+        mouse.right = true;
+    }, { passive: false });
+
+    btnMobileSprint.addEventListener("touchend", (e) => {
+        e.preventDefault();
+        mouse.right = false;
+    }, { passive: false });
+
+    btnMobileDash.addEventListener("touchstart", (e) => {
+        e.preventDefault();
+        ensureAudio();
+        useDashSkill();
+    }, { passive: false });
 }
