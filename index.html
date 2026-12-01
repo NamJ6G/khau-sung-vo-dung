@@ -52,9 +52,38 @@
                     </button>
                 </div>
 
-                <button id="backMenuBtn" class="back-btn">
-                    QUAY LẠI
-                </button>
+             <div id="roomLobby" class="hidden">
+    <h2>PHÒNG CHỜ</h2>
+    <p>Mã phòng: <strong id="currentRoomCode"></strong></p>
+    <p>Số người: <strong id="roomPlayerCount">1/6</strong></p>
+    <p id="roomStatus">Đang chờ người chơi...</p>
+
+    <button id="startGameBtn" class="menu-btn hidden">
+        BẮT ĐẦU TRẬN ĐẤU
+    </button>
+</div>
+
+
+<div id="roomLobby" class="hidden">
+    <h2>PHÒNG CHỜ</h2>
+
+    <p>Mã phòng: <strong id="currentRoomCode"></strong></p>
+
+    <p>Số người:
+        <strong id="roomPlayerCount">1/6</strong>
+    </p>
+
+    <p id="roomStatus">Đang chờ người chơi...</p>
+
+    <button id="startGameBtn" class="menu-btn hidden">
+        BẮT ĐẦU TRẬN ĐẤU
+    </button>
+</div>
+
+<button id="backMenuBtn" class="back-btn">
+    QUAY LẠI
+</button>
+
             </div>
         </div>
         <canvas id="gameCanvas"></canvas>
