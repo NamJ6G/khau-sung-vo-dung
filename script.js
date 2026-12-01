@@ -2014,7 +2014,8 @@ function spawnEnemyOfType(type) {
     }
 
     const angle = Math.random() * Math.PI * 2;
-    const dist = Math.max(canvas.width, canvas.height) * 0.65 + 80;
+ const zoom = getCameraZoom();
+const dist = (Math.max(canvas.width, canvas.height) / zoom) * 0.65 + 90;
     const x = player.x + Math.cos(angle) * dist;
     const y = player.y + Math.sin(angle) * dist;
      const pactHpMult = (skillLevels.devil_pact || 0) > 0 ? 2 : 1;
@@ -2785,8 +2786,10 @@ function updatePlayer(dt) {
     }
 
     // Góc ngắm theo chuột
-    mouse.worldX = player.x + (mouse.x - canvas.width * 0.5);
-    mouse.worldY = player.y + (mouse.y - canvas.height * 0.5);
+    const zoom = getCameraZoom();
+mouse.worldX = player.x + (e.clientX - canvas.width * 0.5) / zoom;
+mouse.worldY = player.y + (e.clientY - canvas.height * 0.5) / zoom;
+
         if (!isTouchDevice) {
         player.angle = Math.atan2(mouse.worldY - player.y, mouse.worldX - player.x);
     }
@@ -4223,9 +4226,10 @@ function drawBossIndicators() {
         targets.push({ x: sansBoss.x, y: sansBoss.y, name: sansBoss.name || "SANS", color: "#38bdf8" });
     }
     if (targets.length === 0) return;
+const zoom = getCameraZoom();
+const dx = (bossObj.x - player.x) * zoom;
+const dy = (bossObj.y - player.y) * zoom;
 
-    const halfW = canvas.width * 0.5;
-    const halfH = canvas.height * 0.5;
     const margin = 46;
 
     targets.forEach((bossObj) => {
@@ -4405,14 +4409,21 @@ function drawSansDeathCutscene() {
 
     ctx.restore();
 }
+function getCameraZoom() {
+    return isTouchDevice ? 0.68 : 1.0;
+}
 
 function drawWorld() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-    const camX = player.x - canvas.width * 0.5;
-    const camY = player.y - canvas.height * 0.5;
+    const zoom = getCameraZoom();
+    const viewW = canvas.width / zoom;
+    const viewH = canvas.height / zoom;
+    const camX = player.x - viewW * 0.5;
+    const camY = player.y - viewH * 0.5;
 
     ctx.save();
+    ctx.scale(zoom, zoom);
     ctx.translate(-camX, -camY);
 
     // Lưới nền bản đồ
