@@ -4478,6 +4478,7 @@ if (restartBtn) {
 // ============================================
 
 // ============================================
+
 // MENU CHÍNH + KẾT NỐI ONLINE
 // ============================================
 
@@ -4485,6 +4486,7 @@ const socket = io();
 
 const mainMenu = $('mainMenu');
 const onlineMenu = $('onlineMenu');
+const roomLobby = $('roomLobby');
 
 const offlineBtn = $('offlineBtn');
 const onlineBtn = $('onlineBtn');
@@ -4493,10 +4495,36 @@ const createRoomBtn = $('createRoomBtn');
 const joinRoomBtn = $('joinRoomBtn');
 const roomCodeInput = $('roomCodeInput');
 
+const currentRoomCode = $('currentRoomCode');
+const roomPlayerCount = $('roomPlayerCount');
+const roomStatus = $('roomStatus');
+const startGameBtn = $('startGameBtn');
+
+let isRoomHost = false;
+let currentOnlineRoom = null;
+
+// MỞ PHÒNG CHỜ
+function showRoomLobby(code) {
+    currentOnlineRoom = code;
+
+    mainMenu.classList.add('hidden');
+    onlineMenu.classList.remove('hidden');
+    roomLobby.classList.remove('hidden');
+
+    currentRoomCode.textContent = code;
+
+    createRoomBtn.classList.add('hidden');
+    roomCodeInput.parentElement.classList.add('hidden');
+    backMenuBtn.classList.add('hidden');
+
+    roomStatus.textContent = 'Đang chờ người chơi...';
+}
+
 // CHƠI OFFLINE
 offlineBtn.addEventListener('click', () => {
     mainMenu.classList.add('hidden');
     onlineMenu.classList.add('hidden');
+    roomLobby.classList.add('hidden');
 
     gameStarted = true;
     resetGame();
@@ -4524,13 +4552,16 @@ createRoomBtn.addEventListener('click', () => {
     socket.emit('createRoom');
 });
 
-// NHẬN MÃ PHÒNG
+// TẠO PHÒNG THÀNH CÔNG
 socket.on('roomCreated', data => {
-    alert(
-        'TẠO PHÒNG THÀNH CÔNG!\n' +
-        'Mã phòng: ' + data.code +
-        '\nSố người: 1/6'
-    );
+    isRoomHost = true;
+
+    showRoomLobby(data.code);
+
+    startGameBtn.classList.remove('hidden');
+
+    roomPlayerCount.textContent = '1/6';
+    roomStatus.textContent = 'Bạn là chủ phòng!';
 });
 
 // THAM GIA PHÒNG
@@ -4542,12 +4573,69 @@ joinRoomBtn.addEventListener('click', () => {
         return;
     }
 
+    if (!socket.connected) {
+        alert('Chưa kết nối được máy chủ!');
+        return;
+    }
+
     socket.emit('joinRoom', code);
 });
 
 // THAM GIA THÀNH CÔNG
 socket.on('roomJoined', data => {
-    alert('ĐÃ VÀO PHÒNG: ' + data.code);
+    isRoomHost = false;
+
+    showRoomLobby(data.code);
+
+    startGameBtn.classList.add('hidden');
+
+    roomStatus.textContent = 'Đang chờ chủ phòng bắt đầu...';
+});
+
+// CẬP NHẬT SỐ NGƯỜI
+socket.on('playerList', data => {
+    roomPlayerCount.textContent =
+        data.players + '/' + data.maxPlayers;
+
+    if (data.hostId === socket.id) {
+        isRoomHost = true;
+        startGameBtn.classList.remove('hidden');
+        roomStatus.textContent = 'Bạn là chủ phòng!';
+    } else {
+        isRoomHost = false;
+        startGameBtn.classList.add('hidden');
+        roomStatus.textContent = 'Đang chờ chủ phòng bắt đầu...';
+    }
+});
+
+// CHỦ PHÒNG BẤM BẮT ĐẦU
+startGameBtn.addEventListener('click', () => {
+    if (!isRoomHost) {
+        alert('Chỉ chủ phòng mới được bắt đầu!');
+        return;
+    }
+
+    socket.emit('startGame');
+});
+
+// NHẬN LỆNH BẮT ĐẦU TỪ MÁY CHỦ
+socket.on('gameStarted', data => {
+    gameStarted = true;
+
+    mainMenu.classList.add('hidden');
+    onlineMenu.classList.add('hidden');
+    roomLobby.classList.add('hidden');
+
+    resetGame();
+});
+
+// CHUYỂN QUYỀN CHỦ PHÒNG
+socket.on('roomHost', data => {
+    if (data.isHost) {
+        isRoomHost = true;
+        startGameBtn.classList.remove('hidden');
+        roomStatus.textContent = 'Bạn đã trở thành chủ phòng!';
+    }
 });
 
 // LỖI PHÒNG
@@ -4555,10 +4643,9 @@ socket.on('roomError', message => {
     alert(message);
 });
 
-// CẬP NHẬT SỐ NGƯỜI
-socket.on('playerList', data => {
-    console.log('Số người trong phòng:', data.players + '/' + data.maxPlayers);
-});
+// ============================================
+// 45. VÒNG LẶP GAME
+// ============================================
 
 // ============================================
 // 45. VÒNG LẶP GAME
