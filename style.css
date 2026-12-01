@@ -795,35 +795,34 @@ canvas {
     pointer-events: none;
 }
 
-@media (hover: none) and (pointer: coarse) {
-    #mobileControls:not(.hidden) {
-        display: block;
-    }
-    #controls {
-        display: none !important;
-    }
+body.is-mobile-device #mobileControls:not(.hidden) {
+    display: block;
+}
+
+body.is-mobile-device #controls {
+    display: none !important;
 }
 
 .joy-zone {
     position: fixed;
-    bottom: 24px;
+    bottom: 22px;
     width: 118px;
     height: 118px;
     border-radius: 50%;
-    background: rgba(15, 23, 42, 0.45);
-    border: 2px solid rgba(56, 189, 248, 0.45);
+    background: rgba(15, 23, 42, 0.5);
+    border: 2px solid rgba(56, 189, 248, 0.55);
     pointer-events: auto;
     touch-action: none;
     z-index: 40;
 }
 
 .left-joy {
-    left: 24px;
+    left: 22px;
 }
 
 .right-joy {
-    right: 24px;
-    border-color: rgba(250, 204, 21, 0.5);
+    right: 22px;
+    border-color: rgba(250, 204, 21, 0.6);
 }
 
 .joy-knob {
@@ -835,19 +834,19 @@ canvas {
     margin-left: -23px;
     margin-top: -23px;
     border-radius: 50%;
-    background: rgba(56, 189, 248, 0.75);
+    background: rgba(56, 189, 248, 0.8);
     border: 2px solid #ffffff;
     pointer-events: none;
 }
 
 .aim-knob {
-    background: rgba(250, 204, 21, 0.8);
+    background: rgba(250, 204, 21, 0.85);
 }
 
 .mobile-action-btns {
     position: fixed;
-    right: 28px;
-    bottom: 156px;
+    right: 26px;
+    bottom: 152px;
     display: flex;
     flex-direction: column;
     gap: 10px;
@@ -867,9 +866,9 @@ canvas {
 }
 
 .sprint-btn {
-    background: rgba(234, 179, 8, 0.8);
+    background: rgba(234, 179, 8, 0.85);
 }
 
 .dash-btn {
-    background: rgba(14, 165, 233, 0.85);
+    background: rgba(14, 165, 233, 0.9);
 }
