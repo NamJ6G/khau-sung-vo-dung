@@ -202,6 +202,8 @@ let isOnline = false;
 let isRoomHost = false;
 let currentRoom = null;
 let onlineDifficulty = 1;
+let offlineDifficulty = "normal";
+const offlineDifficultySelect = document.getElementById("offlineDifficultySelect");
 const remotePlayers = {};
 let lastStateSentAt = 0;
 let lastWorldSyncAt = 0;
@@ -351,6 +353,8 @@ const PASSIVE_SKILLS = [
             "3 sao: Mỗi 7 mạng hồi 0,25 HP (không hồi chiêu)."
         ]
     },
+        
+
     {
         id: "streak",
         name: "Chuỗi",
@@ -361,19 +365,20 @@ const PASSIVE_SKILLS = [
             "3 sao: Mỗi mạng liên tiếp +1,5% sát thương (reset sau 1,5s)."
         ]
     }
+    
 ];
 
 const ACTIVE_SKILLS = [
-    {
+        {
         id: "click",
         name: "Click to win",
         type: "Chủ động",
+        maxLevel: 1,
         desc: [
-            "1 sao: Kích hoạt để nhấn chuột trái xả đạn trong 4 giây (hồi 10s).",
-            "2 sao: Kích hoạt để xả đạn chuột trái trong 6 giây không hồi chiêu (hồi 10s).",
-            "3 sao: Xả đạn chuột trái 8 giây kèm tia sét đánh mục tiêu (hồi 10s)."
+            "1 sao: Không cần kích hoạt — nhấn chuột trái để bắn 1 viên đạn (hồi chiêu 0,25 giây)."
         ]
     },
+
     {
         id: "gatling",
         name: "Gatling",
@@ -1292,22 +1297,13 @@ window.addEventListener("mouseup", (e) => {
 });
 
 function useClick() {
-    if (activeEffects.clickToWin <= 0) return;
+    if ((skillLevels.click || 0) <= 0) return;
     if (combatState.clickCooldown > 0) return;
 
-    const lvl = activeEffects.clickToWinLevel || 1;
-    // 1 sao: hồi 0.15s | 2 sao & 3 sao: không hồi chiêu (0s)
-    combatState.clickCooldown = lvl === 1 ? 0.15 : 0;
-    shootBullet();
-
-    // 3 sao: kèm tia sét đánh mục tiêu gần chuột
-    if (lvl >= 3) {
-        const targets = getAllValidTargets(mouse.worldX, mouse.worldY, 220);
-        if (targets.length > 0) {
-            strikeTargetWithLightning(targets[0], 1, "#38bdf8");
-        }
-    }
+    combatState.clickCooldown = 0.25;
+    shootBullet(player.angle);
 }
+
 
 
 
@@ -1360,12 +1356,8 @@ function useActive(id) {
     const st = activeStates[id];
     if (!st || st.cooldown > 0) return;
 
-    if (id === "click") {
-        activeEffects.clickToWin = lvl === 1 ? 4 : lvl === 2 ? 6 : 8;
-        activeEffects.clickToWinLevel = lvl;
-        st.maxCooldown = 10;
-        st.cooldown = 10;
-    } else if (id === "gatling") {
+
+     else if (id === "gatling") {
         activeEffects.gatling = lvl === 1 ? 2 : lvl === 2 ? 4 : 6;
         activeEffects.gatlingLevel = lvl;
         st.maxCooldown = lvl === 3 ? 17 : 10;
@@ -1709,6 +1701,9 @@ function addScore(basePoints, rawDirect = false) {
         else if (scoreLvl === 2) gained *= 1.5;
         else if (scoreLvl === 3) gained *= 2.0;
     }
+        if (!isOnline && offlineDifficulty === "easy") {
+            gained *= 2.0;
+        }
 
     score = Math.round((score + gained) * 100) / 100;
     scoreEl.textContent = Math.floor(score);
@@ -1858,6 +1853,9 @@ function openBossRewardSelection() {
 /* =======================
    NHẬN SÁT THƯƠNG, KHIÊN, PHẬT TỔ & ÁO GIÁP ZEUS
 ======================= */
+    if (!isOnline && offlineDifficulty === "easy") {
+        amount *= 0.5;
+    }
 function damagePlayer(amount) {
     if (!player.alive || player.invuln > 0 || activeEffects.god > 0 || activeEffects.buddhaTimer > 0) {
         return;
@@ -1961,7 +1959,11 @@ function spawnEnemyOfType(type) {
     const dist = Math.max(canvas.width, canvas.height) * 0.65 + 80;
     const x = player.x + Math.cos(angle) * dist;
     const y = player.y + Math.sin(angle) * dist;
-    const mult = getDifficultyMultiplier();
+     const pactHpMult = (skillLevels.devil_pact || 0) > 0 ? 2 : 1;
+ const offlineHpMult = !isOnline ? (offlineDifficulty === "easy" ? 0.5 : offlineDifficulty === "hard" ? 2.0 : 1.0) : 1.0;
+ const offlineSpdMult = !isOnline && offlineDifficulty === "hard" ? 1.5 : 1.0;
+ const mult = getDifficultyMultiplier() * pactHpMult * offlineHpMult;
+
 
        const configs = {
         normal: { hp: 1, speed: 120, radius: 14, color: "#44ef69", points: 1, damage: 1 },
@@ -1988,7 +1990,7 @@ function spawnEnemyOfType(type) {
         y,
         hp: cfg.hp * mult,
         maxHp: cfg.hp * mult,
-        speed: cfg.speed,
+            speed: cfg.speed * offlineSpdMult,
         radius: cfg.radius,
         color: cfg.color,
         points: cfg.points,
@@ -2034,9 +2036,12 @@ function checkBossMilestones() {
 
 
 function spawnBoss(tier) {
-    const mult = getDifficultyMultiplier();
+    const offlineHpMult = !isOnline ? (offlineDifficulty === "easy" ? 0.5 : offlineDifficulty === "hard" ? 2.0 : 1.0) : 1.0;
+    const offlineSpdMult = !isOnline && offlineDifficulty === "hard" ? 1.5 : 1.0;
+    const mult = getDifficultyMultiplier() * offlineHpMult;
+
     const names = ["BẠO CHÚA ĐỎ", "PHÁP SƯ HẮC ÁM", "CHÚA TỂ PHÂN THÂN"];
-    const baseHp = tier === 1 ? 80 : tier === 2 ? 150 : 240;
+    const baseHp = tier === 1 ? 100 : tier === 2 ? 150 : 500;
 
     sfx.bossSpawn();
     showToast(`CẢNH BÁO: ${names[tier - 1] || "BOSS"} ĐÃ XUẤT HIỆN!`, "#ef4444");
@@ -2044,17 +2049,23 @@ function spawnBoss(tier) {
     bosses.push({
         id: Date.now() + Math.random(),
         tier,
+        splitStage: 0,
         name: names[tier - 1] || `BOSS ${tier}`,
         x: player.x + 360,
         y: player.y,
         hp: baseHp * mult,
         maxHp: baseHp * mult,
-        speed: 90 + tier * 10,
+        speed: (90 + tier * 10) * offlineSpdMult,
         radius: 36,
         color: tier === 1 ? "#dc2626" : tier === 2 ? "#9333ea" : "#0284c7",
         shootTimer: 1.5,
-        specialTimer: 4.0,
-        cloned: false,
+        summonTimer: 3.0,
+        dashCooldown: 3.0,
+        chargeTimer: 0,
+        dashTimer: 0,
+        dashVx: 0,
+        dashVy: 0,
+        dashBulletTimer: 0,
         isClone: false
     });
 }
@@ -2065,43 +2076,75 @@ function applyDamageToBoss(boss, damage) {
     sfx.hit();
     addFloatingText(boss.x, boss.y - 20, `-${Math.round(damage * 100) / 100}`, "#ff6b81");
 
-    // Boss thứ 3 khi máu dưới 50% tạo 3 bản sao, mỗi bản 100 HP
-    if (boss.tier === 3 && !boss.isClone && !boss.cloned && boss.hp > 0 && boss.hp <= boss.maxHp * 0.5) {
-        boss.cloned = true;
-        showToast("Chúa Tể Phân Thân tạo ra 3 bản sao (100 HP)!", "#38bdf8");
-        for (let i = 0; i < 3; i++) {
-            const ang = (Math.PI * 2 * i) / 3;
-            bosses.push({
-                id: Date.now() + Math.random() + i,
-                tier: 3,
-                name: "Bản Sao Boss",
-                x: boss.x + Math.cos(ang) * 90,
-                y: boss.y + Math.sin(ang) * 90,
-                hp: 100,
-                maxHp: 100,
-                speed: 120,
-                radius: 26,
-                color: "#38bdf8",
-                shootTimer: 1.4,
-                specialTimer: 5.0,
-                cloned: true,
-                isClone: true
-            });
-        }
-    }
-
     if (boss.hp <= 0) {
         const idx = bosses.indexOf(boss);
         if (idx !== -1) bosses.splice(idx, 1);
 
-        if (!boss.isClone) {
+        if (boss.tier === 3) {
+                     const offlineHpMult = !isOnline ? (offlineDifficulty === "easy" ? 0.5 : offlineDifficulty === "hard" ? 2.0 : 1.0) : 1.0;
+         const offlineSpdMult = !isOnline && offlineDifficulty === "hard" ? 1.5 : 1.0;
+
+            if (boss.splitStage === 0) {
+                // Boss 3 gốc (500 HP) chết -> tách ra 3 con 250 HP
+                showToast("Chúa Tể Phân Thân tách thành 3 bản sao (250 HP)!", "#38bdf8");
+                for (let i = 0; i < 3; i++) {
+                    const ang = (Math.PI * 2 * i) / 3;
+                    bosses.push({
+                        id: Date.now() + Math.random() + i,
+                        tier: 3,
+                        splitStage: 1,
+                        name: "Bản Sao Boss (Cấp 1)",
+                        x: boss.x + Math.cos(ang) * 85,
+                        y: boss.y + Math.sin(ang) * 85,
+                        hp: 250,
+                        maxHp: 250,
+                        speed: 115,
+                        radius: 28,
+                        color: "#0ea5e9",
+                        shootTimer: 1.5,
+                        summonTimer: 3.0,
+                        isClone: true
+                    });
+                }
+            } else if (boss.splitStage === 1) {
+                // 1 con 250 HP chết -> tách thành 3 con 100 HP
+                showToast("Bản sao 250 HP vỡ thành 3 bản sao nhỏ (100 HP)!", "#7dd3fc");
+                for (let i = 0; i < 3; i++) {
+                    const ang = (Math.PI * 2 * i) / 3;
+                    bosses.push({
+                        id: Date.now() + Math.random() + i,
+                        tier: 3,
+                        splitStage: 2,
+                        name: "Bản Sao Boss (Cấp 2)",
+                        x: boss.x + Math.cos(ang) * 65,
+                        y: boss.y + Math.sin(ang) * 65,
+                        hp: 100,
+                        maxHp: 100,
+                        speed: 125,
+                        radius: 21,
+                        color: "#38bdf8",
+                        shootTimer: 1.6,
+                        summonTimer: 3.0,
+                        isClone: true
+                    });
+                }
+            } else {
+                addScore(25);
+            }
+
+            // Chỉ khi TOÀN BỘ Boss 3 và các bản sao chết hết mới được nhận quà
+            const remainingTier3 = bosses.some((b) => b.tier === 3);
+            if (!remainingTier3) {
+                addScore(300);
+                openBossRewardSelection();
+            }
+        } else {
             addScore(100 * boss.tier);
             openBossRewardSelection();
-        } else {
-            addScore(25);
         }
     }
 }
+
 /* =======================
    BOSS SANS — UNDERTALE (MỐC 10.000 ĐIỂM)
 ======================= */
@@ -2128,8 +2171,8 @@ function spawnSansBoss() {
         name: "SANS",
         x: sansArena.cx,
         y: sansArena.cy - sansArena.halfH - 65,
-        hp: 500,
-        maxHp: 500,
+            hp: 500 * (!isOnline ? (offlineDifficulty === "easy" ? 0.5 : offlineDifficulty === "hard" ? 2.0 : 1.0) : 1.0),
+     maxHp: 500 * (!isOnline ? (offlineDifficulty === "easy" ? 0.5 : offlineDifficulty === "hard" ? 2.0 : 1.0) : 1.0),
         radius: 24,
         side: 0,
         moveDir: 1,
@@ -3392,8 +3435,6 @@ function updateEnemies(dt) {
         }
     }
 }
-
-
 function updateBosses(dt) {
     if (activeEffects.timestop > 0) return;
 
@@ -3401,13 +3442,106 @@ function updateBosses(dt) {
         const dx = player.x - b.x;
         const dy = player.y - b.y;
         const dist = Math.hypot(dx, dy) || 1;
-        b.x += (dx / dist) * b.speed * dt;
-        b.y += (dy / dist) * b.speed * dt;
+        const nx = dx / dist;
+        const ny = dy / dist;
 
+        // === BOSS 1: Đuổi theo, gồng/rặn 2s khi trong tầm, lướt & bắn 5 đạn trái + 5 đạn phải ===
+        if (b.tier === 1) {
+            if (b.dashTimer > 0) {
+                // Đang lướt nhanh
+                b.dashTimer -= dt;
+                b.x += b.dashVx * dt;
+                b.y += b.dashVy * dt;
+
+                // Bắn 5 đợt đạn hai bên trái/phải suốt đường lướt (tổng 5 trái + 5 phải)
+                b.dashBulletTimer -= dt;
+                if (b.dashBulletTimer <= 0 && b.dashSideVolleysLeft > 0) {
+                    b.dashBulletTimer = 0.08;
+                    b.dashSideVolleysLeft -= 1;
+                    const dashAng = Math.atan2(b.dashVy, b.dashVx);
+                    const leftAng = dashAng - Math.PI * 0.5;
+                    const rightAng = dashAng + Math.PI * 0.5;
+
+                    enemyBullets.push(
+                        {
+                            x: b.x,
+                            y: b.y,
+                            vx: Math.cos(leftAng) * 260,
+                            vy: Math.sin(leftAng) * 260,
+                            radius: 6,
+                            damage: 1,
+                            life: 3.0,
+                            color: "#f87171"
+                        },
+                        {
+                            x: b.x,
+                            y: b.y,
+                            vx: Math.cos(rightAng) * 260,
+                            vy: Math.sin(rightAng) * 260,
+                            radius: 6,
+                            damage: 1,
+                            life: 3.0,
+                            color: "#f87171"
+                        }
+                    );
+                }
+            } else if (b.chargeTimer > 0) {
+                // Đang gồng/rặn 2s (đứng yên khóa hướng)
+                b.chargeTimer -= dt;
+                if (b.chargeTimer <= 0) {
+                    b.dashTimer = 0.45;
+                    b.dashVx = Math.cos(b.lockedDashAngle) * 760;
+                    b.dashVy = Math.sin(b.lockedDashAngle) * 760;
+                    b.dashBulletTimer = 0.02;
+                    b.dashSideVolleysLeft = 5;
+                    b.dashCooldown = 3.0;
+                }
+            } else {
+                // Di chuyển đuổi theo người chơi
+                b.x += nx * b.speed * dt;
+                b.y += ny * b.speed * dt;
+
+                if (b.dashCooldown > 0) b.dashCooldown -= dt;
+                if (b.dashCooldown <= 0 && dist <= 420 && player.alive) {
+                    b.chargeTimer = 2.0;
+                    b.lockedDashAngle = Math.atan2(dy, dx);
+                    addFloatingText(b.x, b.y - 44, "GỒNG LƯỚT!", "#ef4444");
+                }
+            }
+        }
+        // === BOSS 2: Triệu hồi summoner mỗi 3s; dưới 50% máu chạy trốn khỏi người chơi tốc độ 60 ===
+        else if (b.tier === 2) {
+            b.summonTimer = (b.summonTimer ?? 3.0) - dt;
+            if (b.summonTimer <= 0) {
+                b.summonTimer = 3.0;
+                if (enemies.length < 50) spawnEnemyOfType("summoner");
+            }
+
+            if (b.hp <= b.maxHp * 0.5) {
+                // Hết nửa cây máu: chạy ngược khỏi người chơi, tốc độ giảm còn 60
+                b.x -= nx * 60 * dt;
+                b.y -= ny * 60 * dt;
+            } else {
+                b.x += nx * b.speed * dt;
+                b.y += ny * b.speed * dt;
+            }
+        }
+        // === BOSS 3 & TOÀN BỘ BẢN SAO: Đuổi theo & triệu hồi summoner mỗi 3s ===
+        else {
+            b.summonTimer = (b.summonTimer ?? 3.0) - dt;
+            if (b.summonTimer <= 0) {
+                b.summonTimer = 3.0;
+                if (enemies.length < 55) spawnEnemyOfType("summoner");
+            }
+            b.x += nx * b.speed * dt;
+            b.y += ny * b.speed * dt;
+        }
+
+        // Bắn đạn vòng tròn định kỳ (Boss 2 giữ nguyên 10 viên mỗi 1.6s)
         b.shootTimer -= dt;
         if (b.shootTimer <= 0) {
             b.shootTimer = 1.6;
-            const count = 6 + b.tier * 2;
+            const count = b.tier === 1 ? 8 : b.tier === 2 ? 10 : 12;
             for (let k = 0; k < count; k++) {
                 const ang = (Math.PI * 2 * k) / count + elapsedTime;
                 enemyBullets.push({
@@ -3879,6 +4013,18 @@ function drawDetailedEnemy(e) {
 }
 
 function drawDetailedBoss(b) {
+        if (b.tier === 1 && b.chargeTimer > 0) {
+        ctx.save();
+        ctx.strokeStyle = "rgba(239, 68, 68, 0.7)";
+        ctx.lineWidth = 4;
+        ctx.setLineDash([10, 8]);
+        ctx.beginPath();
+        ctx.moveTo(b.x, b.y);
+        ctx.lineTo(b.x + Math.cos(b.lockedDashAngle) * 350, b.y + Math.sin(b.lockedDashAngle) * 350);
+        ctx.stroke();
+        ctx.restore();
+    }
+
     ctx.save();
     ctx.translate(b.x, b.y);
 
@@ -4557,11 +4703,20 @@ offlineBtn.addEventListener("click", () => {
     isRoomHost = false;
     currentRoom = null;
     onlineDifficulty = 1;
+    offlineDifficulty = offlineDifficultySelect ? offlineDifficultySelect.value : "normal";
     onlineHud.classList.add("hidden");
     mainMenu.classList.add("hidden");
     onlineMenu.classList.add("hidden");
     resetGame();
+
+    if (!isOnline && offlineDifficulty === "hard") {
+        addScore(120, true);
+        showToast("CHẾ ĐỘ KHÓ: Khởi đầu 120 điểm — Quái & Boss x2 máu, x1.5 tốc độ!", "#ef4444");
+    } else if (!isOnline && offlineDifficulty === "easy") {
+        showToast("CHẾ ĐỘ DỄ: Quái & Boss giảm 50% máu & sát thương — x2 Điểm kinh nghiệm!", "#22c55e");
+    }
 });
+
 
 onlineBtn.addEventListener("click", () => {
     ensureAudio();
