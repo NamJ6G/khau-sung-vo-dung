@@ -575,9 +575,11 @@ const EQUIPMENT_DB = [
         rarity: "legendary",
         rarityLabel: "LEGENDARY",
         price: 20,
+        icon: "🪞",
         usable: true,
         desc: "Sử dụng: Chọn 1 thẻ trang bị khác đang có trong túi đồ để biến thẻ Copy này thành bản sao của thẻ đó."
     },
+
 
     {
         id: "leg_buddha",
@@ -900,10 +902,11 @@ function openItemModal(zone, index) {
                     sfx.skill();
                     showToast(`Thẻ Copy đã biến thành [${cand.def.name}]!`, "#facc15");
                     if (zone === "equipped") {
-                        recalculateEquipmentEffects();
+                        recalculateEquipmentStats();
                     }
                     renderInventoryUI();
                     closeItemModal();
+
                 };
                 itemModalActions.appendChild(copyBtn);
             });
@@ -931,7 +934,7 @@ function openItemModal(zone, index) {
         unequipBtn.className = "modal-btn unequip";
         unequipBtn.textContent = "THÁO RA";
         unequipBtn.onclick = () => {
-            unequipItemToBag(index);
+            unequipItem(index);
             closeItemModal();
         };
         itemModalActions.appendChild(unequipBtn);
@@ -941,9 +944,20 @@ function openItemModal(zone, index) {
     sellBtn.className = "modal-btn sell";
     sellBtn.textContent = `BÁN (+${def.price} ĐIỂM)`;
     sellBtn.onclick = () => {
-        sellItem(zone, index);
+        if (zone === "bag") sellItemFromBag(index);
+        else {
+            const it = equippedItems[index];
+            if (it) {
+                addScore(it.price, true);
+                showToast(`Đã bán ${it.name} nhận +${it.price} điểm`, "#facc15");
+                equippedItems[index] = null;
+                recalculateEquipmentStats();
+                renderInventoryUI();
+            }
+        }
         closeItemModal();
     };
+
     itemModalActions.appendChild(sellBtn);
 
     itemModal.classList.remove("hidden");
@@ -1302,9 +1316,10 @@ window.addEventListener("keydown", (e) => {
     keys[code] = true;
 
     if (code === "Escape" || code === "KeyP") {
-        if (gameRunning) togglePause();
+        if (gameRunning) togglePauseGame();
         return;
     }
+
 
     if (!gameRunning || gamePaused || !player.alive) return;
 
@@ -1414,8 +1429,8 @@ function useActive(id) {
     const st = activeStates[id];
     if (!st || st.cooldown > 0) return;
 
+    if (id === "gatling") {
 
-     else if (id === "gatling") {
         activeEffects.gatling = lvl === 1 ? 2 : lvl === 2 ? 4 : 6;
         activeEffects.gatlingLevel = lvl;
         st.maxCooldown = lvl === 3 ? 17 : 10;
@@ -1911,15 +1926,17 @@ function openBossRewardSelection() {
 /* =======================
    NHẬN SÁT THƯƠNG, KHIÊN, PHẬT TỔ & ÁO GIÁP ZEUS
 ======================= */
-    if (!isOnline && offlineDifficulty === "easy") {
-        amount *= 0.5;
-    }
 function damagePlayer(amount) {
     if (!player.alive || player.invuln > 0 || activeEffects.god > 0 || activeEffects.buddhaTimer > 0) {
         return;
     }
 
+    if (!isOnline && offlineDifficulty === "easy") {
+        amount *= 0.5;
+    }
+
     let remaining = amount;
+
 
     // 1. Kiểm tra kỹ năng chủ động Khiên (1 sao hoặc 3 sao hấp thụ sát thương)
     if (activeEffects.shield > 0 && activeEffects.shieldHp > 0 && (activeEffects.shieldType === 1 || activeEffects.shieldType === 3)) {
@@ -2787,8 +2804,9 @@ function updatePlayer(dt) {
 
     // Góc ngắm theo chuột
     const zoom = getCameraZoom();
-mouse.worldX = player.x + (e.clientX - canvas.width * 0.5) / zoom;
-mouse.worldY = player.y + (e.clientY - canvas.height * 0.5) / zoom;
+    mouse.worldX = player.x + (mouse.x - canvas.width * 0.5) / zoom;
+    mouse.worldY = player.y + (mouse.y - canvas.height * 0.5) / zoom;
+
 
         if (!isTouchDevice) {
         player.angle = Math.atan2(mouse.worldY - player.y, mouse.worldX - player.x);
@@ -4226,15 +4244,15 @@ function drawBossIndicators() {
         targets.push({ x: sansBoss.x, y: sansBoss.y, name: sansBoss.name || "SANS", color: "#38bdf8" });
     }
     if (targets.length === 0) return;
-const zoom = getCameraZoom();
-const dx = (bossObj.x - player.x) * zoom;
-const dy = (bossObj.y - player.y) * zoom;
-
+    const zoom = getCameraZoom();
+    const halfW = canvas.width * 0.5;
+    const halfH = canvas.height * 0.5;
     const margin = 46;
 
     targets.forEach((bossObj) => {
-        const dx = bossObj.x - player.x;
-        const dy = bossObj.y - player.y;
+        const dx = (bossObj.x - player.x) * zoom;
+        const dy = (bossObj.y - player.y) * zoom;
+
 
         // Chỉ vẽ mũi tên khi Boss nằm ngoài khung hình camera hiện tại
         if (Math.abs(dx) <= halfW - 15 && Math.abs(dy) <= halfH - 15) return;
@@ -4471,26 +4489,19 @@ function drawWorld() {
     // Đồng minh chi tiết
     drawDetailedAllies();
 
-    // Vòng phép Phù thủy
-       for (let i = witchMarks.length - 1; i >= 0; i--) {
-        const wm = witchMarks[i];
-        wm.timer -= dt;
-        if (wm.timer <= 0) {
-            sfx.lightning();
-            lightningFX.push({
-                x1: wm.x + (Math.random() - 0.5) * 40,
-                y1: wm.y - 420,
-                x2: wm.x,
-                y2: wm.y,
-                life: 0.25,
-                color: "#ec4899"
-            });
-            if (player.alive && Math.hypot(player.x - wm.x, player.y - wm.y) <= wm.radius + player.radius) {
-                damagePlayer(3);
-            }
-            witchMarks.splice(i, 1);
-        }
+    // Vòng phép Phù thủy (chỉ vẽ, logic nổ đã xử lý trong updateEnemies)
+    for (const wm of witchMarks) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(wm.x, wm.y, wm.radius, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(236, 72, 153, 0.22)";
+        ctx.fill();
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = "#ec4899";
+        ctx.stroke();
+        ctx.restore();
     }
+
 
     // 13 loại quái chi tiết
     for (const e of enemies) {
@@ -5059,8 +5070,8 @@ function updateOnlineSync(dt) {
 offlineBtn.addEventListener("click", () => {
     ensureAudio();
     enterLandscapeMode();
-    offlineBtn.addEventListener
-        document.body.classList.add("mobile-in-game");
+    document.body.classList.add("mobile-in-game");
+
     isOnline = false;
     isRoomHost = false;
     currentRoom = null;
