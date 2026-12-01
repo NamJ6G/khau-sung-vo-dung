@@ -787,3 +787,89 @@ canvas {
 .hidden {
     display: none !important;
 }
+/* =======================
+   ĐIỀU KHIỂN ĐIỆN THOẠI (ẨN TRÊN PC, TỰ HIỆN TRÊN THIẾT BỊ CẢM ỨNG)
+======================= */
+#mobileControls {
+    display: none;
+    pointer-events: none;
+}
+
+@media (hover: none) and (pointer: coarse) {
+    #mobileControls:not(.hidden) {
+        display: block;
+    }
+    #controls {
+        display: none !important;
+    }
+}
+
+.joy-zone {
+    position: fixed;
+    bottom: 24px;
+    width: 118px;
+    height: 118px;
+    border-radius: 50%;
+    background: rgba(15, 23, 42, 0.45);
+    border: 2px solid rgba(56, 189, 248, 0.45);
+    pointer-events: auto;
+    touch-action: none;
+    z-index: 40;
+}
+
+.left-joy {
+    left: 24px;
+}
+
+.right-joy {
+    right: 24px;
+    border-color: rgba(250, 204, 21, 0.5);
+}
+
+.joy-knob {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 46px;
+    height: 46px;
+    margin-left: -23px;
+    margin-top: -23px;
+    border-radius: 50%;
+    background: rgba(56, 189, 248, 0.75);
+    border: 2px solid #ffffff;
+    pointer-events: none;
+}
+
+.aim-knob {
+    background: rgba(250, 204, 21, 0.8);
+}
+
+.mobile-action-btns {
+    position: fixed;
+    right: 28px;
+    bottom: 156px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    pointer-events: auto;
+    z-index: 40;
+}
+
+.mob-btn {
+    padding: 11px 14px;
+    border-radius: 10px;
+    border: 2px solid #ffffff;
+    font-weight: bold;
+    font-size: 12px;
+    color: #ffffff;
+    touch-action: none;
+    user-select: none;
+}
+
+.sprint-btn {
+    background: rgba(234, 179, 8, 0.8);
+}
+
+.dash-btn {
+    background: rgba(14, 165, 233, 0.85);
+}
