@@ -569,9 +569,10 @@ const EQUIPMENT_DB = [
         rarity: "legendary",
         rarityLabel: "LEGENDARY",
         price: 20,
-        icon: "🪞",
-        desc: "Sao chép trang bị đang được trang bị ở ô ngay bên trái (bản sao tự hủy trước)."
+        usable: true,
+        desc: "Sử dụng: Chọn 1 thẻ trang bị khác đang có trong túi đồ để biến thẻ Copy này thành bản sao của thẻ đó."
     },
+
     {
         id: "leg_buddha",
         name: "Phật Tổ Trường Sinh",
@@ -722,28 +723,18 @@ function getEffectiveEquippedList() {
     const result = [];
     for (let i = 0; i < equippedItems.length; i++) {
         const item = equippedItems[i];
-        if (!item) continue;
+        if (!item || item.id === "leg_copy") continue;
 
-        if (item.id === "leg_copy") {
-            if (i > 0 && equippedItems[i - 1] && equippedItems[i - 1].id !== "leg_copy") {
-                result.push({
-                    item: equippedItems[i - 1],
-                    slotIndex: i,
-                    isCopy: true,
-                    copyHolderIndex: i
-                });
-            }
-        } else {
-            result.push({
-                item,
-                slotIndex: i,
-                isCopy: false,
-                copyHolderIndex: -1
-            });
-        }
+        result.push({
+            item,
+            slotIndex: i,
+            isCopy: Boolean(item.isCopy),
+            copyHolderIndex: item.isCopy ? i : -1
+        });
     }
     return result;
 }
+
 
 function hasEffectiveEquip(equipId) {
     return getEffectiveEquippedList().some((entry) => entry.item.id === equipId);
@@ -853,41 +844,101 @@ function renderInventoryUI() {
 }
 
 function openItemModal(zone, index) {
-    const item = zone === "bag" ? inventoryBag[index] : equippedItems[index];
+    const arr = zone === "bag" ? inventoryBag : equippedItems;
+    const item = arr[index];
     if (!item) return;
 
-    selectedModalSlot = { zone, index };
-    gamePaused = true;
+    const def = getEquipDef(item.id);
+    if (!def) return;
 
-    itemModalRarity.textContent = item.rarityLabel;
-    itemModalName.textContent = `${item.icon} ${item.name}`;
-    itemModalDesc.textContent = item.desc;
-    itemModalPrice.textContent = `Giá bán: ${item.price} điểm`;
-
-    itemModalBox.className = `item-modal-box rarity-${item.rarity}`;
+    itemModalRarity.textContent = def.rarityLabel;
+    itemModalRarity.className = `item-rarity-tag rarity-${def.rarity}`;
+    itemModalName.textContent = def.name + (item.isCopy ? " (Bản sao)" : "");
+    itemModalDesc.textContent = def.desc;
+    itemModalPrice.textContent = `Giá bán: ${def.price} điểm`;
     itemModalActions.innerHTML = "";
 
-    if (zone === "bag") {
+    // Nếu là thẻ Copy: cho phép chọn 1 thẻ khác đang có trong túi đồ để biến thành
+    if (item.id === "leg_copy") {
+        const candidates = [];
+        inventoryBag.forEach((bagItem, bIdx) => {
+            if (bagItem && !(zone === "bag" && bIdx === index) && bagItem.id !== "leg_copy") {
+                const cDef = getEquipDef(bagItem.id);
+                if (cDef) candidates.push({ targetItem: bagItem, def: cDef, label: `Túi ô ${bIdx + 1}: ${cDef.name}` });
+            }
+        });
+        equippedItems.forEach((eqItem, eIdx) => {
+            if (eqItem && !(zone === "equipped" && eIdx === index) && eqItem.id !== "leg_copy") {
+                const cDef = getEquipDef(eqItem.id);
+                if (cDef) candidates.push({ targetItem: eqItem, def: cDef, label: `Đang mặc ô ${eIdx + 1}: ${cDef.name}` });
+            }
+        });
+
+        if (candidates.length === 0) {
+            const emptyNote = document.createElement("div");
+            emptyNote.style.color = "#f87171";
+            emptyNote.style.fontSize = "13px";
+            emptyNote.textContent = "Chưa có thẻ trang bị nào khác trong túi đồ để sao chép!";
+            itemModalActions.appendChild(emptyNote);
+        } else {
+            candidates.forEach((cand) => {
+                const copyBtn = document.createElement("button");
+                copyBtn.className = "modal-btn equip";
+                copyBtn.textContent = `Biến thành: ${cand.label}`;
+                copyBtn.onclick = () => {
+                    arr[index] = {
+                        uid: Date.now() + Math.random(),
+                        id: cand.targetItem.id,
+                        isCopy: true
+                    };
+                    sfx.skill();
+                    showToast(`Thẻ Copy đã biến thành [${cand.def.name}]!`, "#facc15");
+                    if (zone === "equipped") {
+                        recalculateEquipmentEffects();
+                    }
+                    renderInventoryUI();
+                    closeItemModal();
+                };
+                itemModalActions.appendChild(copyBtn);
+            });
+        }
+    } else if (def.usable) {
+        const useBtn = document.createElement("button");
+        useBtn.className = "modal-btn use";
+        useBtn.textContent = "SỬ DỤNG";
+        useBtn.onclick = () => {
+            useConsumableItem(zone, index);
+            closeItemModal();
+        };
+        itemModalActions.appendChild(useBtn);
+    } else if (zone === "bag") {
         const equipBtn = document.createElement("button");
         equipBtn.className = "modal-btn equip";
         equipBtn.textContent = "TRANG BỊ";
-        equipBtn.onclick = () => equipItemFromBag(index);
-
-        const sellBtn = document.createElement("button");
-        sellBtn.className = "modal-btn sell";
-        sellBtn.textContent = `BÁN (+${item.price} ĐIỂM)`;
-        sellBtn.onclick = () => sellItemFromBag(index);
-
+        equipBtn.onclick = () => {
+            equipItemFromBag(index);
+            closeItemModal();
+        };
         itemModalActions.appendChild(equipBtn);
-        itemModalActions.appendChild(sellBtn);
     } else {
         const unequipBtn = document.createElement("button");
         unequipBtn.className = "modal-btn unequip";
-        unequipBtn.textContent = "THÁO TRANG BỊ";
-        unequipBtn.onclick = () => unequipItem(index);
-
+        unequipBtn.textContent = "THÁO RA";
+        unequipBtn.onclick = () => {
+            unequipItemToBag(index);
+            closeItemModal();
+        };
         itemModalActions.appendChild(unequipBtn);
     }
+
+    const sellBtn = document.createElement("button");
+    sellBtn.className = "modal-btn sell";
+    sellBtn.textContent = `BÁN (+${def.price} ĐIỂM)`;
+    sellBtn.onclick = () => {
+        sellItem(zone, index);
+        closeItemModal();
+    };
+    itemModalActions.appendChild(sellBtn);
 
     itemModal.classList.remove("hidden");
 }
@@ -985,11 +1036,11 @@ itemModalClose.addEventListener("click", closeItemModal);
    QUẢN LÝ Ô KỸ NĂNG (5 CƠ BẢN + 2 Ô TÚI ĐỒ) & CHỌN KỸ NĂNG
 ======================= */
 function getMaxPassiveSlots() {
-    return hasEffectiveEquip("leg_bag") ? 6 : 5;
+    return 5 + countEffectiveEquip("leg_bag");
 }
 
 function getMaxActiveSlots() {
-    return hasEffectiveEquip("leg_bag") ? 6 : 5;
+    return 5 + countEffectiveEquip("leg_bag");
 }
 
 function getOwnedPassiveIds() {
@@ -1001,18 +1052,20 @@ function getOwnedActiveIds() {
 }
 
 function pruneExtraSkillSlots() {
+    const maxP = getMaxPassiveSlots();
     const passives = getOwnedPassiveIds();
-    while (passives.length > 5) {
+    while (passives.length > maxP) {
         const removedId = passives.pop();
         delete skillLevels[removedId];
         if (removedId === "guard") {
             goldenRobots.length = 0;
         }
-        showToast("Tháo Túi Đồ: Mất kỹ năng nội tại ô 6!", "#f87171");
+        showToast("Tháo Túi Đồ: Đã mất kỹ năng nội tại vượt giới hạn!", "#f87171");
     }
 
+    const maxA = getMaxActiveSlots();
     const actives = getOwnedActiveIds();
-    while (actives.length > 5) {
+    while (actives.length > maxA) {
         const removedId = actives.pop();
         delete skillLevels[removedId];
         delete activeStates[removedId];
@@ -1020,9 +1073,10 @@ function pruneExtraSkillSlots() {
             freezeBot = null;
             drone = null;
         }
-        showToast("Tháo Túi Đồ: Mất kỹ năng chủ động ô 7!", "#f87171");
+        showToast("Tháo Túi Đồ: Đã mất kỹ năng chủ động vượt giới hạn!", "#f87171");
     }
 }
+
 
 function getSkillSlotList() {
     const passives = getOwnedPassiveIds().map((id) => {
@@ -1241,30 +1295,28 @@ window.addEventListener("keydown", (e) => {
     const code = e.code;
     keys[code] = true;
 
-    if (!gameRunning) return;
-
     if (code === "Escape" || code === "KeyP") {
-        togglePauseGame();
+        if (gameRunning) togglePause();
         return;
     }
 
-    if (gamePaused || !player.alive) return;
+    if (!gameRunning || gamePaused || !player.alive) return;
 
-    // Phím Q: kích hoạt Dash theo hướng di chuyển hiện tại
     if (code === "KeyQ") {
         useDashSkill();
         return;
     }
 
-    // Phím 1 -> 5 kích hoạt kỹ năng chủ động (hoặc dùng ô kỹ năng chủ động)
-    if (["Digit1", "Digit2", "Digit3", "Digit4", "Digit5"].includes(code)) {
-        const slotIdx = Number(code.replace("Digit", "")) - 1;
-        const ownedActives = getOwnedActiveIds();
-        if (ownedActives[slotIdx]) {
-            useActive(ownedActives[slotIdx]);
+    const digitKeys = ["Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Digit7", "Digit8", "Digit9", "Digit0"];
+    const slotIdx = digitKeys.indexOf(code);
+    if (slotIdx !== -1) {
+        const actives = getOwnedActiveIds();
+        if (actives[slotIdx]) {
+            useActive(actives[slotIdx]);
         }
     }
 });
+
 
 window.addEventListener("keyup", (e) => {
     keys[e.code] = false;
@@ -4130,6 +4182,71 @@ function drawDetailedSans() {
 
     ctx.restore();
 }
+function drawBossIndicators() {
+    const targets = [];
+    if (Array.isArray(bosses)) {
+        bosses.forEach((b) => {
+            if (b) targets.push({ x: b.x, y: b.y, name: b.name || "BOSS", color: b.color || "#ef4444" });
+        });
+    }
+    if (sansBoss) {
+        targets.push({ x: sansBoss.x, y: sansBoss.y, name: sansBoss.name || "SANS", color: "#38bdf8" });
+    }
+    if (targets.length === 0) return;
+
+    const halfW = canvas.width * 0.5;
+    const halfH = canvas.height * 0.5;
+    const margin = 46;
+
+    targets.forEach((bossObj) => {
+        const dx = bossObj.x - player.x;
+        const dy = bossObj.y - player.y;
+
+        // Chỉ vẽ mũi tên khi Boss nằm ngoài khung hình camera hiện tại
+        if (Math.abs(dx) <= halfW - 15 && Math.abs(dy) <= halfH - 15) return;
+
+        const ang = Math.atan2(dy, dx);
+        const cos = Math.cos(ang);
+        const sin = Math.sin(ang);
+
+        const maxX = halfW - margin;
+        const maxY = halfH - margin;
+        const scaleX = cos !== 0 ? Math.abs(maxX / cos) : Infinity;
+        const scaleY = sin !== 0 ? Math.abs(maxY / sin) : Infinity;
+        const t = Math.min(scaleX, scaleY);
+
+        const ix = halfW + cos * t;
+        const iy = halfH + sin * t;
+
+        ctx.save();
+        ctx.translate(ix, iy);
+
+        // Vẽ mũi tên cảnh báo Boss xoay đúng hướng
+        ctx.save();
+        ctx.rotate(ang);
+        ctx.beginPath();
+        ctx.moveTo(16, 0);
+        ctx.lineTo(-11, -10);
+        ctx.lineTo(-6, 0);
+        ctx.lineTo(-11, 10);
+        ctx.closePath();
+        ctx.fillStyle = bossObj.color;
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = "#facc15";
+        ctx.stroke();
+        ctx.restore();
+
+        // Nhãn tên Boss & khoảng cách
+        const distMeters = Math.round(Math.hypot(dx, dy) / 30);
+        ctx.fillStyle = "#fef08a";
+        ctx.font = "bold 11px Arial";
+        ctx.textAlign = "center";
+        ctx.fillText(`⚠ ${bossObj.name} (${distMeters}m)`, 0, -16);
+
+        ctx.restore();
+    });
+}
 
 function drawWorld() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -4186,13 +4303,24 @@ function drawWorld() {
     drawDetailedAllies();
 
     // Vòng phép Phù thủy
-    for (const wm of witchMarks) {
-        ctx.beginPath();
-        ctx.arc(wm.x, wm.y, wm.radius, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(236, 72, 153, 0.25)";
-        ctx.fill();
-        ctx.strokeStyle = "#ec4899";
-        ctx.stroke();
+       for (let i = witchMarks.length - 1; i >= 0; i--) {
+        const wm = witchMarks[i];
+        wm.timer -= dt;
+        if (wm.timer <= 0) {
+            sfx.lightning();
+            lightningFX.push({
+                x1: wm.x + (Math.random() - 0.5) * 40,
+                y1: wm.y - 420,
+                x2: wm.x,
+                y2: wm.y,
+                life: 0.25,
+                color: "#ec4899"
+            });
+            if (player.alive && Math.hypot(player.x - wm.x, player.y - wm.y) <= wm.radius + player.radius) {
+                damagePlayer(3);
+            }
+            witchMarks.splice(i, 1);
+        }
     }
 
     // 13 loại quái chi tiết
@@ -4333,7 +4461,7 @@ function drawWorld() {
             by + 15
         );
     }
-
+ drawBossIndicators();
     drawSkillBarHUD();
 }
 
