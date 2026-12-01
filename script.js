@@ -5290,7 +5290,8 @@ if (socket) {
     });
 }
 /* =======================
-   XỬ LÝ ĐIỀU KHIỂN CẢM ỨNG ĐA ĐIỂM & TỰ ĐỘNG XOAY NGANG TRÊN ĐIỆN THOẠI
+/* =======================
+   XỬ LÝ ĐIỀU KHIỂN CẢM ỨNG ĐA ĐIỂM TRÊN ĐIỆN THOẠI
 ======================= */
 const isTouchDevice = ("ontouchstart" in window) || (navigator.maxTouchPoints > 0);
 const mobileControlsEl = document.getElementById("mobileControls");
@@ -5308,58 +5309,6 @@ const mobileInput = {
     aimTouchId: null
 };
 
-let isCssRotatedLandscape = false;
-
-function syncMobileOrientation() {
-    if (!isTouchDevice) return;
-    const isPortrait = window.innerHeight > window.innerWidth;
-    if (isPortrait) {
-        document.body.classList.add("force-landscape-css");
-        isCssRotatedLandscape = true;
-    } else {
-        document.body.classList.remove("force-landscape-css");
-        isCssRotatedLandscape = false;
-    }
-    if (typeof resize === "function") {
-        setTimeout(resize, 60);
-    }
-}
-
-function enterLandscapeMode() {
-    if (!isTouchDevice) return;
-
-    // 1. Thử bật Fullscreen + khóa xoay ngang phần cứng (hoạt động trên Android Chrome)
-    const docEl = document.documentElement;
-    const reqFs = docEl.requestFullscreen || docEl.webkitRequestFullscreen;
-    if (reqFs && !document.fullscreenElement && !document.webkitFullscreenElement) {
-        const p = reqFs.call(docEl);
-        if (p && typeof p.then === "function") {
-            p.then(() => {
-                if (screen.orientation && screen.orientation.lock) {
-                    screen.orientation.lock("landscape").catch(() => {});
-                }
-                syncMobileOrientation();
-            }).catch(() => {
-                syncMobileOrientation();
-            });
-            return;
-        }
-    }
-
-    if (screen.orientation && screen.orientation.lock) {
-        screen.orientation.lock("landscape").catch(() => {});
-    }
-
-    // 2. Dự phòng cho iPhone / máy khóa xoay dọc: tự xoay ngang giao diện bằng CSS
-    syncMobileOrientation();
-}
-
-window.addEventListener("resize", () => {
-    if (document.body.classList.contains("mobile-in-game")) {
-        syncMobileOrientation();
-    }
-});
-
 if (isTouchDevice && mobileControlsEl) {
     document.body.classList.add("is-mobile-device");
     mobileControlsEl.classList.remove("hidden");
@@ -5368,15 +5317,10 @@ if (isTouchDevice && mobileControlsEl) {
         const rect = zone.getBoundingClientRect();
         const cx = rect.left + rect.width * 0.5;
         const cy = rect.top + rect.height * 0.5;
-        const maxR = (isCssRotatedLandscape ? rect.height : rect.width) * 0.42;
+        const maxR = rect.width * 0.42;
 
-        const rawDx = touch.clientX - cx;
-        const rawDy = touch.clientY - cy;
-
-        // Chuyển đổi trục tọa độ khi giao diện đang xoay 90 độ bằng CSS
-        let dx = isCssRotatedLandscape ? rawDy : rawDx;
-        let dy = isCssRotatedLandscape ? -rawDx : rawDy;
-
+        let dx = touch.clientX - cx;
+        let dy = touch.clientY - cy;
         const dist = Math.hypot(dx, dy);
         if (dist > maxR) {
             dx = (dx / dist) * maxR;
