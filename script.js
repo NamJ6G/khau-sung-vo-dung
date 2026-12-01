@@ -315,8 +315,8 @@ const PASSIVE_SKILLS = [
         type: "Nội tại",
         desc: [
             "1 sao: Triệu hồi 1 Robot vàng (1 máu) mỗi 3 giây.",
-            "2 sao: Triệu hồi 2 Robot vàng mỗi 3s + Robot băng (1 máu, làm chậm 50%, hồi sinh sau 10s).",
-            "3 sao: Như 2 sao + thêm 1 Mini Drone bay xung quanh bắn kẻ địch (bất tử)."
+            "2 sao: Triệu hồi 2 Robot vàng mỗi 3s + Robot băng.",
+            "3 sao: Triệu hồi 2 Robot vàng mỗi 3s + Robot băng+ thêm 1 Mini Drone bay xung quanh bắn kẻ địch (bất tử)."
         ]
     },
     {
@@ -5047,6 +5047,8 @@ function updateOnlineSync(dt) {
 
 offlineBtn.addEventListener("click", () => {
     ensureAudio();
+    enterLandscapeMode();
+    offlineBtn.addEventListener
         document.body.classList.add("mobile-in-game");
     isOnline = false;
     isRoomHost = false;
@@ -5289,8 +5291,7 @@ if (socket) {
     });
 }
 /* =======================
-/* =======================
-   XỬ LÝ ĐIỀU KHIỂN CẢM ỨNG ĐA ĐIỂM TRÊN ĐIỆN THOẠI
+   XỬ LÝ ĐIỀU KHIỂN CẢM ỨNG ĐA ĐIỂM & XOAY NGANG TRÊN ĐIỆN THOẠI
 ======================= */
 const isTouchDevice = ("ontouchstart" in window) || (navigator.maxTouchPoints > 0);
 const mobileControlsEl = document.getElementById("mobileControls");
@@ -5308,6 +5309,43 @@ const mobileInput = {
     aimTouchId: null
 };
 
+let isCssRotatedLandscape = false;
+
+function syncMobileOrientation() {
+    if (!isTouchDevice) return;
+    const isPortrait = window.innerHeight > window.innerWidth;
+    if (isPortrait) {
+        document.body.classList.add("force-landscape-css");
+        isCssRotatedLandscape = true;
+    } else {
+        document.body.classList.remove("force-landscape-css");
+        isCssRotatedLandscape = false;
+    }
+    if (typeof resize === "function") {
+        setTimeout(resize, 60);
+    }
+}
+
+function enterLandscapeMode() {
+    if (!isTouchDevice) return;
+    try {
+        const docEl = document.documentElement;
+        if (docEl.requestFullscreen && !document.fullscreenElement) {
+            docEl.requestFullscreen().catch(() => {});
+        }
+        if (screen.orientation && screen.orientation.lock) {
+            screen.orientation.lock("landscape").catch(() => {});
+        }
+    } catch (e) {}
+    syncMobileOrientation();
+}
+
+window.addEventListener("resize", () => {
+    if (document.body.classList.contains("mobile-in-game")) {
+        syncMobileOrientation();
+    }
+});
+
 if (isTouchDevice && mobileControlsEl) {
     document.body.classList.add("is-mobile-device");
     mobileControlsEl.classList.remove("hidden");
@@ -5316,10 +5354,14 @@ if (isTouchDevice && mobileControlsEl) {
         const rect = zone.getBoundingClientRect();
         const cx = rect.left + rect.width * 0.5;
         const cy = rect.top + rect.height * 0.5;
-        const maxR = rect.width * 0.42;
+        const maxR = (isCssRotatedLandscape ? rect.height : rect.width) * 0.42;
 
-        let dx = touch.clientX - cx;
-        let dy = touch.clientY - cy;
+        const rawDx = touch.clientX - cx;
+        const rawDy = touch.clientY - cy;
+
+        let dx = isCssRotatedLandscape ? rawDy : rawDx;
+        let dy = isCssRotatedLandscape ? -rawDx : rawDy;
+
         const dist = Math.hypot(dx, dy);
         if (dist > maxR) {
             dx = (dx / dist) * maxR;
@@ -5358,7 +5400,7 @@ if (isTouchDevice && mobileControlsEl) {
     joyMoveZone.addEventListener("touchstart", (e) => {
         e.preventDefault();
         ensureAudio();
-        const t = e.changedTouches;
+        const t = e.changedTouches.item(0);
         if (!t) return;
         mobileInput.moveTouchId = t.identifier;
         handleJoystickTouch(joyMoveZone, joyMoveKnob, t, true);
@@ -5367,8 +5409,8 @@ if (isTouchDevice && mobileControlsEl) {
     joyMoveZone.addEventListener("touchmove", (e) => {
         e.preventDefault();
         for (let i = 0; i < e.changedTouches.length; i++) {
-            const t = e.changedTouches[i];
-            if (t.identifier === mobileInput.moveTouchId) {
+            const t = e.changedTouches.item(i);
+            if (t && t.identifier === mobileInput.moveTouchId) {
                 handleJoystickTouch(joyMoveZone, joyMoveKnob, t, true);
             }
         }
@@ -5376,7 +5418,8 @@ if (isTouchDevice && mobileControlsEl) {
 
     const endMoveTouch = (e) => {
         for (let i = 0; i < e.changedTouches.length; i++) {
-            if (e.changedTouches[i].identifier === mobileInput.moveTouchId) {
+            const t = e.changedTouches.item(i);
+            if (t && t.identifier === mobileInput.moveTouchId) {
                 resetJoystick(joyMoveKnob, true);
             }
         }
@@ -5387,7 +5430,7 @@ if (isTouchDevice && mobileControlsEl) {
     joyAimZone.addEventListener("touchstart", (e) => {
         e.preventDefault();
         ensureAudio();
-        const t = e.changedTouches;
+        const t = e.changedTouches.item(0);
         if (!t) return;
         mobileInput.aimTouchId = t.identifier;
         handleJoystickTouch(joyAimZone, joyAimKnob, t, false);
@@ -5397,8 +5440,8 @@ if (isTouchDevice && mobileControlsEl) {
     joyAimZone.addEventListener("touchmove", (e) => {
         e.preventDefault();
         for (let i = 0; i < e.changedTouches.length; i++) {
-            const t = e.changedTouches[i];
-            if (t.identifier === mobileInput.aimTouchId) {
+            const t = e.changedTouches.item(i);
+            if (t && t.identifier === mobileInput.aimTouchId) {
                 handleJoystickTouch(joyAimZone, joyAimKnob, t, false);
             }
         }
@@ -5406,7 +5449,8 @@ if (isTouchDevice && mobileControlsEl) {
 
     const endAimTouch = (e) => {
         for (let i = 0; i < e.changedTouches.length; i++) {
-            if (e.changedTouches[i].identifier === mobileInput.aimTouchId) {
+            const t = e.changedTouches.item(i);
+            if (t && t.identifier === mobileInput.aimTouchId) {
                 resetJoystick(joyAimKnob, false);
             }
         }
