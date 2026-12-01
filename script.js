@@ -191,9 +191,15 @@ const sfx = {
    KHỞI TẠO CANVAS & TRẠNG THÁI CHUNG
 ======================= */
 function resize() {
-    canvas.width = window.innerWidth;
-    canvas.height = window.innerHeight;
+    if (document.body.classList.contains("force-landscape-css")) {
+        canvas.width = window.innerHeight;
+        canvas.height = window.innerWidth;
+    } else {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+    }
 }
+
 window.addEventListener("resize", resize);
 resize();
 
@@ -5041,6 +5047,7 @@ function updateOnlineSync(dt) {
 
 offlineBtn.addEventListener("click", () => {
     ensureAudio();
+        document.body.classList.add("mobile-in-game");
     enterLandscapeMode();
     isOnline = false;
     isRoomHost = false;
@@ -5063,6 +5070,8 @@ offlineBtn.addEventListener("click", () => {
 
 onlineBtn.addEventListener("click", () => {
     ensureAudio();
+        document.body.classList.add("mobile-in-game");
+    enterLandscapeMode();
     mainMenu.classList.add("hidden");
     onlineMenu.classList.remove("hidden");
 });
@@ -5299,24 +5308,57 @@ const mobileInput = {
     aimTouchId: null
 };
 
-async function enterLandscapeMode() {
+let isCssRotatedLandscape = false;
+
+function syncMobileOrientation() {
     if (!isTouchDevice) return;
-    try {
-        const docEl = document.documentElement;
-        if (!document.fullscreenElement && docEl.requestFullscreen) {
-            await docEl.requestFullscreen();
-        } else if (!document.webkitFullscreenElement && docEl.webkitRequestFullscreen) {
-            await docEl.webkitRequestFullscreen();
-        }
-        if (screen.orientation && screen.orientation.lock) {
-            await screen.orientation.lock("landscape");
-        }
-    } catch (err) {
-        if (window.innerHeight > window.innerWidth) {
-            showToast("Hãy xoay ngang điện thoại để chơi dễ hơn!", "#facc15");
-        }
+    const isPortrait = window.innerHeight > window.innerWidth;
+    if (isPortrait) {
+        document.body.classList.add("force-landscape-css");
+        isCssRotatedLandscape = true;
+    } else {
+        document.body.classList.remove("force-landscape-css");
+        isCssRotatedLandscape = false;
+    }
+    if (typeof resize === "function") {
+        setTimeout(resize, 60);
     }
 }
+
+function enterLandscapeMode() {
+    if (!isTouchDevice) return;
+
+    // 1. Thử bật Fullscreen + khóa xoay ngang phần cứng (hoạt động trên Android Chrome)
+    const docEl = document.documentElement;
+    const reqFs = docEl.requestFullscreen || docEl.webkitRequestFullscreen;
+    if (reqFs && !document.fullscreenElement && !document.webkitFullscreenElement) {
+        const p = reqFs.call(docEl);
+        if (p && typeof p.then === "function") {
+            p.then(() => {
+                if (screen.orientation && screen.orientation.lock) {
+                    screen.orientation.lock("landscape").catch(() => {});
+                }
+                syncMobileOrientation();
+            }).catch(() => {
+                syncMobileOrientation();
+            });
+            return;
+        }
+    }
+
+    if (screen.orientation && screen.orientation.lock) {
+        screen.orientation.lock("landscape").catch(() => {});
+    }
+
+    // 2. Dự phòng cho iPhone / máy khóa xoay dọc: tự xoay ngang giao diện bằng CSS
+    syncMobileOrientation();
+}
+
+window.addEventListener("resize", () => {
+    if (document.body.classList.contains("mobile-in-game")) {
+        syncMobileOrientation();
+    }
+});
 
 if (isTouchDevice && mobileControlsEl) {
     document.body.classList.add("is-mobile-device");
@@ -5326,10 +5368,15 @@ if (isTouchDevice && mobileControlsEl) {
         const rect = zone.getBoundingClientRect();
         const cx = rect.left + rect.width * 0.5;
         const cy = rect.top + rect.height * 0.5;
-        const maxR = rect.width * 0.42;
+        const maxR = (isCssRotatedLandscape ? rect.height : rect.width) * 0.42;
 
-        let dx = touch.clientX - cx;
-        let dy = touch.clientY - cy;
+        const rawDx = touch.clientX - cx;
+        const rawDy = touch.clientY - cy;
+
+        // Chuyển đổi trục tọa độ khi giao diện đang xoay 90 độ bằng CSS
+        let dx = isCssRotatedLandscape ? rawDy : rawDx;
+        let dy = isCssRotatedLandscape ? -rawDx : rawDy;
+
         const dist = Math.hypot(dx, dy);
         if (dist > maxR) {
             dx = (dx / dist) * maxR;
@@ -5368,7 +5415,7 @@ if (isTouchDevice && mobileControlsEl) {
     joyMoveZone.addEventListener("touchstart", (e) => {
         e.preventDefault();
         ensureAudio();
-        const t = e.changedTouches[0];
+        const t = e.changedTouches;
         if (!t) return;
         mobileInput.moveTouchId = t.identifier;
         handleJoystickTouch(joyMoveZone, joyMoveKnob, t, true);
@@ -5397,7 +5444,7 @@ if (isTouchDevice && mobileControlsEl) {
     joyAimZone.addEventListener("touchstart", (e) => {
         e.preventDefault();
         ensureAudio();
-        const t = e.changedTouches[0];
+        const t = e.changedTouches;
         if (!t) return;
         mobileInput.aimTouchId = t.identifier;
         handleJoystickTouch(joyAimZone, joyAimKnob, t, false);
