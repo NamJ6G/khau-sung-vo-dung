@@ -899,3 +899,49 @@ body.is-mobile-device #inventoryWrapper {
     transform: translateX(-50%) scale(0.76) !important;
     transform-origin: top center !important;
 }
+/* THU NHỎ HUD, NĂNG LƯỢNG & MÁU CHỈ RIÊNG TRÊN ĐIỆN THOẠI */
+@media (max-width: 950px), (pointer: coarse) {
+    #hud {
+        top: 8px;
+        left: 8px;
+        gap: 5px;
+    }
+
+    .stat {
+        padding: 4px 8px;
+        min-width: 54px;
+        border-radius: 6px;
+    }
+
+    .stat span {
+        font-size: 8px;
+        margin-bottom: 1px;
+        letter-spacing: 0.3px;
+    }
+
+    .stat strong {
+        font-size: 13px;
+    }
+
+    #energyContainer {
+        top: 46px;
+        left: 8px;
+        width: 150px;
+    }
+
+    #energyLabel {
+        font-size: 8px;
+        margin-bottom: 2px;
+    }
+
+    #energyBar {
+        height: 6px;
+    }
+
+    /* Kéo thanh máu lên sát thanh năng lượng cho cân đối trên ĐT */
+    #healthContainer {
+        top: 68px;
+        left: 8px;
+        width: 170px;
+    }
+}
