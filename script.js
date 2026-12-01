@@ -3191,6 +3191,16 @@ function updateBullets(dt) {
 }
 
 function updateEnemyBullets(dt) {
+    if (isOnline && !isRoomHost) {
+        for (let i = enemyBullets.length - 1; i >= 0; i--) {
+            const eb = enemyBullets[i];
+            if (player.alive && Math.hypot(eb.x - player.x, eb.y - player.y) <= eb.radius + player.radius) {
+                damagePlayer(eb.damage || 1);
+                enemyBullets.splice(i, 1);
+            }
+        }
+        return;
+    }
     if (activeEffects.timestop > 0) return;
 
     for (let i = enemyBullets.length - 1; i >= 0; i--) {
@@ -3308,7 +3318,17 @@ function findEnemyMoveTarget(e) {
 }
 
 function updateEnemies(dt) {
+    if (isOnline && !isRoomHost) {
+        for (let i = enemies.length - 1; i >= 0; i--) {
+            const e = enemies[i];
+            if (player.alive && Math.hypot(e.x - player.x, e.y - player.y) <= (e.radius || 14) + player.radius) {
+                damagePlayer(e.damage || 1);
+            }
+        }
+        return;
+    }
     if (activeEffects.timestop > 0) return;
+
 
     const hasIceCastle = hasEffectiveEquip("rare_icecastle");
     const cameraRadius = Math.hypot(canvas.width * 0.5, canvas.height * 0.5);
@@ -3539,7 +3559,9 @@ function updateEnemies(dt) {
     }
 }
 function updateBosses(dt) {
+    if (isOnline && !isRoomHost) return;
     if (activeEffects.timestop > 0) return;
+
 
     for (const b of bosses) {
         const dx = player.x - b.x;
@@ -5042,6 +5064,8 @@ function updateOnlineSync(dt) {
                 y: e.y,
                 hp: e.hp,
                 maxHp: e.maxHp,
+                speed: e.speed,
+                damage: e.damage,
                 radius: e.radius,
                 color: e.color,
                 ghostInvisible: e.ghostInvisible,
@@ -5203,11 +5227,16 @@ if (socket) {
         mainMenu.classList.add("hidden");
         onlineMenu.classList.add("hidden");
 
-        resetGame();
+          resetGame();
         if (players[socket.id]) {
             player.x = players[socket.id].x || 0;
             player.y = players[socket.id].y || 0;
         }
+        player.hp = 1;
+        player.maxHp = 1;
+        player.alive = true;
+        player.invuln = 3.0;
+
         player.invuln = 3.0;
         showToast(`Trận đấu Online bắt đầu! Độ khó x${onlineDifficulty}`, "#00d2ff");
     });
