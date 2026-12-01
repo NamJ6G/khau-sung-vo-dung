@@ -872,3 +872,18 @@ body.is-mobile-device #controls {
 .dash-btn {
     background: rgba(14, 165, 233, 0.9);
 }
+/* TỰ ĐỘNG XOAY NGANG GIAO DIỆN KHI ĐIỆN THOẠI ĐANG CẦM DỌC */
+body.is-mobile-device.force-landscape-css {
+    overflow: hidden;
+    background: #000000;
+}
+
+body.is-mobile-device.force-landscape-css #game {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    width: 100vh !important;
+    height: 100vw !important;
+    transform: translate(-50%, -50%) rotate(90deg);
+    transform-origin: center center;
+}
