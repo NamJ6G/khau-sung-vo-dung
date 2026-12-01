@@ -4858,7 +4858,7 @@ function resetGame() {
     player.y = 0;
     player.hp = 1;
     player.maxHp = 1;
-    player.invuln = 0;
+    player.invuln = 3.0;
     player.energy = 100;
     player.exhausted = false;
     player.alive = true;
@@ -5208,6 +5208,7 @@ if (socket) {
             player.x = players[socket.id].x || 0;
             player.y = players[socket.id].y || 0;
         }
+        player.invuln = 3.0;
         showToast(`Trận đấu Online bắt đầu! Độ khó x${onlineDifficulty}`, "#00d2ff");
     });
 
