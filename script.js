@@ -261,7 +261,7 @@ let freezeBot = null;
 let drone = null;
 let sansBoss = null;
 let sansArena = null;
-
+let sansDeathCutscene = null;
 const bossBar = {
     active: false,
     hp: 0,
@@ -2276,20 +2276,41 @@ function trySansDodgeBullet(bullet) {
 }
 
 function applyDamageToSans(damage) {
-    if (!sansBoss) return;
+    if (!sansBoss || sansDeathCutscene) return;
+    if (sansBoss.dodging) {
+        addFloatingText(sansBoss.x, sansBoss.y - 26, "MISS", "#ffffff");
+        return;
+    }
+
     sansBoss.hp -= damage;
     sfx.hit();
-    addFloatingText(sansBoss.x, sansBoss.y - 22, `-${Math.round(damage * 100) / 100}`, "#ff4757");
+    addFloatingText(sansBoss.x, sansBoss.y - 24, `-${Math.round(damage * 100) / 100}`, "#38bdf8");
 
     if (sansBoss.hp <= 0) {
-        sansBoss.hp = 0;
+        sfx.bossSpawn();
         addScore(1000, true);
+        enemyBullets.length = 0;
+
+        // Khởi tạo hoạt cảnh hạ gục Sans
+        sansDeathCutscene = {
+            timer: 0,
+            startX: sansBoss.x,
+            startY: sansBoss.y,
+            cracks: [
+                [[-4, -20], [-2, -10], [-7, -2], [-3, 8]],
+                [[5, -18], [3, -8], [8, 0], [4, 10]],
+                [[-14, -4], [-5, -3], [2, 2], [13, 5]],
+                [[-10, 8], [-2, 4], [6, 12]]
+            ],
+            shards: [],
+            shattered: false,
+            flashPlayed: false
+        };
         sansBoss = null;
         sansArena = null;
-        // Sau khi Sans bị đánh bại, kết thúc hoàn toàn trận đấu bằng thiết lập end
-        endGame(true);
     }
 }
+
 
 function triggerSansAttackPattern() {
     if (!sansBoss || !sansArena) return;
@@ -4247,6 +4268,134 @@ function drawBossIndicators() {
         ctx.restore();
     });
 }
+function drawSansDeathCutscene() {
+    if (!sansDeathCutscene) return;
+    const t = sansDeathCutscene.timer;
+    const cx = canvas.width * 0.5;
+    const cy = canvas.height * 0.5;
+
+    // 1. Màn hình đen dần phủ kín mọi thứ xung quanh (0s -> 1.2s)
+    const darkAlpha = Math.min(0.96, (t / 1.2) * 0.96);
+    ctx.save();
+    ctx.fillStyle = `rgba(0, 0, 0, ${darkAlpha})`;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // 2. Sans di chuyển ra giữa màn hình (0s -> 1.2s) và nứt dần (1.2s -> 3.0s)
+    if (!sansDeathCutscene.shattered) {
+        const moveRatio = Math.min(1, t / 1.2);
+        const ease = 1 - Math.pow(1 - moveRatio, 3);
+        const camX = player.x - cx;
+        const camY = player.y - cy;
+        const startScreenX = sansDeathCutscene.startX - camX;
+        const startScreenY = sansDeathCutscene.startY - camY;
+
+        let sx = startScreenX + (cx - startScreenX) * ease;
+        let sy = startScreenY + (cy - startScreenY) * ease;
+
+        // Rung lắc mạnh dần khi đang nứt (1.2s -> 3.0s)
+        if (t > 1.2) {
+            const shake = ((t - 1.2) / 1.8) * 6;
+            sx += (Math.random() - 0.5) * shake * 2;
+            sy += (Math.random() - 0.5) * shake * 2;
+        }
+
+        ctx.save();
+        ctx.translate(sx, sy);
+
+        // Áo khoác xanh
+        ctx.fillStyle = "#2563eb";
+        ctx.beginPath();
+        ctx.arc(0, 14, 24, Math.PI, 0);
+        ctx.fill();
+
+        // Đầu lâu trắng
+        ctx.beginPath();
+        ctx.arc(0, -4, 24, 0, Math.PI * 2);
+        ctx.fillStyle = "#f8fafc";
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = "#0f172a";
+        ctx.stroke();
+
+        // Mắt phải đen & Mắt trái xanh cyan
+        ctx.fillStyle = "#0f172a";
+        ctx.beginPath();
+        ctx.arc(8, -7, 5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#38bdf8";
+        ctx.shadowColor = "#38bdf8";
+        ctx.shadowBlur = 14;
+        ctx.beginPath();
+        ctx.arc(-8, -7, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+
+        // Nụ cười
+        ctx.strokeStyle = "#0f172a";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(0, 2, 12, 0.15 * Math.PI, 0.85 * Math.PI);
+        ctx.stroke();
+
+        // Vẽ các vết nứt lan dần từ 1.2s -> 3.0s
+        if (t > 1.2) {
+            const crackProgress = Math.min(1, (t - 1.2) / 1.8);
+            const cracksToDraw = Math.ceil(sansDeathCutscene.cracks.length * crackProgress);
+            ctx.strokeStyle = "#0f172a";
+            ctx.lineWidth = 2.5;
+            for (let c = 0; c < cracksToDraw; c++) {
+                const pts = sansDeathCutscene.cracks[c];
+                ctx.beginPath();
+                ctx.moveTo(pts, pts);
+                for (let p = 1; p < pts.length; p++) {
+                    ctx.lineTo(pts[p], pts[p]);
+                }
+                ctx.stroke();
+            }
+
+            // Ánh sáng xanh rò rỉ từ vết nứt trước khi vỡ
+            ctx.beginPath();
+            ctx.arc(0, -4, 26 * crackProgress, 0, Math.PI * 2);
+            ctx.strokeStyle = `rgba(56, 189, 248, ${crackProgress * 0.8})`;
+            ctx.lineWidth = 3;
+            ctx.stroke();
+        }
+
+        ctx.restore();
+    }
+
+    // 3. Các mảnh vỡ tan nát bay tỏa ra (3.0s -> 4.5s)
+    if (sansDeathCutscene.shattered) {
+        for (const sh of sansDeathCutscene.shards) {
+            if (sh.alpha <= 0) continue;
+            ctx.save();
+            ctx.translate(sh.x, sh.y);
+            ctx.rotate(sh.rot);
+            ctx.globalAlpha = sh.alpha;
+            ctx.fillStyle = sh.color;
+            ctx.fillRect(-sh.size * 0.5, -sh.size * 0.5, sh.size, sh.size * 0.7);
+            ctx.restore();
+        }
+    }
+
+    // 4. Ánh sáng trắng chói lóa bùng lên (4.2s -> 5.5s)
+    if (t >= 4.2) {
+        const flashProgress = Math.min(1, (t - 4.2) / 0.9);
+        ctx.fillStyle = `rgba(255, 255, 255, ${flashProgress})`;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // Quầng hào quang vàng trắng ở tâm
+        const grad = ctx.createRadialGradient(cx, cy, 10, cx, cy, canvas.width * 0.6);
+        grad.addColorStop(0, `rgba(255, 255, 255, ${flashProgress})`);
+        grad.addColorStop(0.5, `rgba(254, 240, 138, ${flashProgress * 0.85})`);
+        grad.addColorStop(1, `rgba(255, 255, 255, ${flashProgress})`);
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+
+    ctx.restore();
+}
 
 function drawWorld() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -4462,7 +4611,9 @@ function drawWorld() {
         );
     }
  drawBossIndicators();
-    drawSkillBarHUD();
+   
+ drawSkillBarHUD();
+ drawSansDeathCutscene();
 }
 
 /* =======================
@@ -4569,6 +4720,66 @@ function updateHUD() {
 
 function update(dt) {
     elapsedTime += dt;
+    if (sansDeathCutscene) {
+        sansDeathCutscene.timer += dt;
+        const t = sansDeathCutscene.timer;
+
+        // Giai đoạn 2 (1.2s -> 3.0s): Rung nhẹ & âm thanh rạn nứt
+        if (t >= 1.2 && t < 3.0) {
+            if (Math.random() < 0.14) sfx.hit();
+        }
+
+        // Giai đoạn 3 (đúng mốc 3.0s): Vỡ tan nát thành hàng trăm mảnh trắng bay tỏa ra
+        if (t >= 3.0 && !sansDeathCutscene.shattered) {
+            sansDeathCutscene.shattered = true;
+            sfx.bossSpawn();
+            const cx = canvas.width * 0.5;
+            const cy = canvas.height * 0.5;
+            for (let i = 0; i < 140; i++) {
+                const ang = Math.random() * Math.PI * 2;
+                const spd = 60 + Math.random() * 340;
+                sansDeathCutscene.shards.push({
+                    x: cx + (Math.random() - 0.5) * 28,
+                    y: cy + (Math.random() - 0.5) * 28,
+                    vx: Math.cos(ang) * spd,
+                    vy: Math.sin(ang) * spd - 30,
+                    size: 2.5 + Math.random() * 5,
+                    rot: Math.random() * Math.PI * 2,
+                    vRot: (Math.random() - 0.5) * 10,
+                    alpha: 1,
+                    color: Math.random() < 0.25 ? "#38bdf8" : "#f8fafc"
+                });
+            }
+        }
+
+        // Cập nhật các mảnh vỡ bay ra
+        if (sansDeathCutscene.shattered) {
+            for (const sh of sansDeathCutscene.shards) {
+                sh.x += sh.vx * dt;
+                sh.y += sh.vy * dt;
+                sh.vx *= 0.985;
+                sh.vy *= 0.985;
+                sh.rot += sh.vRot * dt;
+                sh.alpha = Math.max(0, sh.alpha - dt * 0.65);
+            }
+        }
+
+        // Giai đoạn 4 (4.2s): Ánh sáng trắng chói lóa bùng lên
+        if (t >= 4.2 && !sansDeathCutscene.flashPlayed) {
+            sansDeathCutscene.flashPlayed = true;
+            sfx.skill();
+        }
+
+        // Kết thúc hoạt cảnh ở 5.5s -> Hiện chữ VICTORY!
+        if (t >= 5.5) {
+            sansDeathCutscene = null;
+            if (isOnline && isRoomHost && socket) {
+                socket.emit("onlineVictory", { score });
+            }
+            endGame(true);
+        }
+        return;
+    }
 
     if (!gamePaused && pendingSkillChoices > 0 && skillScreen.classList.contains("hidden")) {
         pendingSkillChoices -= 1;
@@ -4640,7 +4851,7 @@ function resetGame() {
     drone = null;
     sansBoss = null;
     sansArena = null;
-
+sansDeathCutscene = null;
     for (const k of Object.keys(skillLevels)) delete skillLevels[k];
     for (const k of Object.keys(activeStates)) delete activeStates[k];
     for (const k of Object.keys(bossSpawned)) delete bossSpawned[k];
