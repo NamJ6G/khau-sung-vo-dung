@@ -13,8 +13,17 @@
         <!-- MENU CHÍNH -->
         <div id="mainMenu">
             <div class="menu-content">
-               <h1>KHẨU SÚNG VÔ DỤNG</h1>
+                <h1>KHẨU SÚNG VÔ DỤNG</h1>
                 <p class="menu-subtitle">CHỌN CHẾ ĐỘ CHƠI</p>
+
+                <div style="display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 10px;">
+                    <label for="offlineDifficultySelect" style="color: #cbd5e1; font-weight: bold; font-size: 14px;">Độ khó Offline:</label>
+                    <select id="offlineDifficultySelect" style="padding: 8px 12px; border-radius: 8px; background: #1e293b; color: #f8fafc; border: 1px solid #38bdf8; font-weight: bold; cursor: pointer;">
+                        <option value="easy">Dễ</option>
+                        <option value="normal" selected>Bình thường</option>
+                        <option value="hard">Khó</option>
+                    </select>
+                </div>
 
                 <button id="offlineBtn" class="menu-btn">CHƠI OFFLINE</button>
                 <button id="onlineBtn" class="menu-btn online-btn">CHƠI ONLINE</button>
