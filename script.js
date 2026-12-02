@@ -2123,7 +2123,7 @@ function damagePlayer(amount) {
     }
 }
 /* =======================
-   QUÁI VẬT (9 LOẠI CŨ + 4 LOẠI MỚI) & BOSS (1-3 + BOSS SANS)
+   QUÁI VẬT (16) & BOSS (1-3 + BOSS SANS)
 ======================= */
 function getDifficultyMultiplier() {
     return isOnline ? onlineDifficulty : 1;
@@ -6637,9 +6637,9 @@ const MONSTER_CODEX_DATA = [
         name: "Quái Thường",
         color: "#44ef69",
         radius: 14,
-        hp: "1",
+        hp: "10",
         speed: "120",
-        dmg: "1",
+        dmg: "10",
         spawnAt: "Từ 0 điểm (Đầu trận)",
         skills: "Lao thẳng về phía mục tiêu gần nhất và gây sát thương cận chiến khi chạm vào."
     },
@@ -6649,9 +6649,9 @@ const MONSTER_CODEX_DATA = [
         name: "Quái Xạ Thủ",
         color: "#16eaf9",
         radius: 15,
-        hp: "1",
+        hp: "10",
         speed: "95",
-        dmg: "0.25",
+        dmg: "2.5",
         spawnAt: "Từ 20 điểm",
         skills: "Trang bị súng trường xanh dương, bắn 1 viên đạn tầm xa mỗi 2,2 giây về phía người chơi."
     },
@@ -6661,9 +6661,9 @@ const MONSTER_CODEX_DATA = [
         name: "Thần Chết",
         color: "#020100",
         radius: 16,
-        hp: "3",
+        hp: "30",
         speed: "140",
-        dmg: "2",
+        dmg: "20",
         spawnAt: "Từ 60 điểm",
         skills: "Tốc độ cao, mỗi 2,6 giây lướt cực nhanh áp sát và vung lưỡi hái chém diện rộng (bán kính 78px)."
     },
@@ -6673,11 +6673,11 @@ const MONSTER_CODEX_DATA = [
         name: "Quái Giáp Nặng",
         color: "#64748b",
         radius: 22,
-        hp: "10",
+        hp: "100",
         speed: "65",
-        dmg: "1",
+        dmg: "10",
         spawnAt: "Từ 150 điểm",
-        skills: "Giáp thép vuông dày cộp với lượng máu 10 HP, chuyên càn lướt và chắn đạn cho quái phía sau."
+        skills: "Giáp thép vuông dày cộp với lượng máu 100 HP, chuyên càn lướt và chắn đạn cho quái phía sau."
     },
     {
         id: "doctor",
@@ -6685,11 +6685,11 @@ const MONSTER_CODEX_DATA = [
         name: "Bác Sĩ",
         color: "#10b981",
         radius: 15,
-        hp: "1",
+        hp: "10",
         speed: "85",
-        dmg: "1",
+        dmg: "10",
         spawnAt: "Từ 300 điểm",
-        skills: "Đứng lại và tỏa hào quang hồi 0,5 HP/giây cho toàn bộ đồng bọn bị thương trong bán kính 180px."
+        skills: "Đứng lại và tỏa hào quang hồi 5 HP/giây cho toàn bộ đồng bọn bị thương trong bán kính 180px."
     },
     {
         id: "slime",
@@ -6697,9 +6697,9 @@ const MONSTER_CODEX_DATA = [
         name: "Slime",
         color: "#4f4ade",
         radius: 16,
-        hp: "1",
+        hp: "10",
         speed: "65",
-        dmg: "1",
+        dmg: "10",
         spawnAt: "Từ 400 điểm",
         skills: "Khi bị tiêu diệt sẽ phát nổ và bắn 10 viên đạn tỏa tròn 360° xung quanh."
     },
@@ -6709,11 +6709,11 @@ const MONSTER_CODEX_DATA = [
         name: "Phù Thủy",
         color: "#ec4899",
         radius: 15,
-        hp: "2",
+        hp: "20",
         speed: "90",
-        dmg: "3",
+        dmg: "30",
         spawnAt: "Từ 550 điểm",
-        skills: "Mỗi 2,6 giây đặt vòng phép sấm sét dưới chân người chơi, sau 1,1 giây giật sét gây 3 sát thương."
+        skills: "Mỗi 2,6 giây đặt vòng phép sấm sét dưới chân người chơi, sau 1,1 giây giật sét gây 30 sát thương."
     },
     {
         id: "cowboy",
@@ -6721,11 +6721,11 @@ const MONSTER_CODEX_DATA = [
         name: "Cao Bồi",
         color: "#b9731e",
         radius: 15,
-        hp: "3",
+        hp: "30",
         speed: "105",
-        dmg: "2",
+        dmg: "20",
         spawnAt: "Từ 750 điểm",
-        skills: "Sử dụng súng lục đôi bắn ra đạn bay lượn sóng hình ziczac gây 2 sát thương."
+        skills: "Sử dụng súng lục đôi bắn ra đạn bay lượn sóng hình ziczac gây 20 sát thương."
     },
     {
         id: "bishop",
@@ -6733,9 +6733,9 @@ const MONSTER_CODEX_DATA = [
         name: "Giáo Mục",
         color: "#facc15",
         radius: 15,
-        hp: "1",
+        hp: "10",
         speed: "90",
-        dmg: "1",
+        dmg: "10",
         spawnAt: "Từ 1.000 điểm (Tối đa 2 con)",
         skills: "Triệu hồi lồng sắt giam cầm người chơi tại chỗ trong 2 giây (hồi chiêu 5 giây)."
     },
@@ -6745,11 +6745,11 @@ const MONSTER_CODEX_DATA = [
         name: "Hiệp Sĩ",
         color: "#949da1",
         radius: 18,
-        hp: "5",
+        hp: "50",
         speed: "115",
-        dmg: "1",
+        dmg: "10",
         spawnAt: "Từ 1.200 điểm",
-        skills: "Cầm kiếm và khiên sắt cứng cáp, di chuyển áp sát nhanh với 5 HP."
+        skills: "Cầm kiếm và khiên sắt cứng cáp, di chuyển áp sát nhanh với 50 HP."
     },
     {
         id: "ghost",
@@ -6757,9 +6757,9 @@ const MONSTER_CODEX_DATA = [
         name: "Bóng Ma",
         color: "#cbd5e1",
         radius: 15,
-        hp: "6",
+        hp: "60",
         speed: "110",
-        dmg: "1",
+        dmg: "10",
         spawnAt: "Từ 1.400 điểm",
         skills: "Luân phiên tàng hình mỗi 5 giây; khi tàng hình miễn nhiễm sát thương và tăng 85% tốc độ chạy."
     },
@@ -6769,9 +6769,9 @@ const MONSTER_CODEX_DATA = [
         name: "Quái Triệu Hồi",
         color: "#8b5cf6",
         radius: 18,
-        hp: "4",
+        hp: "40",
         speed: "75",
-        dmg: "1",
+        dmg: "10",
         spawnAt: "Từ 1.700 điểm",
         skills: "Mỗi 4,5 giây triệu hồi ngẫu nhiên Hiệp Sĩ, Cao Bồi hoặc Kẻ Hủy Diệt ra chiến trường."
     },
@@ -6781,11 +6781,47 @@ const MONSTER_CODEX_DATA = [
         name: "Kẻ Hủy Diệt",
         color: "#dc2626",
         radius: 23,
-        hp: "10",
+        hp: "100",
         speed: "85",
-        dmg: "1",
+        dmg: "10",
         spawnAt: "Từ 2.000 điểm",
         skills: "Thân lục giác khổng lồ với 3 nòng pháo, mỗi 2,4 giây bắn loạt 6 viên đạn tỏa hình quạt."
+    },
+    {
+        id: "tank",
+        category: "monster",
+        name: "Xe Tăng",
+        color: "#3f6212",
+        radius: 24,
+        hp: "60",
+        speed: "40",
+        dmg: "100",
+        spawnAt: "Từ 2.700 điểm",
+        skills: "Thân bọc thép cỡ lớn di chuyển chậm, cứ mỗi 3 giây bắn 1 viên đạn pháo lớn gây 100 sát thương."
+    },
+    {
+        id: "wolf",
+        category: "monster",
+        name: "Sói",
+        color: "#78350f",
+        radius: 15,
+        hp: "30",
+        speed: "420",
+        dmg: "15",
+        spawnAt: "Từ 3.500 điểm",
+        skills: "Tốc độ lao cực nhanh (420) áp sát và cắn người chơi."
+    },
+    {
+        id: "curse",
+        category: "monster",
+        name: "Lời Nguyền",
+        color: "#4c1d95",
+        radius: 17,
+        hp: "1",
+        speed: "100",
+        dmg: "Phong ấn",
+        spawnAt: "Mỗi 10s từ 5.000 điểm",
+        skills: "Luôn có mũi tên chỉ hướng trên màn hình, chỉ có 1 máu duy nhất. Khi lại gần sẽ xóa toàn bộ kỹ năng người chơi trong 5 giây (hồi chiêu 10 giây)."
     },
     {
         id: "boss1",
@@ -6794,9 +6830,9 @@ const MONSTER_CODEX_DATA = [
         name: "Bạo Chúa Đỏ (Boss 1)",
         color: "#ef4444",
         radius: 26,
-        hp: "100",
+        hp: "1000",
         speed: "100",
-        dmg: "2",
+        dmg: "20",
         spawnAt: "Mốc 500 điểm",
         skills: "• Gồng 1s khóa hướng và lướt cực nhanh, đồng thời bắn 5 đợt đạn hai bên trái/phải.<br>• Định kỳ bắn vòng tròn 8 viên đạn xung quanh."
     },
@@ -6807,9 +6843,9 @@ const MONSTER_CODEX_DATA = [
         name: "Pháp Sư Hắc Ám (Boss 2)",
         color: "#9333ea",
         radius: 26,
-        hp: "150",
+        hp: "1500",
         speed: "110",
-        dmg: "2",
+        dmg: "20",
         spawnAt: "Mốc 1.500 điểm",
         skills: "• Triệu hồi Quái Triệu Hồi mỗi 3 giây.<br>• Bắn vòng tròn 10 viên đạn mỗi 1,6 giây.<br>• Khi dưới 50% máu sẽ bỏ chạy lùi xa người chơi."
     },
@@ -6820,11 +6856,11 @@ const MONSTER_CODEX_DATA = [
         name: "Chúa Tể Phân Thân (Boss 3)",
         color: "#0284c7",
         radius: 26,
-        hp: "500 (Tách 3x250 → 9x100)",
+        hp: "5000 (Tách 3x2500 → 9x1000)",
         speed: "120",
-        dmg: "2",
+        dmg: "20",
         spawnAt: "Mốc 3.000 điểm",
-        skills: "• Bắn vòng tròn 12 viên đạn và gọi Quái Triệu Hồi mỗi 3 giây.<br>• Khi chết tách thành 3 bản sao 250 HP; mỗi bản sao 250 HP chết lại tách thành 3 bản sao 100 HP."
+        skills: "• Bắn vòng tròn 12 viên đạn và gọi Quái Triệu Hồi mỗi 3 giây.<br>• Khi chết tách thành 3 bản sao 2500 HP; mỗi bản sao 2500 HP chết lại tách thành 3 bản sao 1000 HP."
     },
     {
         id: "sans",
@@ -6833,13 +6869,14 @@ const MONSTER_CODEX_DATA = [
         name: "SANS (Trùm Cuối)",
         color: "#38bdf8",
         radius: 24,
-        hp: "500",
+        hp: "5000",
         speed: "150",
-        dmg: "1",
+        dmg: "10",
         spawnAt: "Mốc 10.000 điểm",
         skills: "• Giữ người chơi trong đấu trường 4 cạnh và có khả năng né đạn (MISS).<br>• Tung 7 chiêu thức: Xương bay, Tường xương, Laser Gaster Blaster, Laser chéo, Blue Soul đổi trọng lực, Xoắn ốc tâm đấu trường & Combo cuối."
     }
 ];
+
 
 let killedMonsterRecords = JSON.parse(localStorage.getItem("ksvd_monster_codex") || "{}");
 let activeCodexTab = "monster";
@@ -7000,7 +7037,31 @@ function renderCodexPreviewCanvas(canvasEl, item) {
     }
 
     const r = item.radius || 15;
-    if (item.id === "gunner") {
+    if (item.id === "tank") {
+        c.fillStyle = "#1a2e05";
+        c.fillRect(-r * 0.85, -r * 0.85, r * 1.7, r * 1.7);
+        c.fillStyle = "#65a30d";
+        c.fillRect(0, -6, r + 14, 12);
+    } else if (item.id === "wolf") {
+        c.fillStyle = "#451a03";
+        c.beginPath();
+        c.moveTo(-11, -8);
+        c.lineTo(-5, -22);
+        c.lineTo(0, -9);
+        c.moveTo(11, -8);
+        c.lineTo(5, -22);
+        c.lineTo(0, -9);
+        c.fill();
+    } else if (item.id === "curse") {
+        c.strokeStyle = "#c084fc";
+        c.lineWidth = 3;
+        c.setLineDash([7, 5]);
+        c.beginPath();
+        c.arc(0, 0, r + 6, 0, Math.PI * 2);
+        c.stroke();
+        c.setLineDash([]);
+    } else if (item.id === "gunner") {
+
         c.fillStyle = "#334155";
         c.fillRect(0, -3.5, r + 14, 7);
         c.fillStyle = "#38bdf8";
