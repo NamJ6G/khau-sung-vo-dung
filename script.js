@@ -227,6 +227,8 @@ bestEl.textContent = bestScore;
 let nextSkillScore = 40;
 let skillInterval = 40;
 let pendingSkillChoices = 0;
+let skillRerollCharges = 0;
+
 
 const keys = {};
 const mouse = { x: 0, y: 0, worldX: 0, worldY: 0, right: false };
@@ -237,8 +239,8 @@ const player = {
     radius: 16,
     baseSpeed: 220,
     speed: 220,
-    hp: 1,
-    maxHp: 1,
+    hp: 10,
+    maxHp: 10,
     invuln: 0,
     energy: 100,
     maxEnergy: 100,
@@ -286,11 +288,23 @@ const PASSIVE_SKILLS = [
         name: "Tăng máu",
         type: "Nội tại",
         desc: [
-            "1 sao: Tăng thêm +3 HP tối đa và hồi đầy máu.",
-            "2 sao: Tự động hồi 0,25 HP mỗi 10 giây.",
-            "3 sao: Tự động hồi 0,25 HP mỗi 5 giây."
+            "1 sao: Tăng thêm +30 HP tối đa và hồi đầy máu.",
+            "2 sao: Tự động hồi 2,5 HP mỗi 10 giây.",
+            "3 sao: Tự động hồi 2,5 HP mỗi 5 giây."
         ]
     },
+
+       {
+        id: "lightning",
+        name: "Sét",
+        type: "Nội tại",
+        desc: [
+            "1 sao: Đánh 3 tia sét ngẫu nhiên vào 1 con quái mỗi 3s (20 sát thương).",
+            "2 sao: Đánh 3 tia sét ngẫu nhiên vào 1 con quái mỗi 1s (20 sát thương).",
+            "3 sao: Mỗi 10 quái bị sét đánh chết sẽ giáng 1 tia sét 50 sát thương vào kẻ địch nhiều máu nhất."
+        ]
+    },
+
     {
         id: "scoreboost",
         name: "Điểm số",
@@ -316,21 +330,12 @@ const PASSIVE_SKILLS = [
         name: "Hộ vệ",
         type: "Nội tại",
         desc: [
-            "1 sao: Triệu hồi 1 Robot vàng (1 máu) mỗi 3 giây.",
+            "1 sao: Triệu hồi 1 Robot vàng (10 máu) mỗi 3 giây.",
             "2 sao: Triệu hồi 2 Robot vàng mỗi 3s + Robot băng.",
-            "3 sao: Triệu hồi 2 Robot vàng mỗi 3s + Robot băng+ thêm 1 Mini Drone bay xung quanh bắn kẻ địch (bất tử)."
+            "3 sao: Triệu hồi 2 Robot vàng mỗi 3s + Robot băng + thêm 1 Mini Drone bay xung quanh bắn kẻ địch (bất tử)."
         ]
     },
-    {
-        id: "lightning",
-        name: "Sét",
-        type: "Nội tại",
-        desc: [
-            "1 sao: Sét đánh 3 kẻ địch mỗi 3 giây (1 sát thương).",
-            "2 sao: Sét đánh 3 kẻ địch mỗi 3 giây (2 sát thương).",
-            "3 sao: Sét đánh 3 kẻ địch mỗi 3 giây (4 sát thương)."
-        ]
-    },
+
     {
         id: "bounce",
         name: "Nảy",
@@ -356,10 +361,11 @@ const PASSIVE_SKILLS = [
         name: "Ma cà rồng",
         type: "Nội tại",
         desc: [
-            "1 sao: Mỗi 10 mạng hồi 0,25 HP (hồi chiêu 5 giây).",
-            "2 sao: Mỗi 7 mạng hồi 0,25 HP (hồi chiêu 3 giây).",
-            "3 sao: Mỗi 7 mạng hồi 0,25 HP (không hồi chiêu)."
+            "1 sao: Mỗi 10 mạng hồi 2,5 HP (hồi chiêu 5 giây).",
+            "2 sao: Mỗi 7 mạng hồi 2,5 HP (hồi chiêu 3 giây).",
+            "3 sao: Mỗi 7 mạng hồi 2,5 HP (không hồi chiêu)."
         ]
+
     },
         
 
@@ -368,11 +374,12 @@ const PASSIVE_SKILLS = [
         name: "Chuỗi",
         type: "Nội tại",
         desc: [
-            "1 sao: Mỗi mạng liên tiếp +0,5% sát thương (reset sau 1,5s).",
-            "2 sao: Mỗi mạng liên tiếp +1% sát thương (reset sau 1,5s).",
-            "3 sao: Mỗi mạng liên tiếp +1,5% sát thương (reset sau 1,5s)."
+            "1 sao: Mỗi mạng trong Chuỗi hiện tại +0,5% sát thương.",
+            "2 sao: Mỗi mạng trong Chuỗi hiện tại +1% sát thương.",
+            "3 sao: Mỗi mạng trong Chuỗi hiện tại +1,5% sát thương."
         ]
     }
+
     
 ];
 
@@ -422,8 +429,8 @@ const ACTIVE_SKILLS = [
         name: "Robot",
         type: "Chủ động",
         desc: [
-            "1 sao: Triệu hồi ngay 3 Robot vàng (1 máu, hồi chiêu 10s).",
-            "2 sao: Triệu hồi ngay 4 Robot vàng (1 máu, hồi chiêu 10s).",
+            "1 sao: Triệu hồi ngay 3 Robot vàng (10 máu, hồi chiêu 10s).",
+            "2 sao: Triệu hồi ngay 4 Robot vàng (10 máu, hồi chiêu 10s).",
             "3 sao: Triệu hồi 5 Robot vàng + tăng x3 tốc độ bắn toàn bộ robot vàng & drone trong 10s (hồi 15s)."
         ]
     },
@@ -442,10 +449,11 @@ const ACTIVE_SKILLS = [
         name: "Khiên",
         type: "Chủ động",
         desc: [
-            "1 sao: Khiên nhỏ trước mặt chặn 5 sát thương, đẩy lùi quái (5s, hồi 15s).",
+            "1 sao: Khiên nhỏ trước mặt chặn 50 sát thương, đẩy lùi quái (5s, hồi 15s).",
             "2 sao: 3 khiên nhỏ bay xoay quanh nhân vật đẩy lùi & chặn đạn (5s, hồi 15s).",
-            "3 sao: Khiên tròn toàn thân chặn 30 sát thương (10s, hồi 35s)."
+            "3 sao: Khiên tròn toàn thân chặn 300 sát thương (10s, hồi 35s)."
         ]
+
     },
     {
         id: "energy_drink",
@@ -470,7 +478,7 @@ const EQUIPMENT_DB = [
         rarityLabel: "COMMON",
         price: 1,
         icon: "🛡️",
-        desc: "+1 HP khiên, khi hết HP khiên thì vỡ."
+        desc: "+10 HP khiên, khi hết HP khiên thì vỡ."
     },
     {
         id: "common_gun",
@@ -515,7 +523,7 @@ const EQUIPMENT_DB = [
         rarityLabel: "COMMON",
         price: 1,
         icon: "☠️",
-        desc: "Đạn gây độc trong 4 giây, mỗi giây gây 0,25 sát thương. Không cộng dồn độc."
+        desc: "Đạn gây độc trong 4 giây, mỗi giây gây 2,5 sát thương. Không cộng dồn độc."
     },
     {
         id: "uncommon_easy",
@@ -542,7 +550,7 @@ const EQUIPMENT_DB = [
         rarityLabel: "UNCOMMON",
         price: 2,
         icon: "⚔️",
-        desc: "+1 sát thương cho toàn bộ sát thương do người chơi gây ra."
+        desc: "+10 sát thương cho toàn bộ sát thương do người chơi gây ra."
     },
     {
         id: "uncommon_death",
@@ -551,7 +559,7 @@ const EQUIPMENT_DB = [
         rarityLabel: "UNCOMMON",
         price: 2,
         icon: "💀",
-        desc: "Gây 5 sát thương lên một quái ngẫu nhiên mỗi 2 giây."
+        desc: "Gây 50 sát thương lên một quái ngẫu nhiên mỗi 2 giây."
     },
     {
         id: "rare_icecastle",
@@ -569,7 +577,7 @@ const EQUIPMENT_DB = [
         rarityLabel: "RARE",
         price: 5,
         icon: "🤖",
-        desc: "Robot 20 HP. Mỗi 3 giây bắn đạn hồi 1 HP cho người chơi nếu ở trong phạm vi."
+        desc: "Robot 200 HP. Mỗi 3 giây bắn đạn hồi 10 HP cho người chơi nếu ở trong phạm vi."
     },
     {
         id: "leg_copy",
@@ -608,7 +616,7 @@ const EQUIPMENT_DB = [
         rarityLabel: "MYTHICAL",
         price: 50,
         icon: "👑",
-        desc: "5 tia sét đánh mỗi 3 giây, +10 HP, hồi sinh đầy máu khi chết (sau đó áo giáp bị mất)."
+        desc: "5 tia sét đánh mỗi 3 giây, +100 HP, hồi sinh đầy máu khi chết (sau đó áo giáp bị mất)."
     },
     {
         id: "myth_bounce",
@@ -645,8 +653,13 @@ const activeEffects = {
     juiceMult: 1,
     juiceBonusHp: 0,
     buddhaTimer: 0,
-    buddhaHealRate: 0
+    buddhaHealRate: 0,
+    curseSealTimer: 0,
+    curseSavedSkills: null,
+    curseSavedActiveSkills: null,
+    curseSpawnTimer: 0
 };
+
 
 const dashState = {
     charges: 0,
@@ -661,6 +674,9 @@ const dashState = {
 const combatState = {
     streakCount: 0,
     streakTimer: 0,
+    killComboCount: 0,
+    killComboTimer: 0,
+    killComboMaxTime: 2.0,
     vampireKills: 0,
     vampireCooldown: 0,
     clickCooldown: 0,
@@ -668,6 +684,7 @@ const combatState = {
     guardSpawnTimer: 0,
     freezeBotRespawnTimer: 0,
     lightningTimer: 0,
+    lightningKills: 0,
     equipGunTimer: 0,
     equipLightningTimer: 0,
     equipDeathTimer: 0,
@@ -709,9 +726,10 @@ function createEquipInstance(defId) {
         price: def.price,
         icon: def.icon,
         desc: def.desc,
-        shieldHp: def.id === "common_shield" ? 1 : 0
+        shieldHp: def.id === "common_shield" ? 10 : 0
     };
 }
+
 
 function addEquipmentToBag(defId) {
     const emptyIdx = inventoryBag.findIndex((slot) => slot === null);
@@ -779,18 +797,18 @@ function recalculateEquipmentStats() {
     const effective = getEffectiveEquippedList();
     effective.forEach((entry) => {
         if (entry.item.id === "common_shield") {
-            totalShield += entry.isCopy ? 1 : (entry.item.shieldHp || 1);
+            totalShield += entry.isCopy ? 10 : (entry.item.shieldHp || 10);
         }
     });
     combatState.equipShieldHp = totalShield;
 
     const zeusCount = countEffectiveEquip("myth_zeus");
-    const targetZeusBonus = zeusCount * 10;
+    const targetZeusBonus = zeusCount * 100;
     const currentZeusBonus = combatState.zeusBonusApplied || 0;
     if (targetZeusBonus !== currentZeusBonus) {
         const diff = targetZeusBonus - currentZeusBonus;
-        player.maxHp = Math.max(1, player.maxHp + diff);
-        player.hp = Math.min(player.maxHp, Math.max(1, player.hp + diff));
+        player.maxHp = Math.max(10, player.maxHp + diff);
+        player.hp = Math.min(player.maxHp, Math.max(10, player.hp + diff));
         combatState.zeusBonusApplied = targetZeusBonus;
     }
 
@@ -803,11 +821,12 @@ function recalculateEquipmentStats() {
         bloodRobots.push({
             x: player.x + (Math.random() - 0.5) * 60,
             y: player.y + (Math.random() - 0.5) * 60,
-            hp: 20,
-            maxHp: 20,
+            hp: 200,
+            maxHp: 200,
             healTimer: 0
         });
     }
+
     while (bloodRobots.length > targetBloodBots) {
         bloodRobots.pop();
     }
@@ -1139,8 +1158,8 @@ function spawnGoldenRobotNearPlayer() {
     goldenRobots.push({
         x: player.x + Math.cos(ang) * dist,
         y: player.y + Math.sin(ang) * dist,
-        hp: 1,
-        maxHp: 1,
+        hp: 10,
+        maxHp: 10,
         radius: 14,
         shootTimer: 0
     });
@@ -1150,8 +1169,8 @@ function spawnFreezeBotUnderPlayer() {
     freezeBot = {
         x: player.x,
         y: player.y,
-        hp: 1,
-        maxHp: 1,
+        hp: 10,
+        maxHp: 10,
         radius: 16,
         slowRadius: 210,
         shootTimer: 0
@@ -1182,7 +1201,7 @@ function updateSlots() {
     }
 }
 
-function openSkillScreen() {
+function renderSkillChoices(excludeIds = []) {
     const ownedPassives = getOwnedPassiveIds();
     const ownedActives = getOwnedActiveIds();
     const maxPassives = getMaxPassiveSlots();
@@ -1196,7 +1215,7 @@ function openSkillScreen() {
         if (lvl === 0 && ownedPassives.length >= maxPassives) return;
         pool.push(s);
     });
-        ACTIVE_SKILLS.forEach((s) => {
+    ACTIVE_SKILLS.forEach((s) => {
         const lvl = skillLevels[s.id] || 0;
         const maxLvl = s.maxLevel || 3;
         if (lvl >= maxLvl) return;
@@ -1204,14 +1223,18 @@ function openSkillScreen() {
         pool.push(s);
     });
 
+    if (pool.length === 0) return false;
 
-
-    if (pool.length === 0) return;
-
-    gamePaused = true;
     skillCardsEl.innerHTML = "";
 
-    const shuffled = pool.sort(() => Math.random() - 0.5).slice(0, 3);
+    let candidatePool = pool.filter((s) => !excludeIds.includes(s.id));
+    if (candidatePool.length < Math.min(3, pool.length)) {
+        candidatePool = pool;
+    }
+
+    const shuffled = candidatePool.sort(() => Math.random() - 0.5).slice(0, 3);
+    const currentShownIds = shuffled.map((s) => s.id);
+
     shuffled.forEach((skill) => {
         const nextLvl = (skillLevels[skill.id] || 0) + 1;
         const card = document.createElement("div");
@@ -1225,8 +1248,40 @@ function openSkillScreen() {
         skillCardsEl.appendChild(card);
     });
 
+    // Nút Đổi thẻ (cộng dồn 1 lần mỗi 40 điểm)
+    let rerollBtn = document.getElementById("rerollSkillBtn");
+    if (!rerollBtn && skipSkillBtn && skipSkillBtn.parentNode) {
+        rerollBtn = document.createElement("button");
+        rerollBtn.id = "rerollSkillBtn";
+        rerollBtn.style.cssText = "margin-top:10px;margin-right:10px;padding:10px 18px;border:none;border-radius:8px;font-weight:800;cursor:pointer;font-size:14px;";
+        skipSkillBtn.parentNode.insertBefore(rerollBtn, skipSkillBtn);
+    }
+
+    if (rerollBtn) {
+        rerollBtn.textContent = `🔄 ĐỔI THẺ (${skillRerollCharges} lượt)`;
+        rerollBtn.disabled = skillRerollCharges <= 0;
+        rerollBtn.style.background = skillRerollCharges > 0 ? "linear-gradient(135deg, #f59e0b, #d97706)" : "#334155";
+        rerollBtn.style.color = skillRerollCharges > 0 ? "#ffffff" : "#94a3b8";
+        rerollBtn.style.opacity = skillRerollCharges > 0 ? "1" : "0.6";
+        rerollBtn.onclick = () => {
+            if (skillRerollCharges <= 0) return;
+            skillRerollCharges -= 1;
+            sfx.skill();
+            renderSkillChoices(currentShownIds);
+        };
+    }
+
+    return true;
+}
+
+function openSkillScreen() {
+    if (bosses.length > 0 || sansBoss) return;
+    if (!renderSkillChoices([])) return;
+
+    gamePaused = true;
     skillScreen.classList.remove("hidden");
 }
+
 
 function chooseSkill(skill) {
     sfx.skill();
@@ -1241,7 +1296,7 @@ function chooseSkill(skill) {
     // Xử lý hiệu ứng tức thì khi nâng cấp kỹ năng
     if (skill.id === "maxhp") {
         if (newLvl === 1) {
-            player.maxHp += 3;
+            player.maxHp += 30;
             player.hp = player.maxHp;
         }
     }
@@ -1304,9 +1359,11 @@ function togglePauseGame() {
 }
 
 function exitToMainMenu() {
+    document.body.classList.add("in-menu");
     gameRunning = false;
     gamePaused = false;
     pauseScreen.classList.add("hidden");
+
     gameOverScreen.classList.add("hidden");
     skillScreen.classList.add("hidden");
     bossRewardScreen.classList.add("hidden");
@@ -1478,15 +1535,16 @@ function useActive(id) {
     } else if (id === "shield") {
         activeEffects.shieldType = lvl;
         activeEffects.shield = lvl === 3 ? 10 : 5;
-        activeEffects.shieldHp = lvl === 1 ? 5 : lvl === 2 ? 15 : 30;
+        activeEffects.shieldHp = lvl === 1 ? 50 : lvl === 2 ? 150 : 300;
         activeEffects.shieldAngle = 0;
         st.maxCooldown = lvl === 3 ? 35 : 15;
         st.cooldown = st.maxCooldown;
     } else if (id === "energy_drink") {
         if (activeEffects.juice > 0 && activeEffects.juiceBonusHp > 0) {
-            player.maxHp = Math.max(1, player.maxHp - activeEffects.juiceBonusHp);
+            player.maxHp = Math.max(10, player.maxHp - activeEffects.juiceBonusHp);
             player.hp = Math.min(player.hp, player.maxHp);
         }
+
         const mult = lvl === 3 ? 3 : 2;
         const dur = lvl === 1 ? 5 : lvl === 2 ? 10 : 15;
         const bonusHp = player.maxHp * (mult - 1);
@@ -1510,13 +1568,14 @@ function useActive(id) {
 
 
 function computePlayerDamage(baseDamage) {
-    let dmg = Number(baseDamage) || 1;
+    let dmg = (Number(baseDamage) || 1) * 10;
 
-    // 1. Trang bị Tăng Dame: +1 sát thương cho toàn bộ sát thương người chơi gây ra
+    // 1. Trang bị Tăng Dame: +10 sát thương cho toàn bộ sát thương người chơi gây ra
     const dmgEquipCount = countEffectiveEquip("uncommon_dmg");
     if (dmgEquipCount > 0) {
-        dmg += dmgEquipCount * 1;
+        dmg += dmgEquipCount * 10;
     }
+
 
     // 2. Kỹ năng Hy sinh
     const sacLvl = skillLevels.sacrifice || 0;
@@ -1529,11 +1588,12 @@ function computePlayerDamage(baseDamage) {
         dmg *= activeEffects.juiceMult;
     }
 
-    // 4. Kỹ năng Chuỗi (mỗi mạng liên tiếp tăng 0.5% / 1% / 1.5%, áp dụng cho toàn bộ sát thương)
+    // 4. Kỹ năng Chuỗi (dựa theo Chuỗi hiện tại killComboCount, mỗi mạng tăng 0.5% / 1% / 1.5%)
     const streakLvl = skillLevels.streak || 0;
-    if (streakLvl > 0 && combatState.streakCount > 0) {
+    const currentStreak = combatState.killComboTimer > 0 ? (combatState.killComboCount || 0) : 0;
+    if (streakLvl > 0 && currentStreak >= 2) {
         const perKill = streakLvl === 1 ? 0.005 : streakLvl === 2 ? 0.01 : 0.015;
-        dmg *= 1 + combatState.streakCount * perKill;
+        dmg *= 1 + currentStreak * perKill;
     }
 
     return Math.max(0.25, Math.round(dmg * 100) / 100);
@@ -1738,7 +1798,7 @@ function killEnemy(enemy) {
      recordMonsterKill(enemy.type);
     sfx.kill();
 
-    // Slime khi chết bắn 10 viên đạn theo hình tròn, mỗi viên 1 sát thương
+    // Slime khi chết bắn 10 viên đạn theo hình tròn, mỗi viên 10 sát thương
     if (enemy.type === "slime") {
         for (let i = 0; i < 10; i++) {
             const ang = (Math.PI * 2 * i) / 10;
@@ -1748,12 +1808,20 @@ function killEnemy(enemy) {
                 vx: Math.cos(ang) * 240,
                 vy: Math.sin(ang) * 240,
                 radius: 5,
-                damage: 1,
+                damage: 10,
                 life: 3.5,
                 color: "#4ade80"
             });
         }
     }
+
+    // Cập nhật hệ thống Chuỗi hạ gục (2 con trong 2s)
+    if (combatState.killComboTimer > 0) {
+        combatState.killComboCount += 1;
+    } else {
+        combatState.killComboCount = 1;
+    }
+    combatState.killComboTimer = combatState.killComboMaxTime;
 
     // Cập nhật kỹ năng Chuỗi
     if ((skillLevels.streak || 0) > 0) {
@@ -1770,10 +1838,11 @@ function killEnemy(enemy) {
         if (combatState.vampireKills >= needed && combatState.vampireCooldown <= 0) {
             combatState.vampireKills = 0;
             combatState.vampireCooldown = cd;
-            player.hp = Math.min(player.maxHp, player.hp + 0.25);
-            addFloatingText(player.x, player.y - 22, "+0.25 HP", "#ff4757");
+            player.hp = Math.min(player.maxHp, player.hp + 2.5);
+            addFloatingText(player.x, player.y - 22, "+2.5 HP", "#ff4757");
         }
     }
+
 
     // Cộng điểm & Rơi rương theo kỹ năng Rương kho báu
     addScore(enemy.points || 1);
@@ -1814,15 +1883,18 @@ function addScore(basePoints, rawDirect = false) {
         localStorage.setItem("survival_best", bestScore);
     }
 
-    // Kiểm tra mốc chọn kỹ năng mỗi 40 điểm
+    // Kiểm tra mốc chọn kỹ năng & +1 lượt đổi thẻ mỗi 40 điểm (dồn lại nếu đang đấu Boss)
     while (score >= nextSkillScore && !sansBoss) {
         nextSkillScore += skillInterval;
-        if (!gamePaused) {
+        skillRerollCharges += 1;
+        const isFightingBoss = bosses.length > 0 || Boolean(sansBoss);
+        if (!gamePaused && !isFightingBoss) {
             openSkillScreen();
         } else {
             pendingSkillChoices += 1;
         }
     }
+
 
     // Kiểm tra xuất hiện Boss theo mốc điểm (bao gồm Sans ở 10.000 điểm)
     checkBossMilestones();
@@ -1984,18 +2056,19 @@ function damagePlayer(amount) {
         }
     }
 
-    // 2. Kiểm tra trang bị Khiên Gỗ (+1 HP khiên, hết HP khiên thì vỡ)
+    // 2. Kiểm tra trang bị Khiên Gỗ (+10 HP khiên, hết HP khiên thì vỡ)
     if (combatState.equipShieldHp > 0) {
         const effective = getEffectiveEquippedList();
         for (const entry of effective) {
             if (entry.item.id === "common_shield" && remaining > 0) {
+                const absorbed = Math.min(entry.isCopy ? 10 : (entry.item.shieldHp || 10), remaining);
                 if (entry.isCopy) {
                     equippedItems[entry.copyHolderIndex] = null;
-                    remaining -= 1;
+                    remaining -= absorbed;
                     showToast("Bản sao Khiên Gỗ đã vỡ!", "#9ca3af");
                 } else {
-                    entry.item.shieldHp -= 1;
-                    remaining -= 1;
+                    entry.item.shieldHp -= absorbed;
+                    remaining -= absorbed;
                     if (entry.item.shieldHp <= 0) {
                         equippedItems[entry.slotIndex] = null;
                         showToast("Khiên Gỗ đã vỡ!", "#9ca3af");
@@ -2012,7 +2085,7 @@ function damagePlayer(amount) {
         }
     }
 
-    player.hp -= remaining;
+    player.hp = Math.round((player.hp - remaining) * 100) / 100;
     player.invuln = 0.65;
     sfx.playerHit();
     addFloatingText(player.x, player.y - 18, `-${remaining} HP`, "#ff4757");
@@ -2021,9 +2094,10 @@ function damagePlayer(amount) {
         // 3. Kiểm tra Phật tổ trường sinh (bất tử 5s & hồi đầy máu)
         if (hasEffectiveEquip("leg_buddha")) {
             consumeSingleUseEquip("leg_buddha");
-            player.hp = 1;
+            player.hp = 10;
             activeEffects.buddhaTimer = 5.0;
-            activeEffects.buddhaHealRate = Math.max(0.5, (player.maxHp - 1) / 5.0);
+            activeEffects.buddhaHealRate = Math.max(5, (player.maxHp - 10) / 5.0);
+
             showToast("Phật Tổ Trường Sinh kích hoạt: Bất tử 5 giây!", "#ec4899");
             return;
         }
@@ -2074,30 +2148,37 @@ const dist = (Math.max(canvas.width, canvas.height) / zoom) * 0.65 + 90;
 
 
        const configs = {
-        normal: { hp: 1, speed: 120, radius: 14, color: "#44ef69", points: 1, damage: 1 },
-        gunner: { hp: 1, speed: 95, radius: 15, color: "#16eaf9", points: 2, damage: 1 },
-        reaper: { hp: 3, speed: 140, radius: 16, color: "#020100", points: 3, damage: 2 },
-        tanker: { hp: 10, speed: 65, radius: 24, color: "#64748b", points: 2, damage: 1 },
-        witch: { hp: 2, speed: 90, radius: 15, color: "#ec4899", points: 2, damage: 1 },
-        cowboy: { hp: 3, speed: 105, radius: 15, color: "#b9731e", points: 3, damage: 1 },
-        knight: { hp: 5, speed: 115, radius: 18, color: "#949da1", points: 4, damage: 1 },
-        destroyer: { hp: 10, speed: 85, radius: 26, color: "#dc2626", points: 6, damage: 1 },
-        summoner: { hp: 4, speed: 75, radius: 18, color: "#8b5cf6", points: 5, damage: 1 },
-        slime: { hp: 1, speed: 65, radius: 16, color: "#4f4ade", points: 1, damage: 1 },
-        ghost: { hp: 6, speed: 110, radius: 15, color: "#cbd5e1", points: 2, damage: 1 },
-        bishop: { hp: 1, speed: 90, radius: 15, color: "#facc15", points: 1, damage: 1 },
-        doctor: { hp: 1, speed: 85, radius: 15, color: "#10b981", points: 3, damage: 1 }
+        normal: { hp: 10, speed: 120, radius: 14, color: "#44ef69", points: 1, damage: 10 },
+        gunner: { hp: 10, speed: 95, radius: 15, color: "#16eaf9", points: 2, damage: 10 },
+        reaper: { hp: 30, speed: 140, radius: 16, color: "#020100", points: 3, damage: 20 },
+        tanker: { hp: 100, speed: 65, radius: 24, color: "#64748b", points: 2, damage: 10 },
+        witch: { hp: 20, speed: 90, radius: 15, color: "#ec4899", points: 2, damage: 10 },
+        cowboy: { hp: 30, speed: 105, radius: 15, color: "#b9731e", points: 3, damage: 10 },
+        knight: { hp: 50, speed: 115, radius: 18, color: "#949da1", points: 4, damage: 10 },
+        destroyer: { hp: 100, speed: 85, radius: 26, color: "#dc2626", points: 6, damage: 10 },
+        summoner: { hp: 40, speed: 75, radius: 18, color: "#8b5cf6", points: 5, damage: 10 },
+        slime: { hp: 10, speed: 65, radius: 16, color: "#4f4ade", points: 1, damage: 10 },
+        ghost: { hp: 60, speed: 110, radius: 15, color: "#cbd5e1", points: 2, damage: 10 },
+        bishop: { hp: 10, speed: 90, radius: 15, color: "#facc15", points: 1, damage: 10 },
+        doctor: { hp: 10, speed: 85, radius: 15, color: "#10b981", points: 3, damage: 10 },
+        tank: { hp: 60, speed: 40, radius: 34, color: "#3f6212", points: 3, damage: 20 },
+        wolf: { hp: 30, speed: 420, radius: 15, color: "#78350f", points: 1, damage: 15 },
+        curse: { hp: 1, speed: 100, radius: 17, color: "#4c1d95", points: 1, damage: 0 }
     };
 
 
+
+
     const cfg = configs[type] || configs.normal;
+    const finalHp = type === "curse" ? 1 : cfg.hp * mult;
     enemies.push({
         id: Date.now() + Math.random(),
         type,
         x,
         y,
-        hp: cfg.hp * mult,
-        maxHp: cfg.hp * mult,
+        hp: finalHp,
+        maxHp: finalHp,
+
             speed: cfg.speed * offlineSpdMult,
         radius: cfg.radius,
         color: cfg.color,
@@ -2121,16 +2202,22 @@ const dist = (Math.max(canvas.width, canvas.height) / zoom) * 0.65 + 90;
 
 const bossQueue = new Array(500, 1500, 3000);
 const bossSpawned = {};
+const pendingBossTiers = [];
 
 function checkBossMilestones() {
     if (isOnline && !isRoomHost) return;
 
-    // Boss thường ở mốc 500, 1500, 3000
+    // Boss thường ở mốc 500, 1500, 3000 (không xuất hiện nhiều Boss cùng lúc)
     bossQueue.forEach((milestone, idx) => {
         const key = "boss_" + milestone;
-        if (score >= milestone && !bossSpawned[key] && !sansBoss) {
+        if (score >= milestone && !bossSpawned[key]) {
             bossSpawned[key] = true;
-            spawnBoss(idx + 1);
+            const tier = idx + 1;
+            if (bosses.length === 0 && !sansBoss) {
+                spawnBoss(tier);
+            } else {
+                pendingBossTiers.push(tier);
+            }
         }
     });
 
@@ -2143,13 +2230,14 @@ function checkBossMilestones() {
 
 
 
+
 function spawnBoss(tier) {
     const offlineHpMult = !isOnline ? (offlineDifficulty === "easy" ? 0.5 : offlineDifficulty === "hard" ? 2.0 : 1.0) : 1.0;
     const offlineSpdMult = !isOnline && offlineDifficulty === "hard" ? 1.5 : 1.0;
     const mult = getDifficultyMultiplier() * offlineHpMult;
 
     const names = ["BẠO CHÚA ĐỎ", "PHÁP SƯ HẮC ÁM", "CHÚA TỂ PHÂN THÂN"];
-    const baseHp = tier === 1 ? 100 : tier === 2 ? 150 : 500;
+    const baseHp = tier === 1 ? 1000 : tier === 2 ? 1500 : 5000;
 
     sfx.bossSpawn();
     showToast(`CẢNH BÁO: ${names[tier - 1] || "BOSS"} ĐÃ XUẤT HIỆN!`, "#ef4444");
@@ -2210,8 +2298,8 @@ function applyDamageToBoss(boss, damage) {
                         name: "Bản Sao Boss (Cấp 1)",
                         x: boss.x + Math.cos(ang) * 85,
                         y: boss.y + Math.sin(ang) * 85,
-                        hp: 250,
-                        maxHp: 250,
+                        hp: 2500,
+                        maxHp: 2500,
                         speed: 115,
                         radius: 28,
                         color: "#0ea5e9",
@@ -2251,13 +2339,22 @@ function applyDamageToBoss(boss, damage) {
             if (!remainingTier3) {
                 addScore(300);
                 openBossRewardSelection();
+                if (bosses.length === 0 && pendingBossTiers.length > 0 && !sansBoss) {
+                    const nextTier = pendingBossTiers.shift();
+                    spawnBoss(nextTier);
+                }
             }
         } else {
             addScore(100 * boss.tier);
             openBossRewardSelection();
+            if (bosses.length === 0 && pendingBossTiers.length > 0 && !sansBoss) {
+                const nextTier = pendingBossTiers.shift();
+                spawnBoss(nextTier);
+            }
         }
     }
 }
+
    
 
 /* =======================
@@ -2286,8 +2383,8 @@ function spawnSansBoss() {
         name: "SANS",
         x: sansArena.cx,
         y: sansArena.cy - sansArena.halfH - 65,
-            hp: 500 * (!isOnline ? (offlineDifficulty === "easy" ? 0.5 : offlineDifficulty === "hard" ? 2.0 : 1.0) : 1.0),
-     maxHp: 500 * (!isOnline ? (offlineDifficulty === "easy" ? 0.5 : offlineDifficulty === "hard" ? 2.0 : 1.0) : 1.0),
+            hp: 5000 * (!isOnline ? (offlineDifficulty === "easy" ? 0.5 : offlineDifficulty === "hard" ? 2.0 : 1.0) : 1.0),
+     maxHp: 5000 * (!isOnline ? (offlineDifficulty === "easy" ? 0.5 : offlineDifficulty === "hard" ? 2.0 : 1.0) : 1.0),
         radius: 24,
         side: 0,
         moveDir: 1,
@@ -2410,7 +2507,7 @@ function triggerSansAttackPattern() {
                 vx: Math.cos(aim) * 260,
                 vy: Math.sin(aim) * 260,
                 radius: 7,
-                damage: 1,
+                damage: 10,
                 life: 3.5,
                 color: "#ffffff",
                 isBone: true
@@ -2431,7 +2528,7 @@ function triggerSansAttackPattern() {
                 vx,
                 vy: 0,
                 radius: 8,
-                damage: 1,
+                damage: 10,
                 life: 4.0,
                 color: "#f8fafc",
                 isBone: true
@@ -2509,7 +2606,7 @@ function triggerSansAttackPattern() {
                 vx: -Math.cos(ang) * 190,
                 vy: -Math.sin(ang) * 190,
                 radius: 8,
-                damage: 1,
+                damage: 10,
                 life: 3.5,
                 color: "#38bdf8",
                 isBone: true
@@ -2617,7 +2714,7 @@ function updateSansBoss(dt) {
                     vx: Math.cos(ang) * 75,
                     vy: Math.sin(ang) * 75,
                     radius: 6,
-                    damage: 1,
+                    damage: 10,
                     life: 6.0,
                     color: "#38bdf8",
                     isBone: false
@@ -2660,11 +2757,41 @@ function updatePlayer(dt) {
     if (combatState.clickCooldown > 0) combatState.clickCooldown = Math.max(0, combatState.clickCooldown - dt);
     if (combatState.vampireCooldown > 0) combatState.vampireCooldown = Math.max(0, combatState.vampireCooldown - dt);
 
+    // Giảm thời gian hiển thị Chuỗi hạ gục (2 giây)
+    if (combatState.killComboTimer > 0) {
+        combatState.killComboTimer = Math.max(0, combatState.killComboTimer - dt);
+        if (combatState.killComboTimer <= 0) {
+            combatState.killComboCount = 0;
+        }
+    }
+
     // Chuỗi reset sau 1.5s nếu không giết quái
     if (combatState.streakTimer > 0) {
         combatState.streakTimer -= dt;
         if (combatState.streakTimer <= 0) {
             combatState.streakCount = 0;
+        }
+    }
+
+    // Xử lý hiệu ứng Lời nguyền (xóa toàn bộ kỹ năng trong 5s rồi khôi phục lại)
+    if (activeEffects.curseSealTimer > 0) {
+        activeEffects.curseSealTimer -= dt;
+        if (activeEffects.curseSealTimer <= 0 && activeEffects.curseSavedSkills) {
+            Object.assign(skillLevels, activeEffects.curseSavedSkills);
+            activeSkills = activeEffects.curseSavedActiveSkills || [null, null, null, null];
+            activeEffects.curseSavedSkills = null;
+            activeEffects.curseSavedActiveSkills = null;
+            updateSlots();
+            showToast("Đã giải trừ Lời nguyền kỹ năng!", "#a855f7");
+        }
+    }
+
+    // Màn 5000: cứ mỗi 10s xuất hiện 1 con Lời Nguyền
+    if (score >= 5000 && !sansBoss && (!isOnline || isRoomHost)) {
+        activeEffects.curseSpawnTimer = (activeEffects.curseSpawnTimer || 0) + dt;
+        if (activeEffects.curseSpawnTimer >= 10.0) {
+            activeEffects.curseSpawnTimer = 0;
+            spawnEnemyOfType("curse");
         }
     }
 
@@ -2674,7 +2801,8 @@ function updatePlayer(dt) {
         player.hp = Math.min(player.maxHp, player.hp + activeEffects.buddhaHealRate * dt);
     }
 
-    // Hồi máu nội tại Tăng máu (2 sao: 0.25 HP / 10s, 3 sao: 0.25 HP / 5s)
+
+    // Hồi máu nội tại Tăng máu (2 sao: 2.5 HP / 10s, 3 sao: 2.5 HP / 5s)
     const maxHpLvl = skillLevels.maxhp || 0;
     if (maxHpLvl >= 2) {
         const interval = maxHpLvl === 2 ? 10 : 5;
@@ -2682,11 +2810,12 @@ function updatePlayer(dt) {
         if (combatState.maxHpRegenTimer >= interval) {
             combatState.maxHpRegenTimer = 0;
             if (player.hp < player.maxHp) {
-                player.hp = Math.min(player.maxHp, player.hp + 0.25);
-                addFloatingText(player.x, player.y - 20, "+0.25 HP", "#2ed573");
+                player.hp = Math.min(player.maxHp, player.hp + 2.5);
+                addFloatingText(player.x, player.y - 20, "+2.5 HP", "#2ed573");
             }
         }
     }
+
 
     // Giảm thời gian các hiệu ứng chủ động
     if (activeEffects.clickToWin > 0) {
@@ -2745,7 +2874,7 @@ function updatePlayer(dt) {
         activeEffects.juice -= dt;
         if (activeEffects.juice <= 0) {
             if (activeEffects.juiceBonusHp > 0) {
-                player.maxHp = Math.max(1, player.maxHp - activeEffects.juiceBonusHp);
+                player.maxHp = Math.max(10, player.maxHp - activeEffects.juiceBonusHp);
                 player.hp = Math.min(player.hp, player.maxHp);
                 activeEffects.juiceBonusHp = 0;
             }
@@ -2931,23 +3060,63 @@ function getAllValidTargets(cx, cy, maxRange = 650) {
     return list;
 }
 
-function strikeTargetWithLightning(target, rawDmg, color = "#38bdf8") {
+function strikeTargetWithLightning(target, rawDmg, color = "#38bdf8", isSkillLightning = false) {
     if (!target || !target.ref) return;
     const dmg = computePlayerDamage(rawDmg);
     lightningFX.push({
         x1: player.x,
         y1: player.y - 12,
-        x2: target.ref.x,
-        y2: target.ref.y,
+        x2: target.ref.x + (Math.random() - 0.5) * 18,
+        y2: target.ref.y + (Math.random() - 0.5) * 18,
         life: 0.22,
         color
     });
     sfx.lightning();
 
-    if (target.kind === "enemy") applyDamageToEnemy(target.ref, dmg);
-    else if (target.kind === "boss") applyDamageToBoss(target.ref, dmg);
-    else if (target.kind === "sans") applyDamageToSans(dmg);
+    if (target.kind === "enemy") {
+        const wasAlive = !target.ref.dead && target.ref.hp > 0;
+        applyDamageToEnemy(target.ref, dmg);
+        if (isSkillLightning && wasAlive && (target.ref.dead || target.ref.hp <= 0)) {
+            if ((skillLevels.lightning || 0) >= 3) {
+                combatState.lightningKills = (combatState.lightningKills || 0) + 1;
+                if (combatState.lightningKills >= 10) {
+                    combatState.lightningKills = 0;
+                    strikeHighestHpTargetWithLightning();
+                }
+            }
+        }
+    } else if (target.kind === "boss") {
+        applyDamageToBoss(target.ref, dmg);
+    } else if (target.kind === "sans") {
+        applyDamageToSans(dmg);
+    }
 }
+
+function strikeHighestHpTargetWithLightning() {
+    const pool = getAllValidTargets(player.x, player.y, 1200);
+    if (pool.length === 0) return;
+
+    pool.sort((a, b) => (b.ref.hp || 0) - (a.ref.hp || 0));
+    const highest = pool[0];
+    const dmg = computePlayerDamage(5); // 5 * 10 = 50 sát thương
+
+    lightningFX.push({
+        x1: highest.ref.x,
+        y1: highest.ref.y - 340,
+        x2: highest.ref.x,
+        y2: highest.ref.y,
+        life: 0.35,
+        color: "#facc15",
+        isWitchStrike: true
+    });
+    sfx.lightning();
+    addFloatingText(highest.ref.x, highest.ref.y - 24, `⚡ SÉT TỐI THƯỢNG -${dmg}`, "#facc15");
+
+    if (highest.kind === "enemy") applyDamageToEnemy(highest.ref, dmg);
+    else if (highest.kind === "boss") applyDamageToBoss(highest.ref, dmg);
+    else if (highest.kind === "sans") applyDamageToSans(dmg);
+}
+
 
 function updateAlliesAndLightning(dt) {
     const overdriveMult = activeEffects.robotOverdrive > 0 ? 3.0 : 1.0;
@@ -3051,8 +3220,8 @@ function updateAlliesAndLightning(dt) {
             const dist = Math.hypot(player.x - rb.x, player.y - rb.y);
             if (dist <= 320 && player.alive && player.hp < player.maxHp) {
                 rb.healTimer = 0;
-                player.hp = Math.min(player.maxHp, player.hp + 1);
-                addFloatingText(player.x, player.y - 24, "+1 HP (Robot Máu)", "#22c55e");
+                player.hp = Math.min(player.maxHp, player.hp + 10);
+                addFloatingText(player.x, player.y - 24, "+10 HP (Robot Máu)", "#22c55e");
                 lightningFX.push({
                     x1: rb.x,
                     y1: rb.y,
@@ -3068,19 +3237,24 @@ function updateAlliesAndLightning(dt) {
         }
     }
 
-    // 5. Kỹ năng Sét: đánh 3 kẻ địch mỗi 3 giây
+    // 5. Kỹ năng Sét: 1 sao mỗi 3s đánh 3 tia (20 dame) vào 1 quái; 2 sao mỗi 1s; 3 sao mỗi 10 kill sét đánh 50 dame vào quái nhiều máu nhất
     const lightLvl = skillLevels.lightning || 0;
     if (lightLvl > 0) {
+        const interval = lightLvl >= 2 ? 1.0 : 3.0;
         combatState.lightningTimer += dt;
-        if (combatState.lightningTimer >= 3.0) {
+        if (combatState.lightningTimer >= interval) {
             combatState.lightningTimer = 0;
-            const targets = getAllValidTargets(player.x, player.y, 650)
-                .sort(() => Math.random() - 0.5)
-                .slice(0, 3);
-            const rawDmg = lightLvl === 1 ? 1 : lightLvl === 2 ? 2 : 4;
-            targets.forEach((t) => strikeTargetWithLightning(t, rawDmg, "#38bdf8"));
+            const pool = getAllValidTargets(player.x, player.y, 680);
+            if (pool.length > 0) {
+                const target = pool[Math.floor(Math.random() * pool.length)];
+                for (let k = 0; k < 3; k++) {
+                    if (!target.ref || target.ref.dead || target.ref.hp <= 0) break;
+                    strikeTargetWithLightning(target, 2, "#38bdf8", true); // 2 * 10 = 20 dame/tia
+                }
+            }
         }
     }
+
 
     // 6. Trang bị Tia Sét Nhỏ: đánh ngẫu nhiên 1 kẻ địch mỗi 3 giây
     const equipLightCount = countEffectiveEquip("common_lightning");
@@ -3407,7 +3581,7 @@ function updateEnemies(dt) {
             e.poisonTick -= dt;
             if (e.poisonTick <= 0) {
                 e.poisonTick = 1.0;
-                e.hp -= 0.25;
+                e.hp -= 2.5;
                 addFloatingText(e.x, e.y - 12, "-0.25", "#22c55e");
                 if (e.hp <= 0) {
                     killEnemy(e);
@@ -3457,7 +3631,7 @@ function updateEnemies(dt) {
             for (const ally of enemies) {
                 if (ally === e || ally.dead) continue;
                 if (ally.hp < ally.maxHp && Math.hypot(ally.x - e.x, ally.y - e.y) <= 180) {
-                    ally.hp = Math.min(ally.maxHp, ally.hp + 0.5 * dt);
+                    ally.hp = Math.min(ally.maxHp, ally.hp + 5 * dt);
                     healedSomeone = true;
                 }
             }
@@ -3512,10 +3686,41 @@ function updateEnemies(dt) {
             e.y += nyMove * spd * dt;
         }
 
+        // Lời nguyền: mỗi 10s hồi chiêu, xóa toàn bộ kỹ năng người chơi trong 5s
+        if (e.type === "curse" && player.alive) {
+            e.shootTimer -= dt;
+            if (e.shootTimer <= 0 && distPlayer <= 280) {
+                e.shootTimer = 10.0;
+                if (!activeEffects.curseSavedSkills) {
+                    activeEffects.curseSavedSkills = { ...skillLevels };
+                    activeEffects.curseSavedActiveSkills = [...activeSkills];
+                    Object.keys(skillLevels).forEach((k) => { skillLevels[k] = 0; });
+                    activeSkills = [null, null, null, null];
+                    updateSlots();
+                }
+                activeEffects.curseSealTimer = 5.0;
+                addFloatingText(player.x, player.y - 30, "BỊ NGUYỀN RỦA (MẤT KỸ NĂNG 5s)!", "#c084fc");
+                showToast("Lời nguyền đã xóa toàn bộ kỹ năng trong 5 giây!", "#a855f7");
+            }
+        }
+
         // Quái bắn xa luôn nhắm về phía người chơi (không cố tình nhắm robot)
         e.shootTimer -= dt;
         if (e.shootTimer <= 0 && distPlayer <= 650) {
-            if (e.type === "gunner") {
+            if (e.type === "tank") {
+                e.shootTimer = 3.0;
+                enemyBullets.push({
+                    x: e.x + nxPlayer * (e.radius + 8),
+                    y: e.y + nyPlayer * (e.radius + 8),
+                    vx: nxPlayer * 230,
+                    vy: nyPlayer * 230,
+                    radius: 13,
+                    damage: 100,
+                    life: 5.0,
+                    color: "#f97316"
+                });
+            } else if (e.type === "gunner") {
+
                 e.shootTimer = 2.2;
                 enemyBullets.push({
                     x: e.x,
@@ -3523,7 +3728,7 @@ function updateEnemies(dt) {
                     vx: nxPlayer * 240,
                     vy: nyPlayer * 240,
                     radius: 5,
-                    damage: 0.25,
+                    damage: 2.5,
                     life: 3.0,
                     color: "#fb923c"
                 });
@@ -3539,7 +3744,7 @@ function updateEnemies(dt) {
                     zigPhase: 0,
                     zigzag: true,
                     radius: 6,
-                    damage: 2,
+                    damage: 20,
                     life: 3.4,
                     color: "#facc15"
                 });
@@ -3557,7 +3762,7 @@ function updateEnemies(dt) {
                         vx: Math.cos(a) * 260,
                         vy: Math.sin(a) * 260,
                         radius: 6,
-                        damage: 1,
+                        damage: 10,
                         life: 3.0,
                         color: "#ef4444"
                     });
@@ -3699,7 +3904,7 @@ function updateBosses(dt) {
                             vx: Math.cos(leftAng) * 260,
                             vy: Math.sin(leftAng) * 260,
                             radius: 6,
-                            damage: 1,
+                            damage: 10,
                             life: 3.0,
                             color: "#f87171"
                         },
@@ -3709,7 +3914,7 @@ function updateBosses(dt) {
                             vx: Math.cos(rightAng) * 260,
                             vy: Math.sin(rightAng) * 260,
                             radius: 6,
-                            damage: 1,
+                            damage: 10,
                             life: 3.0,
                             color: "#f87171"
                         }
@@ -3780,7 +3985,7 @@ function updateBosses(dt) {
                     vx: Math.cos(ang) * 240,
                     vy: Math.sin(ang) * 240,
                     radius: 6,
-                    damage: 1,
+                    damage: 10,
                     life: 3.5,
                     color: b.color
                 });
@@ -3788,7 +3993,7 @@ function updateBosses(dt) {
         }
 
         if (player.alive && dist <= b.radius + player.radius) {
-            damagePlayer(2);
+            damagePlayer(20);
         }
     }
 }
@@ -3849,8 +4054,11 @@ function updateSpawning(dt) {
     addPool("ghost", 1400, 18);
     addPool("summoner", 1700, 16);
     addPool("destroyer", 2000, 15);
+    addPool("tank", 2700, 14);
+    addPool("wolf", 3500, 18);
 
     let totalW = 0;
+
     for (let i = 0; i < weights.length; i++) {
         totalW += weights[i].w;
     }
@@ -4251,7 +4459,39 @@ function drawDetailedEnemy(e) {
     ctx.fill();
 
     // 1. VŨ KHÍ & ĐẶC ĐIỂM NHẬN DIỆN TỪNG CON
-    if (e.type === "gunner") {
+    if (e.type === "tank") {
+        // Xe tăng: thân bọc thép vuông lớn + nòng pháo dày
+        ctx.save();
+        ctx.rotate(angToPlayer);
+        ctx.fillStyle = "#1a2e05";
+        ctx.fillRect(-e.radius * 0.85, -e.radius * 0.85, e.radius * 1.7, e.radius * 1.7);
+        ctx.fillStyle = "#65a30d";
+        ctx.fillRect(0, -7, e.radius + 16, 14);
+        ctx.restore();
+    } else if (e.type === "wolf") {
+        // Sói: 2 tai nhọn hung dữ
+        ctx.fillStyle = "#451a03";
+        ctx.beginPath();
+        ctx.moveTo(-11, -8);
+        ctx.lineTo(-5, -22);
+        ctx.lineTo(0, -9);
+        ctx.moveTo(11, -8);
+        ctx.lineTo(5, -22);
+        ctx.lineTo(0, -9);
+        ctx.fill();
+    } else if (e.type === "curse") {
+        // Lời nguyền: vòng xoáy tím ma quái
+        ctx.save();
+        ctx.rotate(elapsedTime * 3);
+        ctx.strokeStyle = "#c084fc";
+        ctx.lineWidth = 3;
+        ctx.setLineDash([7, 5]);
+        ctx.beginPath();
+        ctx.arc(0, 0, e.radius + 7, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+    } else if (e.type === "gunner") {
+
         // Xạ thủ: Súng trường xanh dương dài
         ctx.save();
         ctx.rotate(angToPlayer);
@@ -4708,11 +4948,19 @@ function drawDetailedSans() {
 
 function drawBossIndicators() {
     const targets = [];
+    if (Array.isArray(enemies)) {
+        enemies.forEach((e) => {
+            if (e && e.type === "curse" && !e.dead && e.hp > 0) {
+                targets.push({ x: e.x, y: e.y, name: "LỜI NGUYỀN", color: "#c084fc" });
+            }
+        });
+    }
     if (Array.isArray(bosses)) {
         bosses.forEach((b) => {
             if (b) targets.push({ x: b.x, y: b.y, name: b.name || "BOSS", color: b.color || "#ef4444" });
         });
     }
+
     if (sansBoss) {
         targets.push({ x: sansBoss.x, y: sansBoss.y, name: sansBoss.name || "SANS", color: "#38bdf8" });
     }
@@ -5190,11 +5438,46 @@ function drawWorld() {
             by + 15
         );
     }
- drawBossIndicators();
-   
+  drawBossIndicators();
+ drawKillStreakHUD();
  drawSkillBarHUD();
  drawSansDeathCutscene();
 }
+
+function drawKillStreakHUD() {
+    if (combatState.killComboCount < 2 || combatState.killComboTimer <= 0) return;
+
+    const ratio = Math.max(0, combatState.killComboTimer / combatState.killComboMaxTime);
+    const count = combatState.killComboCount;
+
+    let color = "#ffffff";
+    if (count >= 60) color = "#7e22ce";      // Tím đậm
+    else if (count >= 30) color = "#ef4444"; // Đỏ
+    else if (count >= 25) color = "#f97316"; // Cam
+    else if (count >= 5) color = "#22c55e";  // Xanh lá
+
+    // Tâm của 1/4 màn hình góc dưới bên phải
+    const posX = canvas.width * 0.75;
+    const posY = canvas.height * 0.75;
+    const scale = 0.45 + 0.75 * ratio;
+
+    ctx.save();
+    ctx.translate(posX, posY);
+    ctx.scale(scale, scale);
+    ctx.globalAlpha = Math.min(1, ratio * 1.35);
+
+    ctx.font = "900 34px 'Segoe UI', Roboto, Arial, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = "rgba(2, 6, 23, 0.9)";
+    ctx.strokeText(`${count} CHUỖI`, 0, 0);
+
+    ctx.fillStyle = color;
+    ctx.fillText(`${count} CHUỖI`, 0, 0);
+    ctx.restore();
+}
+
 
 /* =======================
    THANH KỸ NĂNG HUD, VÒNG LẶP CHÍNH & RESET / END GAME
@@ -5360,11 +5643,11 @@ function update(dt) {
         }
         return;
     }
-
-    if (!gamePaused && pendingSkillChoices > 0 && skillScreen.classList.contains("hidden")) {
+    if (!gamePaused && pendingSkillChoices > 0 && skillScreen.classList.contains("hidden") && bosses.length === 0 && !sansBoss) {
         pendingSkillChoices -= 1;
         openSkillScreen();
     }
+
 
     updatePlayer(dt);
     updateAlliesAndLightning(dt);
@@ -5407,19 +5690,23 @@ function gameLoop(timestamp) {
     requestAnimationFrame(gameLoop);
 }
 
-
 function resetGame() {
+    document.body.classList.remove("in-menu");
     elapsedTime = 0;
     score = 0;
     nextSkillScore = 40;
+
     pendingSkillChoices = 0;
+    skillRerollCharges = 0;
+    pendingBossTiers.length = 0;
+
     scoreEl.textContent = "0";
     timeEl.textContent = "0:00";
 
     player.x = 0;
     player.y = 0;
-    player.hp = 1;
-    player.maxHp = 1;
+    player.hp = 10;
+    player.maxHp = 10;
     player.invuln = 3.0;
     player.energy = 100;
     player.exhausted = false;
@@ -5459,6 +5746,11 @@ sansDeathCutscene = null;
     activeEffects.juiceMult = 1;
     activeEffects.juiceBonusHp = 0;
     activeEffects.buddhaTimer = 0;
+    activeEffects.curseSealTimer = 0;
+    activeEffects.curseSavedSkills = null;
+    activeEffects.curseSavedActiveSkills = null;
+    activeEffects.curseSpawnTimer = 0;
+
 
     dashState.charges = 0;
     dashState.maxCharges = 0;
@@ -5467,12 +5759,15 @@ sansDeathCutscene = null;
 
     combatState.streakCount = 0;
     combatState.streakTimer = 0;
+    combatState.killComboCount = 0;
+combatState.killComboTimer = 0;
     combatState.vampireKills = 0;
     combatState.vampireCooldown = 0;
     combatState.clickCooldown = 0;
     combatState.maxHpRegenTimer = 0;
     combatState.demonRegenTimer = 0;
     combatState.lightningTimer = 0;
+    combatState.lightningKills = 0;
     combatState.equipGunTimer = 0;
     combatState.equipLightningTimer = 0;
     combatState.equipDeathTimer = 0;
@@ -5810,8 +6105,8 @@ if (socket) {
             player.x = players[socket.id].x || 0;
             player.y = players[socket.id].y || 0;
         }
-        player.hp = 1;
-        player.maxHp = 1;
+        player.hp = 10;
+        player.maxHp = 10;
         player.alive = true;
         player.invuln = 3.0;
 
