@@ -6793,9 +6793,10 @@ function renderCodexEntries() {
                 `;
             }
             return `
-                <div style="background:#1e293b;border:1.5px solid ${m.color};border-radius:12px;padding:12px;display:flex;gap:12px;align-items:flex-start;">
-                    <canvas id="codex_cv_${m.id}" width="78" height="78" style="background:#0f172a;border:1px solid #334155;border-radius:10px;flex-shrink:0;"></canvas>
+                <div style="background:#1e293b;border:1.5px solid ${m.color};border-radius:12px;padding:12px;display:flex;gap:12px;align-items:flex-start;min-height:130px;">
+                    <canvas id="codex_cv_${m.id}" width="78" height="78" style="width:78px !important;height:78px !important;min-width:78px;min-height:78px;max-width:78px;max-height:78px;background:#0f172a;border:1px solid #334155;border-radius:10px;flex-shrink:0;display:block;"></canvas>
                     <div style="flex:1;min-width:0;">
+
                         <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                             <strong style="color:#fff;font-size:15px;">${m.name}</strong>
                             <span style="margin-left:auto;font-size:11px;background:#334155;padding:2px 8px;border-radius:99px;color:#fde047;">Đã diệt: ${kills}</span>
