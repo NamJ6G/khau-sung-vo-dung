@@ -426,6 +426,14 @@ io.on("connection", (socket) => {
         });
     });
 
+    socket.on("bossDefeatedReward", () => {
+        const roomCode = socket.roomCode;
+        const room = rooms[roomCode];
+        if (!room || !room.started || room.hostId !== socket.id) return;
+        socket.to(roomCode).emit("openTeamBossReward");
+    });
+
+
     socket.on("clientDamageSans", (data) => {
         const roomCode = socket.roomCode;
         const room = rooms[roomCode];
@@ -446,6 +454,29 @@ io.on("connection", (socket) => {
         });
     });
 
+    socket.on("clientPauseState", ({ paused, reason }) => {
+        const roomCode = socket.roomCode;
+        const room = rooms[roomCode];
+        if (!room || !room.started || !room.players[socket.id]) return;
+
+        if (!room.pausedPlayers) room.pausedPlayers = {};
+        if (paused) {
+            room.pausedPlayers[socket.id] = {
+                name: room.players[socket.id].name,
+                reason: reason || "đang chọn thẻ"
+            };
+        } else {
+            delete room.pausedPlayers[socket.id];
+        }
+
+        const activePausers = Object.values(room.pausedPlayers);
+        io.to(roomCode).emit("teamPauseUpdate", {
+            isPaused: activePausers.length > 0,
+            pauserName: activePausers[0]?.name || "",
+            reason: activePausers[0]?.reason || ""
+        });
+    });
+
     socket.on("onlineVictory", (data) => {
         const roomCode = socket.roomCode;
         const room = rooms[roomCode];
@@ -456,6 +487,7 @@ io.on("connection", (socket) => {
             score: room.score
         });
     });
+
 
     socket.on("disconnect", () => {
         console.log("Người chơi thoát:", socket.id);
