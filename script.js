@@ -3688,10 +3688,10 @@ function updateEnemies(dt) {
             e.y += nyMove * spd * dt;
         }
 
-        // Lời nguyền: mỗi 10s hồi chiêu, xóa toàn bộ kỹ năng người chơi trong 5s
+        // Lời nguyền: xóa toàn bộ kỹ năng người chơi ở bất cứ đâu trong 5s (hồi chiêu 10s)
         if (e.type === "curse" && player.alive) {
             e.shootTimer -= dt;
-            if (e.shootTimer <= 0 && distPlayer <= 280) {
+            if (e.shootTimer <= 0) {
                 e.shootTimer = 10.0;
                 if (!activeEffects.curseSavedSkills) {
                     activeEffects.curseSavedSkills = { ...skillLevels };
@@ -3705,6 +3705,7 @@ function updateEnemies(dt) {
                 showToast("Lời nguyền đã xóa toàn bộ kỹ năng trong 5 giây!", "#a855f7");
             }
         }
+
 
         // Quái bắn xa luôn nhắm về phía người chơi (không cố tình nhắm robot)
         e.shootTimer -= dt;
