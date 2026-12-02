@@ -1801,7 +1801,12 @@ function addScore(basePoints, rawDirect = false) {
     score = Math.round((score + gained) * 100) / 100;
     scoreEl.textContent = Math.floor(score);
 
+    if (isOnline && socket && gained > 0) {
+        socket.emit("clientScoreSync", score);
+    }
+
     if (score > bestScore) {
+
         bestScore = Math.floor(score);
         bestEl.textContent = bestScore;
         localStorage.setItem("survival_best", bestScore);
@@ -2030,8 +2035,9 @@ function damagePlayer(amount) {
         if (isOnline) {
             player.alive = false;
             player.reviveProgress = 0;
-            showToast("Bạn đã ngã xuống! Chờ đồng đội lại gần 20s để hồi sinh.", "#ff4757");
+            showToast("Bạn đã ngã xuống! Chờ đồng đội vào vòng hồi sinh 10s.", "#ff4757");
         } else {
+
             endGame(false);
         }
     }
@@ -3861,8 +3867,19 @@ function drawPlayerEntity(pObj, isSelf = true) {
         ctx.setLineDash([]);
     }
 
-    // 2. Xác nhân vật khi ngã xuống ở chế độ Online + thanh hồi sinh 20s
+    // 2. Xác nhân vật khi ngã xuống ở chế độ Online + vòng hồi sinh 500px (10s)
     if (!pObj.alive) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(0, 0, 500, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(34, 197, 94, 0.06)";
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.setLineDash([10, 8]);
+        ctx.strokeStyle = "rgba(34, 197, 94, 0.65)";
+        ctx.stroke();
+        ctx.restore();
+
         ctx.beginPath();
         ctx.arc(0, 0, 16, 0, Math.PI * 2);
         ctx.fillStyle = "rgba(239, 68, 68, 0.25)";
@@ -3881,11 +3898,12 @@ function drawPlayerEntity(pObj, isSelf = true) {
             ctx.fillStyle = "rgba(0,0,0,0.7)";
             ctx.fillRect(-28, 22, 56, 7);
             ctx.fillStyle = "#22c55e";
-            ctx.fillRect(-28, 22, 56 * Math.min(1, prog / 20), 7);
+            ctx.fillRect(-28, 22, 56 * Math.min(1, prog / 10), 7);
         }
         ctx.restore();
         return;
     }
+
 
     // 3. Bóng đổ tối giản dưới chân
     ctx.fillStyle = "rgba(2, 6, 23, 0.38)";
@@ -5381,7 +5399,7 @@ function renderOnlineTeammatesHUD() {
         row.innerHTML = `
             <span>${rp.name || "Đồng đội"}</span>
             <span class="${rp.alive ? "teammate-alive" : "teammate-dead"}">
-                ${rp.alive ? `${Math.ceil(rp.hp || 1)}/${rp.maxHp || 1} HP` : `Hồi sinh: ${Math.floor(rp.reviveProgress || 0)}/20s`}
+                ${rp.alive ? `${Math.ceil(rp.hp || 1)}/${rp.maxHp || 1} HP` : `Hồi sinh: ${Math.floor(rp.reviveProgress || 0)}/10s`}
             </span>
         `;
         onlineTeammatesEl.appendChild(row);
@@ -5390,19 +5408,36 @@ function renderOnlineTeammatesHUD() {
 
 function updateOnlineSync(dt) {
     if (!isOnline || !socket) return;
+    const blend = 1 - Math.exp(-22 * dt);
     Object.values(remotePlayers).forEach((rp) => {
-        if (typeof rp.targetX === "number") rp.x += (rp.targetX - rp.x) * Math.min(1, dt * 18);
-        if (typeof rp.targetY === "number") rp.y += (rp.targetY - rp.y) * Math.min(1, dt * 18);
+        if (typeof rp.vx === "number" && typeof rp.targetX === "number") {
+            rp.targetX += rp.vx * dt;
+            rp.targetY += rp.vy * dt;
+        }
+        if (typeof rp.targetX === "number") {
+            const dist = Math.hypot(rp.targetX - rp.x, rp.targetY - rp.y);
+            if (dist > 320) {
+                rp.x = rp.targetX;
+                rp.y = rp.targetY;
+            } else {
+                rp.x += (rp.targetX - rp.x) * blend;
+                rp.y += (rp.targetY - rp.y) * blend;
+            }
+        }
+        if (typeof rp.targetAngle === "number") {
+            const diff = Math.atan2(Math.sin(rp.targetAngle - rp.angle), Math.cos(rp.targetAngle - rp.angle));
+            rp.angle += diff * blend;
+        }
     });
 
     const now = performance.now();
 
-    // 1. Kiểm tra hồi sinh đồng đội (đứng gần xác trong 20s)
+    // 1. Kiểm tra hồi sinh đồng đội (đứng trong vòng 500px trong 10s)
     if (player.alive) {
         Object.values(remotePlayers).forEach((rp) => {
             if (!rp.alive) {
                 const dist = Math.hypot(player.x - rp.x, player.y - rp.y);
-                if (dist <= 90) {
+                if (dist <= 500) {
                     rp.isBeingRevivedByMe = true;
                     socket.emit("reviveTick", { targetId: rp.id, delta: dt });
                 } else if (rp.isBeingRevivedByMe) {
@@ -5413,9 +5448,10 @@ function updateOnlineSync(dt) {
         });
     }
 
-    // 2. Gửi trạng thái nhân vật lên máy chủ
-    if (now - lastStateSentAt >= 50) {
+    // 2. Gửi trạng thái nhân vật lên máy chủ (30 lần/giây)
+    if (now - lastStateSentAt >= 33) {
         lastStateSentAt = now;
+
         const barrelLvl = skillLevels.barrels || 0;
         const barrelCount = barrelLvl === 0 ? 1 : barrelLvl === 1 ? 2 : barrelLvl === 2 ? 3 : 6;
         socket.emit("playerState", {
@@ -5641,15 +5677,35 @@ if (socket) {
     socket.on("remotePlayerState", (data) => {
         if (!isOnline || data.id === socket.id) return;
         const prev = remotePlayers[data.id];
+        const now = performance.now();
+        let vx = 0;
+        let vy = 0;
+        if (prev && prev.lastRecvAt) {
+            const elapsed = Math.min(0.25, Math.max(0.016, (now - prev.lastRecvAt) / 1000));
+            const rawVx = (data.x - (prev.lastRawX ?? prev.x)) / elapsed;
+            const rawVy = (data.y - (prev.lastRawY ?? prev.y)) / elapsed;
+            if (Math.hypot(rawVx, rawVy) <= 1200) {
+                vx = rawVx * 0.65;
+                vy = rawVy * 0.65;
+            }
+        }
         remotePlayers[data.id] = {
             ...(prev || {}),
             ...data,
             x: prev ? prev.x : data.x,
             y: prev ? prev.y : data.y,
+            angle: prev ? prev.angle : data.angle,
             targetX: data.x,
-            targetY: data.y
+            targetY: data.y,
+            targetAngle: data.angle,
+            vx,
+            vy,
+            lastRawX: data.x,
+            lastRawY: data.y,
+            lastRecvAt: now
         };
     });
+
 
 
     socket.on("remotePlayerShoot", ({ bullets: rBullets }) => {
@@ -5671,8 +5727,16 @@ if (socket) {
         });
     });
 
+    socket.on("teamScoreUpdate", ({ score: sharedScore }) => {
+        if (!isOnline || typeof sharedScore !== "number") return;
+        if (sharedScore > score) {
+            addScore(sharedScore - score, true);
+        }
+    });
+
     socket.on("worldStateUpdate", (worldData) => {
         if (!isOnline || isRoomHost) return;
+
         if (typeof worldData.score === "number" && worldData.score > score) {
             addScore(worldData.score - score, true);
         }
