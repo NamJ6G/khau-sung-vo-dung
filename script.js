@@ -40,6 +40,7 @@ const bossRewardCards = document.getElementById("bossRewardCards");
 const toastContainer = document.getElementById("toastContainer");
 
 const mainMenu = document.getElementById("mainMenu");
+document.body.classList.add("in-menu");
 const onlineMenu = document.getElementById("onlineMenu");
 const offlineBtn = document.getElementById("offlineBtn");
 const onlineBtn = document.getElementById("onlineBtn");
