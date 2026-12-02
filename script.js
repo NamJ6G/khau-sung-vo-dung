@@ -6299,12 +6299,13 @@ combatState.killComboTimer = 0;
     renderInventoryUI();
     updateHUD();
 
-    gameOverScreen.classList.add("hidden");
+        gameOverScreen.classList.add("hidden");
     pauseScreen.classList.add("hidden");
     skillScreen.classList.add("hidden");
-    trainingScreen.classList.add("hidden");
+    if (trainingScreen) trainingScreen.classList.add("hidden");
     bossRewardScreen.classList.add("hidden");
     itemModal.classList.add("hidden");
+
     if (playerStatsDrawer) playerStatsDrawer.classList.add("hidden");
     if (toggleStatsBtn) {
         toggleStatsBtn.classList.remove("open");
