@@ -1733,6 +1733,7 @@ function applyDamageToEnemy(enemy, damage, applyPoison = false) {
 function killEnemy(enemy) {
     if (!enemy || enemy.dead) return;
     enemy.dead = true;
+     recordMonsterKill(enemy.type);
     sfx.kill();
 
     // Slime khi chết bắn 10 viên đạn theo hình tròn, mỗi viên 1 sát thương
@@ -4009,164 +4010,7 @@ function drawPlayerEntity(pObj, isSelf = true) {
 }
 
 
-function drawPlayerEntity(pObj, isSelf = true) {
-    ctx.save();
-    ctx.translate(pObj.x, pObj.y);
 
-    // 1. Vùng Lâu đài băng quanh người chơi
-    const showIceCastle = isSelf ? hasEffectiveEquip("rare_icecastle") : Boolean(pObj.iceCastle);
-    if (showIceCastle) {
-        const camR = Math.hypot(canvas.width * 0.5, canvas.height * 0.5);
-        ctx.beginPath();
-        ctx.arc(0, 0, camR, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(56, 189, 248, 0.05)";
-        ctx.fill();
-        ctx.lineWidth = 2;
-        ctx.setLineDash([10, 8]);
-        ctx.strokeStyle = "rgba(56, 189, 248, 0.45)";
-        ctx.stroke();
-        ctx.setLineDash([]);
-    }
-
-    // 2. Xác nhân vật khi ngã xuống ở chế độ Online + thanh hồi sinh 20s
-    if (!pObj.alive) {
-        ctx.beginPath();
-        ctx.arc(0, 0, 16, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(239, 68, 68, 0.3)";
-        ctx.fill();
-        ctx.strokeStyle = "#ef4444";
-        ctx.lineWidth = 2;
-        ctx.stroke();
-
-        ctx.fillStyle = "#ffffff";
-        ctx.font = "bold 11px Arial";
-        ctx.textAlign = "center";
-        ctx.fillText("✕ NGÃ XUỐNG", 0, -24);
-
-        const prog = pObj.reviveProgress || 0;
-        if (prog > 0) {
-            ctx.fillStyle = "rgba(0,0,0,0.7)";
-            ctx.fillRect(-28, 22, 56, 7);
-            ctx.fillStyle = "#22c55e";
-            ctx.fillRect(-28, 22, 56 * Math.min(1, prog / 20), 7);
-        }
-        ctx.restore();
-        return;
-    }
-
-    // 3. Chân nhân vật nhấp nhô khi di chuyển
-    const isMoving =
-        isSelf &&
-        (keys["KeyW"] || keys["KeyS"] || keys["KeyA"] || keys["KeyD"] ||
-         keys["ArrowUp"] || keys["ArrowDown"] || keys["ArrowLeft"] || keys["ArrowRight"]);
-    const walkSwing = isMoving ? Math.sin(elapsedTime * 14) * 5 : 0;
-
-    ctx.fillStyle = "#1e293b";
-    ctx.beginPath();
-    ctx.arc(-6, 12 + walkSwing, 4.5, 0, Math.PI * 2);
-    ctx.arc(6, 12 - walkSwing, 4.5, 0, Math.PI * 2);
-    ctx.fill();
-
-    // 4. Vẽ súng (1 / 2 / 3 / 6 nòng súng chi tiết)
-    const barrelAngles = isSelf
-        ? getBarrelAngles()
-        : (() => {
-              const cnt = pObj.barrels || 1;
-              if (cnt === 1) return [pObj.angle];
-              if (cnt === 2) return [pObj.angle - 0.08, pObj.angle + 0.08];
-              if (cnt === 3) return [pObj.angle - 0.16, pObj.angle, pObj.angle + 0.16];
-              const arr = [];
-              for (let k = 0; k < 6; k++) arr.push(pObj.angle + (Math.PI * 2 * k) / 6);
-              return arr;
-          })();
-
-    const gunColor = isSelf && activeEffects.gatling > 0 ? "#f59e0b" : "#94a3b8";
-    barrelAngles.forEach((ang) => drawGunBarrel(ang, 20, 6, gunColor));
-
-    // 5. Thân nhân vật & Mắt nhìn theo hướng ngắm
-    let bodyColor = isSelf ? "#00d2ff" : "#38bdf8";
-    if (isSelf && sansBoss) {
-        bodyColor = sansBoss.soulMode === "blue" ? "#2563eb" : "#ef4444";
-    } else if ((isSelf && activeEffects.juice > 0) || pObj.juiceActive) {
-        bodyColor = "#f59e0b";
-    } else if ((isSelf && (activeEffects.god > 0 || activeEffects.buddhaTimer > 0)) || pObj.godMode) {
-        bodyColor = "#facc15";
-    }
-
-    ctx.beginPath();
-    ctx.arc(0, 0, 16, 0, Math.PI * 2);
-    ctx.fillStyle = bodyColor;
-    ctx.fill();
-    ctx.lineWidth = 2.5;
-    ctx.strokeStyle = "#ffffff";
-    ctx.stroke();
-
-    // Đôi mắt nhìn theo hướng súng
-    const eyeOffX = Math.cos(pObj.angle) * 5;
-    const eyeOffY = Math.sin(pObj.angle) * 5;
-    const perpX = -Math.sin(pObj.angle) * 4.5;
-    const perpY = Math.cos(pObj.angle) * 4.5;
-
-    ctx.fillStyle = "#0f172a";
-    ctx.beginPath();
-    ctx.arc(eyeOffX + perpX, eyeOffY + perpY, 2.3, 0, Math.PI * 2);
-    ctx.arc(eyeOffX - perpX, eyeOffY - perpY, 2.3, 0, Math.PI * 2);
-    ctx.fill();
-
-    // 6. Vòng hào quang Bất tử / Phật tổ / Nước tăng lực
-    if ((isSelf && (activeEffects.god > 0 || activeEffects.buddhaTimer > 0)) || pObj.godMode) {
-        ctx.beginPath();
-        ctx.arc(0, 0, 23, 0, Math.PI * 2);
-        ctx.strokeStyle = "#facc15";
-        ctx.lineWidth = 2.5;
-        ctx.stroke();
-    }
-
-        // 7. Kỹ năng chủ động Khiên (1 sao và 2 sao bé lại xíu)
-    if (isSelf && activeEffects.shield > 0) {
-        if (activeEffects.shieldType === 1) {
-            ctx.save();
-            ctx.rotate(player.angle);
-            ctx.beginPath();
-            ctx.arc(0, 0, 26, -0.65, 0.65);
-            ctx.lineWidth = 4.5;
-            ctx.strokeStyle = "#38bdf8";
-            ctx.stroke();
-            ctx.restore();
-        } else if (activeEffects.shieldType === 2) {
-            for (let k = 0; k < 3; k++) {
-                const ang = activeEffects.shieldAngle + (Math.PI * 2 * k) / 3;
-                const sx = Math.cos(ang) * 34;
-                const sy = Math.sin(ang) * 34;
-                ctx.beginPath();
-                ctx.arc(sx, sy, 7, 0, Math.PI * 2);
-                ctx.fillStyle = "#38bdf8";
-                ctx.fill();
-                ctx.strokeStyle = "#ffffff";
-                ctx.lineWidth = 1.2;
-                ctx.stroke();
-            }
-        } else if (activeEffects.shieldType === 3) {
-            ctx.beginPath();
-            ctx.arc(0, 0, 35, 0, Math.PI * 2);
-            ctx.fillStyle = "rgba(56, 189, 248, 0.2)";
-            ctx.fill();
-            ctx.lineWidth = 3;
-            ctx.strokeStyle = "#38bdf8";
-            ctx.stroke();
-        }
-    }
-
-
-    if (!isSelf && pObj.name) {
-        ctx.fillStyle = "#e2e8f0";
-        ctx.font = "bold 11px Arial";
-        ctx.textAlign = "center";
-        ctx.fillText(pObj.name, 0, -24);
-    }
-
-    ctx.restore();
-}
 function drawDetailedAllies() {
     // 1. Robot vàng (giống ngoại hình robot xanh cũ nhưng màu vàng kim + mắt + nòng súng)
     for (const bot of goldenRobots) {
@@ -4269,177 +4113,224 @@ function drawPolygon(sides, radius, rotation = 0) {
 function drawDetailedEnemy(e) {
     ctx.save();
     if (e.type === "ghost" && e.ghostInvisible) {
-        ctx.globalAlpha = 0.16;
+        ctx.globalAlpha = 0.2;
     }
 
     const angToPlayer = Math.atan2(player.y - e.y, player.x - e.x);
-    const mainColor = e.poisonTimer > 0 ? "#22c55e" : e.color;
+    const bodyColor = e.poisonTimer > 0 ? "#22c55e" : e.color;
     ctx.translate(e.x, e.y);
 
-    // Bóng đổ tối giản
-    ctx.fillStyle = "rgba(2, 6, 23, 0.35)";
+    // Bóng đổ dưới chân
+    ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
     ctx.beginPath();
-    ctx.ellipse(0, e.radius * 0.9, e.radius * 0.85, e.radius * 0.32, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, e.radius * 0.85, e.radius * 0.9, e.radius * 0.35, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // 1. Vũ khí / Vòng phép xoay phía sau từng loại quái
+    // 1. VŨ KHÍ & ĐẶC ĐIỂM NHẬN DIỆN TỪNG CON
     if (e.type === "gunner") {
+        // Xạ thủ: Súng trường xanh dương dài
         ctx.save();
         ctx.rotate(angToPlayer);
-        ctx.fillStyle = "#0f172a";
-        ctx.strokeStyle = mainColor;
-        ctx.lineWidth = 1.5;
-        ctx.fillRect(e.radius * 0.4, -3, 15, 6);
-        ctx.strokeRect(e.radius * 0.4, -3, 15, 6);
+        ctx.fillStyle = "#334155";
+        ctx.fillRect(0, -3.5, e.radius + 14, 7);
+        ctx.fillStyle = "#38bdf8";
+        ctx.fillRect(e.radius + 8, -3.5, 6, 7);
         ctx.restore();
     } else if (e.type === "cowboy") {
-        // Súng đôi hai bên
+        // Cao bồi: 2 khẩu súng lục nâu hai bên
         ctx.save();
         ctx.rotate(angToPlayer);
         ctx.fillStyle = "#78350f";
-        ctx.fillRect(e.radius * 0.35, -9, 14, 4);
-        ctx.fillRect(e.radius * 0.35, 5, 14, 4);
+        ctx.fillRect(2, -11, e.radius + 10, 4.5);
+        ctx.fillRect(2, 6.5, e.radius + 10, 4.5);
         ctx.restore();
     } else if (e.type === "destroyer") {
-        // 3 nòng pháo hạng nặng
+        // Kẻ hủy diệt: 3 nòng pháo đỏ đen khổng lồ
         ctx.save();
         ctx.rotate(angToPlayer);
-        ctx.fillStyle = "#1e293b";
-        ctx.strokeStyle = "#ef4444";
-        ctx.lineWidth = 1.5;
-        [-8, 0, 8].forEach((offsetY) => {
-            ctx.fillRect(e.radius * 0.5, offsetY - 2.5, 19, 5);
-            ctx.strokeRect(e.radius * 0.5, offsetY - 2.5, 19, 5);
+        [-10, 0, 10].forEach((oy) => {
+            ctx.fillStyle = "#1e293b";
+            ctx.fillRect(4, oy - 3.5, e.radius + 16, 7);
+            ctx.fillStyle = "#ef4444";
+            ctx.fillRect(e.radius + 14, oy - 3.5, 6, 7);
         });
         ctx.restore();
     } else if (e.type === "reaper") {
-        // Lưỡi hái cong tối giản
+        // Thần chết: Lưỡi hái tử thần to bản
         ctx.save();
-        ctx.rotate(angToPlayer + Math.sin(elapsedTime * 6) * 0.35);
-        ctx.strokeStyle = "#cbd5e1";
-        ctx.lineWidth = 2.5;
+        ctx.rotate(angToPlayer + Math.sin(elapsedTime * 7) * 0.4);
+        ctx.strokeStyle = "#94a3b8";
+        ctx.lineWidth = 3;
         ctx.beginPath();
-        ctx.moveTo(0, 0);
-        ctx.lineTo(24, -10);
+        ctx.moveTo(-6, 12);
+        ctx.lineTo(18, -14);
         ctx.stroke();
-        ctx.strokeStyle = "#e879f9";
-        ctx.lineWidth = 3.5;
+        ctx.strokeStyle = "#f43f5e";
+        ctx.lineWidth = 4.5;
         ctx.beginPath();
-        ctx.arc(20, -4, 12, -1.2, 1.0);
+        ctx.arc(14, -8, 15, -1.3, 0.9);
         ctx.stroke();
         ctx.restore();
     } else if (e.type === "knight") {
-        // Khiên hình thoi & Kiếm sắc nét
+        // Hiệp sĩ: Khiên sắt lớn + Kiếm bạc
         ctx.save();
         ctx.rotate(angToPlayer);
-        ctx.fillStyle = "#94a3b8";
-        ctx.strokeStyle = "#f8fafc";
-        ctx.lineWidth = 1.5;
-        ctx.fillRect(e.radius * 0.55, -10, 5, 20);
-        ctx.strokeRect(e.radius * 0.55, -10, 5, 20);
-        ctx.fillStyle = "#e2e8f0";
+        ctx.fillStyle = "#cbd5e1";
+        ctx.strokeStyle = "#0f172a";
+        ctx.lineWidth = 2;
+        ctx.fillRect(e.radius * 0.4, -13, 6, 26);
+        ctx.strokeRect(e.radius * 0.4, -13, 6, 26);
+        ctx.fillStyle = "#f8fafc";
         ctx.beginPath();
         ctx.moveTo(e.radius * 0.5, 6);
-        ctx.lineTo(e.radius + 16, 8);
-        ctx.lineTo(e.radius * 0.5, 10);
+        ctx.lineTo(e.radius + 18, 9);
+        ctx.lineTo(e.radius * 0.5, 12);
         ctx.closePath();
         ctx.fill();
         ctx.restore();
     } else if (e.type === "summoner") {
-        // Vòng cổ ngữ xoay quanh Triệu hồi sư
+        // Triệu hồi sư: Vòng triệu hồi tím xoay
         ctx.save();
-        ctx.rotate(elapsedTime * 2);
-        ctx.strokeStyle = "rgba(168, 85, 247, 0.65)";
-        ctx.lineWidth = 1.5;
-        ctx.setLineDash([5, 5]);
+        ctx.rotate(elapsedTime * 2.5);
+        ctx.strokeStyle = "#c084fc";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 4]);
         ctx.beginPath();
-        ctx.arc(0, 0, e.radius + 6, 0, Math.PI * 2);
+        ctx.arc(0, 0, e.radius + 7, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
     }
 
-    // 2. Hình khối thân quái tối giản 2 lớp (Lõi tối + Viền màu đặc trưng)
+    // 2. THÂN QUÁI TÔ MÀU ĐẶC TRƯNG TƯƠI SÁNG (DỄ NHÌN TỪ XA)
     if (e.type === "tanker") {
-        drawPolygon(8, e.radius, Math.PI / 8);
+        // Giáp nặng: Khối vuông bo góc dày cộp màu xám thép
+        ctx.beginPath();
+        ctx.roundRect(-e.radius, -e.radius, e.radius * 2, e.radius * 2, 6);
+        ctx.fillStyle = bodyColor;
+        ctx.fill();
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = "#1e293b";
+        ctx.stroke();
+        // Lõi cam cảnh báo ở ngực
+        ctx.fillStyle = "#f97316";
+        ctx.fillRect(-5, -5, 10, 10);
     } else if (e.type === "destroyer") {
+        // Kẻ hủy diệt: Hình lục giác đỏ rực khổng lồ
         drawPolygon(6, e.radius, 0);
-    } else if (e.type === "knight" || e.type === "summoner") {
-        drawPolygon(4, e.radius * 1.15, Math.PI / 4);
+        ctx.fillStyle = "#b91c1c";
+        ctx.fill();
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = "#fca5a5";
+        ctx.stroke();
     } else if (e.type === "slime") {
-        const wobble = Math.sin(elapsedTime * 8 + e.x) * 2.2;
+        // Slime: Giọt thạch xanh tím nảy tưng tưng + bọt khí
+        const wobble = Math.sin(elapsedTime * 9 + e.x) * 2.5;
         ctx.beginPath();
         ctx.ellipse(0, 2, e.radius + wobble, e.radius - wobble * 0.5, 0, 0, Math.PI * 2);
+        ctx.fillStyle = bodyColor;
+        ctx.fill();
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = "#a5b4fc";
+        ctx.stroke();
+        ctx.fillStyle = "rgba(255,255,255,0.45)";
+        ctx.beginPath();
+        ctx.arc(-4, -4, 3.5, 0, Math.PI * 2);
+        ctx.fill();
     } else if (e.type === "ghost") {
+        // Bóng ma: Hình hồn ma trắng bạc có đuôi lượn sóng
         ctx.beginPath();
         ctx.arc(0, -2, e.radius, Math.PI, 0);
-        ctx.lineTo(e.radius, e.radius * 0.85);
-        ctx.lineTo(e.radius * 0.35, e.radius * 0.45);
-        ctx.lineTo(0, e.radius * 0.85);
-        ctx.lineTo(-e.radius * 0.35, e.radius * 0.45);
-        ctx.lineTo(-e.radius, e.radius * 0.85);
+        ctx.lineTo(e.radius, e.radius * 0.9);
+        ctx.lineTo(e.radius * 0.35, e.radius * 0.5);
+        ctx.lineTo(0, e.radius * 0.9);
+        ctx.lineTo(-e.radius * 0.35, e.radius * 0.5);
+        ctx.lineTo(-e.radius, e.radius * 0.9);
         ctx.closePath();
+        ctx.fillStyle = "#e2e8f0";
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = "#64748b";
+        ctx.stroke();
     } else {
+        // Các quái còn lại: Thân tròn tô đầy màu đặc trưng + viền đậm
         ctx.beginPath();
         ctx.arc(0, 0, e.radius, 0, Math.PI * 2);
+        ctx.fillStyle = bodyColor;
+        ctx.fill();
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = "#0f172a";
+        ctx.stroke();
     }
 
-    ctx.fillStyle = "#0f172a";
-    ctx.fill();
-    ctx.lineWidth = e.type === "tanker" || e.type === "destroyer" ? 3.5 : 2.5;
-    ctx.strokeStyle = mainColor;
-    ctx.stroke();
-
-    // Lõi hình học bên trong
-    ctx.beginPath();
-    ctx.arc(0, 0, e.radius * 0.45, 0, Math.PI * 2);
-    ctx.fillStyle = mainColor;
-    ctx.fill();
-
-    // 3. Phụ kiện nhận diện tối giản trên đầu
-    if (e.type === "witch") {
-        ctx.fillStyle = "#c084fc";
+    // 3. MŨ & BIỂU TƯỢNG TRÊN ĐẦU ĐỂ PHÂN BIỆT NGAY LẬP TỨC
+    if (e.type === "doctor") {
+        // Bác sĩ: Chữ thập y tế trắng-đỏ cực rõ trên thân xanh ngọc
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(-3, -8, 6, 16);
+        ctx.fillRect(-8, -3, 16, 6);
+    } else if (e.type === "witch") {
+        // Phù thủy: Mũ chóp nhọn màu tím đậm
+        ctx.fillStyle = "#581c87";
         ctx.beginPath();
-        ctx.moveTo(-12, -e.radius + 3);
-        ctx.lineTo(12, -e.radius + 3);
+        ctx.moveTo(-14, -e.radius + 3);
+        ctx.lineTo(14, -e.radius + 3);
+        ctx.lineTo(0, -e.radius - 15);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = "#facc15";
+        ctx.fillRect(-6, -e.radius, 12, 3);
+    } else if (e.type === "cowboy") {
+        // Cao bồi: Mũ rộng vành nâu vàng
+        ctx.fillStyle = "#78350f";
+        ctx.fillRect(-16, -e.radius + 1, 32, 4);
+        ctx.fillRect(-9, -e.radius - 7, 18, 8);
+    } else if (e.type === "bishop") {
+        // Giáo mục: Mũ tế vàng kim + thánh giá
+        ctx.fillStyle = "#fef08a";
+        ctx.strokeStyle = "#854d0e";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(-9, -e.radius + 2);
+        ctx.lineTo(9, -e.radius + 2);
         ctx.lineTo(0, -e.radius - 13);
         ctx.closePath();
         ctx.fill();
-    } else if (e.type === "cowboy") {
-        ctx.fillStyle = "#d97706";
-        ctx.fillRect(-15, -e.radius + 1, 30, 3.5);
-        ctx.fillRect(-8, -e.radius - 6, 16, 7);
-    } else if (e.type === "bishop") {
-        ctx.fillStyle = "#facc15";
+        ctx.stroke();
+    } else if (e.type === "reaper") {
+        // Thần chết: Mũ trùm đầu đen kín
+        ctx.fillStyle = "#09090b";
         ctx.beginPath();
-        ctx.moveTo(-8, -e.radius + 2);
-        ctx.lineTo(8, -e.radius + 2);
-        ctx.lineTo(0, -e.radius - 11);
-        ctx.closePath();
+        ctx.arc(0, -2, e.radius + 1, Math.PI, 0);
         ctx.fill();
-    } else if (e.type === "doctor") {
-        ctx.fillStyle = "#22c55e";
-        ctx.fillRect(-2, -e.radius - 14, 4, 10);
-        ctx.fillRect(-5, -e.radius - 11, 10, 4);
     }
 
-    // 4. Đôi mắt phát sáng
-    ctx.fillStyle = e.type === "reaper" ? "#ef4444" : "#ffffff";
-    ctx.beginPath();
-    ctx.arc(-4.2, -2, 2, 0, Math.PI * 2);
-    ctx.arc(4.2, -2, 2, 0, Math.PI * 2);
-    ctx.fill();
+    // 4. ĐÔI MẮT BIỂU CẢM (Không vẽ lên Bác sĩ vì có chữ thập ở giữa)
+    if (e.type !== "doctor") {
+        ctx.fillStyle = e.type === "reaper" || e.type === "destroyer" ? "#fef08a" : "#ffffff";
+        ctx.beginPath();
+        ctx.arc(-4.5, -2, 2.6, 0, Math.PI * 2);
+        ctx.arc(4.5, -2, 2.6, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#09090b";
+        ctx.beginPath();
+        ctx.arc(-4.5, -2, 1.3, 0, Math.PI * 2);
+        ctx.arc(4.5, -2, 1.3, 0, Math.PI * 2);
+        ctx.fill();
+    }
 
     // Thanh máu gọn cho quái nhiều máu
     if (e.maxHp > 1 && !(e.type === "ghost" && e.ghostInvisible)) {
         const w = e.radius * 2;
         ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
-        ctx.fillRect(-e.radius, -e.radius - 10, w, 3.5);
-        ctx.fillStyle = mainColor;
-        ctx.fillRect(-e.radius, -e.radius - 10, w * Math.max(0, e.hp / e.maxHp), 3.5);
+        ctx.fillRect(-e.radius, -e.radius - 11, w, 4);
+        ctx.fillStyle = "#22c55e";
+        ctx.fillRect(-e.radius, -e.radius - 11, w * Math.max(0, e.hp / e.maxHp), 4);
     }
 
     ctx.restore();
 }
+
 
 function drawDetailedBoss(b) {
     if (b.tier === 1 && b.chargeTimer > 0) {
@@ -4457,59 +4348,77 @@ function drawDetailedBoss(b) {
     ctx.save();
     ctx.translate(b.x, b.y);
 
-    // 1. Vòng hào quang năng lượng xoay quanh Boss
-    ctx.save();
-    ctx.rotate(elapsedTime * 1.4);
-    ctx.strokeStyle = b.color;
-    ctx.lineWidth = 2.5;
-    ctx.setLineDash([14, 10]);
-    ctx.beginPath();
-    ctx.arc(0, 0, b.radius + 10, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
-
-    // 2. Khối hình học đặc trưng từng Boss (Boss 1: Bát giác, Boss 2: Lục giác, Boss 3: Ngôi sao/Thoi)
     if (b.tier === 1) {
-        drawPolygon(8, b.radius, Math.PI / 8);
+        // BOSS 1: Ác Quỷ Đỏ Rực có 2 sừng lớn
+        ctx.fillStyle = "#991b1b";
+        ctx.beginPath();
+        ctx.moveTo(-18, -b.radius + 6);
+        ctx.lineTo(-28, -b.radius - 16);
+        ctx.lineTo(-6, -b.radius + 2);
+        ctx.moveTo(18, -b.radius + 6);
+        ctx.lineTo(28, -b.radius - 16);
+        ctx.lineTo(6, -b.radius + 2);
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(0, 0, b.radius, 0, Math.PI * 2);
+        ctx.fillStyle = "#ef4444";
+        ctx.fill();
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = "#450a0a";
+        ctx.stroke();
     } else if (b.tier === 2) {
-        drawPolygon(6, b.radius, elapsedTime * 0.4);
+        // BOSS 2: Đại Pháp Sư Tím Lục Giác + Vòng cổ ngữ
+        ctx.save();
+        ctx.rotate(elapsedTime * 1.5);
+        ctx.strokeStyle = "#e879f9";
+        ctx.lineWidth = 3;
+        ctx.setLineDash([12, 8]);
+        ctx.beginPath();
+        ctx.arc(0, 0, b.radius + 9, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+
+        drawPolygon(6, b.radius, 0);
+        ctx.fillStyle = "#9333ea";
+        ctx.fill();
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = "#f3e8ff";
+        ctx.stroke();
     } else {
-        drawPolygon(4, b.radius * 1.15, Math.PI / 4);
+        // BOSS 3: Chúa Tể Phân Thân Xanh Băng Thoi 4 Cánh
+        drawPolygon(4, b.radius * 1.18, Math.PI / 4);
+        ctx.fillStyle = "#0284c7";
+        ctx.fill();
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = "#bae6fd";
+        ctx.stroke();
     }
 
-    ctx.fillStyle = "#0f172a";
+    // Vương miện vàng nổi bật trên đỉnh
+    ctx.fillStyle = "#facc15";
+    ctx.strokeStyle = "#713f12";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(-15, -b.radius + 2);
+    ctx.lineTo(-9, -b.radius - 12);
+    ctx.lineTo(0, -b.radius - 3);
+    ctx.lineTo(9, -b.radius - 12);
+    ctx.lineTo(15, -b.radius + 2);
+    ctx.closePath();
     ctx.fill();
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = b.color;
     ctx.stroke();
 
-    // Lõi phát sáng bên trong Boss
+    // Đôi mắt Boss giận dữ
+    ctx.fillStyle = "#fef08a";
     ctx.beginPath();
-    ctx.arc(0, 0, b.radius * 0.48, 0, Math.PI * 2);
-    ctx.fillStyle = b.color;
-    ctx.fill();
-
-    // 3. Vương miện hình học 3 đỉnh sắc nét
-    ctx.fillStyle = "#facc15";
-    ctx.beginPath();
-    ctx.moveTo(-16, -b.radius + 2);
-    ctx.lineTo(-10, -b.radius - 13);
-    ctx.lineTo(0, -b.radius - 3);
-    ctx.lineTo(10, -b.radius - 13);
-    ctx.lineTo(16, -b.radius + 2);
+    ctx.moveTo(-15, -7);
+    ctx.lineTo(-4, -2);
+    ctx.lineTo(-14, 1);
     ctx.closePath();
-    ctx.fill();
-
-    // 4. Đôi mắt Boss sắc lạnh
-    ctx.fillStyle = "#ffffff";
-    ctx.beginPath();
-    ctx.moveTo(-14, -6);
-    ctx.lineTo(-5, -3);
-    ctx.lineTo(-12, 0);
-    ctx.closePath();
-    ctx.moveTo(14, -6);
-    ctx.lineTo(5, -3);
-    ctx.lineTo(12, 0);
+    ctx.moveTo(15, -7);
+    ctx.lineTo(4, -2);
+    ctx.lineTo(14, 1);
     ctx.closePath();
     ctx.fill();
 
@@ -4519,18 +4428,18 @@ function drawDetailedBoss(b) {
 function drawDetailedSans() {
     if (!sansBoss) return;
 
-    // Tia Laser Gaster Blaster / Laser chéo
+    // 1. Tia Laser Gaster Blaster / Laser chéo
     for (const l of sansBoss.lasers) {
         ctx.save();
         if (l.warnTimer > 0) {
-            ctx.strokeStyle = "rgba(239, 68, 68, 0.7)";
+            ctx.strokeStyle = "rgba(239, 68, 68, 0.75)";
             ctx.lineWidth = 3;
             ctx.setLineDash([10, 8]);
         } else {
             ctx.strokeStyle = "#ffffff";
             ctx.lineWidth = l.width;
             ctx.shadowColor = "#38bdf8";
-            ctx.shadowBlur = 20;
+            ctx.shadowBlur = 22;
         }
         ctx.beginPath();
         ctx.moveTo(l.x1, l.y1);
@@ -4539,55 +4448,136 @@ function drawDetailedSans() {
         ctx.restore();
     }
 
-    // Nhân vật Sans (Phong cách hình học tối giản sắc nét)
+    // 2. Nhân vật Sans (Phong cách Vector chi tiết & sắc nét)
     ctx.save();
-    ctx.translate(sansBoss.x, sansBoss.y);
+    const bobY = Math.sin(elapsedTime * 5) * 2;
+    ctx.translate(sansBoss.x, sansBoss.y + bobY);
 
-    // Vòng hào quang xanh cyan
-    ctx.strokeStyle = "rgba(56, 189, 248, 0.55)";
+    // Bóng đổ dưới chân
+    ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
+    ctx.beginPath();
+    ctx.ellipse(0, 26 - bobY, 18, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Vòng hào quang linh hồn xanh cyan xoay nhẹ phía sau
+    ctx.save();
+    ctx.rotate(elapsedTime * 1.2);
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.45)";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([10, 6]);
+    ctx.beginPath();
+    ctx.arc(0, 0, 30, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    // Cổ lông mũ áo khoác màu xám nhạt
+    ctx.fillStyle = "#cbd5e1";
+    ctx.strokeStyle = "#0f172a";
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(0, 0, 26, 0, Math.PI * 2);
+    ctx.ellipse(0, 8, 21, 9, 0, 0, Math.PI * 2);
+    ctx.fill();
     ctx.stroke();
 
-    // Áo khoác xanh hình thang bo góc
-    ctx.fillStyle = "#1d4ed8";
-    ctx.strokeStyle = "#93c5fd";
+    // Áo khoác xanh dương đậm mở khóa giữa lộ áo thun trắng
+    ctx.fillStyle = "#2563eb";
+    ctx.beginPath();
+    ctx.roundRect(-19, 8, 38, 17, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    // Áo thun trắng & Dây kéo khóa ở giữa
+    ctx.fillStyle = "#f8fafc";
+    ctx.fillRect(-5, 9, 10, 15);
+    ctx.strokeStyle = "#0f172a";
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.roundRect(-18, 4, 36, 16, 6);
-    ctx.fill();
+    ctx.moveTo(-5, 9);
+    ctx.lineTo(-5, 24);
+    ctx.moveTo(5, 9);
+    ctx.lineTo(5, 24);
     ctx.stroke();
 
-    // Đầu lâu trắng tối giản
-    ctx.beginPath();
-    ctx.arc(0, -5, 17, 0, Math.PI * 2);
-    ctx.fillStyle = "#f8fafc";
-    ctx.fill();
+    // Khối đầu lâu đặc trưng (Vòm sọ tròn + 2 gò má nhô nhẹ)
+    ctx.fillStyle = "#ffffff";
+    ctx.strokeStyle = "#0f172a";
     ctx.lineWidth = 2.5;
-    ctx.strokeStyle = "#0f172a";
+    ctx.beginPath();
+    ctx.arc(0, -7, 16.5, Math.PI * 0.88, Math.PI * 2.12);
+    ctx.quadraticCurveTo(20, 0, 15, 5);
+    ctx.lineTo(10, 9);
+    ctx.lineTo(-10, 9);
+    ctx.lineTo(-15, 5);
+    ctx.quadraticCurveTo(-20, 0, -16.5 * Math.cos(Math.PI * 0.12), -7 + 16.5 * Math.sin(Math.PI * 0.12));
+    ctx.closePath();
+    ctx.fill();
     ctx.stroke();
 
-    // Mắt phải đen & Mắt trái rực sáng xanh cyan
-    ctx.fillStyle = "#0f172a";
+    // Hốc mắt phải (Đen sâu + chấm trắng nhỏ)
+    ctx.fillStyle = "#09090b";
     ctx.beginPath();
-    ctx.arc(6, -7, 3.8, 0, Math.PI * 2);
+    ctx.ellipse(6.5, -6, 4.3, 4.8, -0.15, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(6.5, -6, 1.3, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = "#38bdf8";
+    // Hốc mắt trái (Rực sáng ngọn lửa xanh cyan-vàng đặc trưng)
+    ctx.fillStyle = "#09090b";
+    ctx.beginPath();
+    ctx.ellipse(-6.5, -6, 4.5, 5, 0.15, 0, Math.PI * 2);
+    ctx.fill();
+
+    const pulse = 4.2 + Math.sin(elapsedTime * 14) * 1.1;
+    ctx.save();
     ctx.shadowColor = "#38bdf8";
-    ctx.shadowBlur = 12;
+    ctx.shadowBlur = 16;
+    ctx.fillStyle = "#38bdf8";
     ctx.beginPath();
-    ctx.arc(-6, -7, 4.5, 0, Math.PI * 2);
+    ctx.arc(-6.5, -6, pulse, 0, Math.PI * 2);
     ctx.fill();
-    ctx.shadowBlur = 0;
 
-    // Nụ cười đặc trưng
-    ctx.strokeStyle = "#0f172a";
+    // Đuôi lửa xanh bay ngược lên từ mắt trái
+    ctx.beginPath();
+    ctx.moveTo(-10, -6);
+    ctx.quadraticCurveTo(-18, -14 + Math.sin(elapsedTime * 18) * 3, -13, -22);
+    ctx.quadraticCurveTo(-9, -14, -4, -8);
+    ctx.closePath();
+    ctx.fill();
+
+    // Lõi mắt sáng trắng vàng
+    ctx.fillStyle = "#fef08a";
+    ctx.beginPath();
+    ctx.arc(-6.5, -6, 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Hốc mũi tam giác ngược
+    ctx.fillStyle = "#09090b";
+    ctx.beginPath();
+    ctx.moveTo(0, -2.5);
+    ctx.lineTo(-2.2, 1);
+    ctx.lineTo(2.2, 1);
+    ctx.closePath();
+    ctx.fill();
+
+    // Nụ cười nhe răng đặc trưng của Sans
+    ctx.strokeStyle = "#09090b";
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(0, 0, 8.5, 0.15 * Math.PI, 0.85 * Math.PI);
+    ctx.moveTo(-10, 3);
+    ctx.quadraticCurveTo(0, 7.5, 10, 3);
     ctx.stroke();
+
+    // Các kẻ răng dọc
+    ctx.lineWidth = 1.4;
+    [-6, -2, 2, 6].forEach((rx) => {
+        ctx.beginPath();
+        ctx.moveTo(rx, 3.2);
+        ctx.lineTo(rx, 6.2);
+        ctx.stroke();
+    });
 
     ctx.restore();
 }
@@ -5567,7 +5557,7 @@ restartBtn.addEventListener("click", () => {
 });
 // Lắng nghe sự kiện Socket.IO
 if (socket) {
-    socket.on("roomCreated", ({ roomCode, players, playerList }) => {
+        socket.on("roomCreated", ({ roomCode, players, playerList, difficulty }) => {
         currentRoom = roomCode;
         isRoomHost = true;
         currentRoomCode.textContent = roomCode;
@@ -5576,9 +5566,10 @@ if (socket) {
         roomLobby.classList.remove("hidden");
         startGameBtn.classList.remove("hidden");
         roomStatus.textContent = "Bạn là chủ phòng. Nhấn BẮT ĐẦU khi sẵn sàng!";
+        syncOnlineDifficultyUI({ players, hostId: socket.id, difficulty: difficulty || players.length });
     });
 
-    socket.on("roomJoined", ({ roomCode, players, playerList, hostId }) => {
+    socket.on("roomJoined", ({ roomCode, players, playerList, hostId, difficulty }) => {
         currentRoom = roomCode;
         isRoomHost = socket.id === hostId;
         currentRoomCode.textContent = roomCode;
@@ -5590,14 +5581,18 @@ if (socket) {
         roomStatus.textContent = isRoomHost
             ? "Bạn là chủ phòng!"
             : "Đã vào phòng! Chờ chủ phòng bắt đầu trận đấu...";
+        syncOnlineDifficultyUI({ players, hostId, difficulty: difficulty || players.length });
     });
 
-    socket.on("roomUpdated", ({ players, playerList, hostId }) => {
+    socket.on("roomUpdated", ({ players, playerList, hostId, difficulty }) => {
         isRoomHost = socket.id === hostId;
         roomPlayerCount.textContent = `${players.length}/6`;
         renderLobbyPlayers(playerList);
         if (isRoomHost) startGameBtn.classList.remove("hidden");
+        else startGameBtn.classList.add("hidden");
+        syncOnlineDifficultyUI({ players, hostId, difficulty: difficulty || players.length });
     });
+
 
     socket.on("youAreHost", () => {
         isRoomHost = true;
@@ -5962,3 +5957,153 @@ if (isTouchDevice && mobileControlsEl) {
         useDashSkill();
     }, { passive: false });
 }
+/* =======================
+   THANH CHỈNH ĐỘ KHÓ ONLINE (1 - 6 NGƯỜI)
+======================= */
+function ensureOnlineDifficultyBar() {
+    if (!roomLobby || document.getElementById("onlineDiffWrapper")) return;
+
+    const wrap = document.createElement("div");
+    wrap.id = "onlineDiffWrapper";
+    wrap.style.cssText = "margin:10px auto;padding:10px 14px;background:rgba(15,23,42,0.9);border:1.5px solid #38bdf8;border-radius:10px;width:100%;box-sizing:border-box;text-align:center;color:#f8fafc;";
+    wrap.innerHTML = `
+        <div style="font-size:13px;font-weight:700;color:#38bdf8;margin-bottom:6px;">
+            ⚔️ ĐỘ KHÓ ONLINE: <span id="onlineDiffVal" style="color:#fde047;font-size:15px;">1</span> NGƯỜI CHƠI
+        </div>
+        <input id="onlineDiffSlider" type="range" min="1" max="6" step="1" value="1"
+            style="width:100%;accent-color:#38bdf8;cursor:pointer;" />
+        <div style="display:flex;justify-content:space-between;font-size:11px;color:#94a3b8;margin-top:2px;">
+            <span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span>
+        </div>
+        <div id="onlineDiffHint" style="font-size:11px;color:#cbd5e1;margin-top:4px;">Tự chỉnh bằng số người chơi (Chủ phòng có thể kéo lại)</div>
+    `;
+
+    if (startGameBtn && startGameBtn.parentNode === roomLobby) {
+        roomLobby.insertBefore(wrap, startGameBtn);
+    } else {
+        roomLobby.appendChild(wrap);
+    }
+
+    const slider = document.getElementById("onlineDiffSlider");
+    const valSpan = document.getElementById("onlineDiffVal");
+
+    slider.addEventListener("input", () => {
+        valSpan.textContent = slider.value;
+    });
+
+    slider.addEventListener("change", () => {
+        if (!isRoomHost || !socket) return;
+        const chosen = Math.min(6, Math.max(1, Number(slider.value) || 1));
+        onlineDifficulty = chosen;
+        socket.emit("setRoomDifficulty", chosen);
+    });
+}
+
+function syncOnlineDifficultyUI(roomData) {
+    ensureOnlineDifficultyBar();
+    const slider = document.getElementById("onlineDiffSlider");
+    const valSpan = document.getElementById("onlineDiffVal");
+    const hint = document.getElementById("onlineDiffHint");
+    if (!slider || !valSpan) return;
+
+    const count = Array.isArray(roomData?.players) ? roomData.players.length : 1;
+    const diff = Math.min(6, Math.max(1, Number(roomData?.difficulty) || count));
+    onlineDifficulty = diff;
+
+    slider.value = String(diff);
+    valSpan.textContent = String(diff);
+
+    const amHost = socket && roomData?.hostId === socket.id;
+    slider.disabled = !amHost;
+    slider.style.opacity = amHost ? "1" : "0.65";
+    if (hint) {
+        hint.textContent = amHost
+            ? `Phòng có ${count} người — Kéo thanh để chỉnh độ khó (1–6)`
+            : `Chủ phòng đang chọn độ khó tương đương ${diff} người chơi`;
+    }
+}
+
+/* =======================
+   BÁCH KHOA QUÁI VẬT (MỞ KHÓA KHI TIÊU DIỆT)
+======================= */
+const MONSTER_CODEX_DATA = [
+    { id: "normal", name: "Quái Thường", color: "#44ef69", hp: "1", speed: "120", dmg: "1", desc: "Lao thẳng về phía người chơi, xuất hiện từ đầu trận." },
+    { id: "gunner", name: "Quái Xạ Thủ", color: "#16eaf9", hp: "1", speed: "95", dmg: "0.25", desc: "Bắn đạn đơn tầm xa về phía người chơi." },
+    { id: "reaper", name: "Thần Chết", color: "#020100", hp: "3", speed: "140", dmg: "2", desc: "Lướt nhanh áp sát và chém lưỡi hái diện rộng." },
+    { id: "tanker", name: "Quái Giáp Nặng", color: "#64748b", hp: "10", speed: "65", dmg: "1", desc: "Lượng máu cực trâu, chịu đòn tốt." },
+    { id: "doctor", name: "Bác Sĩ", color: "#10b981", hp: "1", speed: "85", dmg: "1", desc: "Tỏa hào quang hồi máu cho đồng bọn xung quanh." },
+    { id: "slime", name: "Slime", color: "#4f4ade", hp: "1", speed: "65", dmg: "1", desc: "Khi bị tiêu diệt sẽ bắn 10 viên đạn tỏa tròn." },
+    { id: "witch", name: "Phù Thủy", color: "#ec4899", hp: "2", speed: "90", dmg: "3", desc: "Tạo vòng phép sấm sét dưới chân người chơi và phát nổ." },
+    { id: "cowboy", name: "Cao Bồi", color: "#b9731e", hp: "3", speed: "105", dmg: "2", desc: "Bắn đạn bay lượn sóng hình ziczac khó né." },
+    { id: "bishop", name: "Giáo Mục", color: "#facc15", hp: "1", speed: "90", dmg: "1", desc: "Nhốt người chơi vào lồng sắt trong 2 giây." },
+    { id: "knight", name: "Hiệp Sĩ", color: "#949da1", hp: "5", speed: "115", dmg: "1", desc: "Trang bị kiếm và khiên cứng cáp, di chuyển nhanh." },
+    { id: "ghost", name: "Bóng Ma", color: "#cbd5e1", hp: "6", speed: "110", dmg: "1", desc: "Tàng hình luân phiên mỗi 5 giây và tăng tốc khi tàng hình." },
+    { id: "summoner", name: "Quái Triệu Hồi", color: "#8b5cf6", hp: "4", speed: "75", dmg: "1", desc: "Triệu hồi thêm Hiệp Sĩ, Cao Bồi hoặc Kẻ Hủy Diệt." },
+    { id: "destroyer", name: "Kẻ Hủy Diệt", color: "#dc2626", hp: "10", speed: "85", dmg: "1", desc: "Khổng lồ, bắn loạt 6 viên đạn tỏa hình quạt." }
+];
+
+let killedMonsterRecords = JSON.parse(localStorage.getItem("ksvd_monster_codex") || "{}");
+
+function recordMonsterKill(type) {
+    if (!type) return;
+    killedMonsterRecords[type] = (killedMonsterRecords[type] || 0) + 1;
+    try {
+        localStorage.setItem("ksvd_monster_codex", JSON.stringify(killedMonsterRecords));
+    } catch (e) {}
+}
+
+function initMonsterCodexUI() {
+    if (!mainMenu || document.getElementById("btnOpenCodex")) return;
+
+    const btn = document.createElement("button");
+    btn.id = "btnOpenCodex";
+    btn.textContent = "📖 SỔ TAY QUÁI VẬT";
+    btn.style.cssText = "margin-top:10px;padding:10px 22px;font-size:15px;font-weight:700;border:none;border-radius:10px;background:linear-gradient(135deg,#0284c7,#1d4ed8);color:#fff;cursor:pointer;box-shadow:0 4px 12px rgba(2,132,199,0.4);";
+    mainMenu.appendChild(btn);
+
+    const modal = document.createElement("div");
+    modal.id = "monsterCodexModal";
+    modal.style.cssText = "display:none;position:fixed;inset:0;background:rgba(2,6,23,0.88);z-index:9999;align-items:center;justify-content:center;padding:16px;";
+    modal.innerHTML = `
+        <div style="background:#0f172a;border:2px solid #38bdf8;border-radius:16px;max-width:680px;width:100%;max-height:82vh;display:flex;flex-direction:column;color:#f8fafc;overflow:hidden;">
+            <div style="padding:14px 18px;background:#1e293b;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #334155;">
+                <h3 style="margin:0;color:#38bdf8;font-size:18px;">📖 DANH SÁCH QUÁI VẬT ĐÃ TIÊU DIỆT</h3>
+                <button id="btnCloseCodex" style="background:#ef4444;color:#fff;border:none;border-radius:8px;padding:6px 12px;font-weight:700;cursor:pointer;">ĐÓNG</button>
+            </div>
+            <div id="monsterCodexList" style="padding:14px;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:10px;"></div>
+        </div>
+    `;
+    document.body.appendChild(modal);
+
+    btn.onclick = () => {
+        const listEl = document.getElementById("monsterCodexList");
+        listEl.innerHTML = MONSTER_CODEX_DATA.map((m) => {
+            const kills = killedMonsterRecords[m.id] || 0;
+            if (kills <= 0) {
+                return `
+                    <div style="background:#1e293b;border:1px dashed #475569;border-radius:10px;padding:12px;opacity:0.65;">
+                        <div style="font-weight:700;color:#94a3b8;">❓ ??? (Chưa tiêu diệt)</div>
+                        <div style="font-size:12px;color:#64748b;margin-top:4px;">Hãy tiêu diệt quái này trong trận để mở khóa thông tin!</div>
+                    </div>
+                `;
+            }
+            return `
+                <div style="background:#1e293b;border:1px solid ${m.color};border-radius:10px;padding:12px;">
+                    <div style="display:flex;align-items:center;gap:8px;">
+                        <span style="width:14px;height:14px;border-radius:50%;background:${m.color};border:1px solid #fff;display:inline-block;"></span>
+                        <strong style="color:#fff;font-size:15px;">${m.name}</strong>
+                        <span style="margin-left:auto;font-size:11px;background:#334155;padding:2px 7px;border-radius:99px;color:#fde047;">Đã diệt: ${kills}</span>
+                    </div>
+                    <div style="font-size:12px;color:#cbd5e1;margin-top:6px;">❤️ Máu: <b>${m.hp}</b> | ⚡ Tốc độ: <b>${m.speed}</b> | 💥 ST: <b>${m.dmg}</b></div>
+                    <div style="font-size:12px;color:#94a3b8;margin-top:4px;">${m.desc}</div>
+                </div>
+            `;
+        }).join("");
+        modal.style.display = "flex";
+    };
+
+    document.getElementById("btnCloseCodex").onclick = () => {
+        modal.style.display = "none";
+    };
+}
+initMonsterCodexUI();
