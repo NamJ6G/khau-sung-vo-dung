@@ -559,9 +559,10 @@ canvas {
     background: #f87171;
 }
 
-/* SKILL SCREEN & BOSS REWARD SCREEN */
+/* SKILL SCREEN, BOSS REWARD & TRAINING SCREEN */
 #skillScreen,
-#bossRewardScreen {
+#bossRewardScreen,
+#trainingScreen {
     position: absolute;
     inset: 0;
     background: rgba(10, 14, 20, 0.9);
@@ -573,27 +574,31 @@ canvas {
 }
 
 #skillScreen h1,
-#bossRewardScreen h1 {
+#bossRewardScreen h1,
+#trainingScreen h1 {
     font-size: 40px;
     margin-bottom: 18px;
     letter-spacing: 2px;
     color: #00d2ff;
 }
 
-#bossRewardScreen p {
+#bossRewardScreen p,
+#trainingScreen p {
     color: #cbd5e1;
     margin-bottom: 22px;
     font-size: 16px;
 }
 
 #skillCards,
-#bossRewardCards {
+#bossRewardCards,
+#trainingCards {
     display: flex;
     gap: 20px;
     margin-bottom: 25px;
     flex-wrap: wrap;
     justify-content: center;
 }
+
 
 .skill-card {
     width: 230px;
@@ -631,7 +636,8 @@ canvas {
     line-height: 1.4;
 }
 
-#skipSkill {
+#skipSkill,
+#skipTraining {
     padding: 10px 24px;
     font-size: 15px;
     background: transparent;
@@ -641,10 +647,12 @@ canvas {
     cursor: pointer;
 }
 
-#skipSkill:hover {
+#skipSkill:hover,
+#skipTraining:hover {
     color: white;
     border-color: white;
 }
+
 
 /* MENU CHÍNH */
 #mainMenu,
@@ -1064,9 +1072,129 @@ body.in-menu #topRightControls,
 body.in-menu #onlineHud,
 body.in-menu #inventoryWrapper,
 body.in-menu #controls,
-body.in-menu #mobileControls {
+body.in-menu #mobileControls,
+body.in-menu #toggleStatsBtn,
+body.in-menu #playerStatsDrawer {
     display: none !important;
 }
+
+/* NÚT MŨI TÊN & BẢNG THÔNG TIN NHÂN VẬT BÊN PHẢI */
+#toggleStatsBtn {
+    position: absolute;
+    right: 0;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 30px;
+    height: 68px;
+    background: rgba(15, 23, 42, 0.92);
+    border: 1.5px solid #38bdf8;
+    border-right: none;
+    border-radius: 10px 0 0 10px;
+    color: #38bdf8;
+    font-size: 16px;
+    font-weight: bold;
+    cursor: pointer;
+    z-index: 35;
+    transition: background 0.2s, right 0.25s;
+}
+
+#toggleStatsBtn:hover {
+    background: #1e293b;
+    color: #ffffff;
+}
+
+#toggleStatsBtn.open {
+    right: 280px;
+}
+
+#playerStatsDrawer {
+    position: absolute;
+    top: 50%;
+    right: 0;
+    transform: translateY(-50%);
+    width: 280px;
+    max-height: 82vh;
+    background: rgba(13, 19, 32, 0.96);
+    border: 1.5px solid #38bdf8;
+    border-right: none;
+    border-radius: 14px 0 0 14px;
+    padding: 14px 16px;
+    z-index: 48;
+    box-shadow: -8px 0 28px rgba(0, 0, 0, 0.65);
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+}
+
+.stats-drawer-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 14px;
+    font-weight: 800;
+    color: #38bdf8;
+    padding-bottom: 10px;
+    margin-bottom: 10px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.stats-drawer-header button {
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    color: #fff;
+    width: 26px;
+    height: 26px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-weight: bold;
+}
+
+.stats-drawer-header button:hover {
+    background: #ef4444;
+}
+
+.stats-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 6px 0;
+    font-size: 13px;
+    border-bottom: 1px dashed rgba(255, 255, 255, 0.07);
+}
+
+.stats-row span {
+    color: #94a3b8;
+}
+
+.stats-row strong {
+    color: #f8fafc;
+}
+
+/* TOOLTIP HOVER & POPUP CHI TIẾT KỸ NĂNG */
+#skillHoverTooltip {
+    position: fixed;
+    background: rgba(11, 17, 30, 0.96);
+    border: 1.5px solid #00d2ff;
+    border-radius: 10px;
+    padding: 10px 12px;
+    width: 250px;
+    z-index: 60;
+    pointer-events: none;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.7);
+    font-size: 12px;
+    line-height: 1.45;
+}
+
+#skillDetailModal {
+    position: absolute;
+    inset: 0;
+    background: rgba(5, 10, 18, 0.78);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 55;
+}
+
 
 /* Khóa kích thước ô canvas vẽ ngoại hình quái trong Sổ Tay */
 #monsterCodexModal canvas {
@@ -1095,18 +1223,4 @@ body:has(#onlineMenu:not(.hidden)) #topRightButtons,
 body:has(#onlineMenu:not(.hidden)) #onlineTeammates {
     display: none !important;
 }
-/* Chuẩn hóa font tiếng Việt & Ẩn toàn bộ HUD khi ở Menu chính */
-body, button, input, select {
-    font-family: "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif !important;
-}
 
-body.in-menu #hud,
-body.in-menu #energyContainer,
-body.in-menu #healthContainer,
-body.in-menu #topRightControls,
-body.in-menu #onlineHud,
-body.in-menu #inventoryWrapper,
-body.in-menu #controls,
-body.in-menu #mobileControls {
-    display: none !important;
-}
