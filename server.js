@@ -328,18 +328,21 @@ io.on("connection", (socket) => {
         const target = room.players[targetId];
         if (!rescuer || !target || !rescuer.alive || target.alive) return;
 
+        const REVIVE_RANGE = 500;
+        const REVIVE_TIME = 10;
+
         const d = Math.hypot(rescuer.x - target.x, rescuer.y - target.y);
-        if (d <= 90) {
+        if (d <= REVIVE_RANGE) {
             const safeDelta = Math.min(0.25, Math.max(0, Number(delta) || 0));
-            target.reviveProgress = Math.min(20, (target.reviveProgress || 0) + safeDelta);
+            target.reviveProgress = Math.min(REVIVE_TIME, (target.reviveProgress || 0) + safeDelta);
 
             io.to(roomCode).emit("reviveProgressUpdate", {
                 targetId,
                 progress: target.reviveProgress,
-                required: 20
+                required: REVIVE_TIME
             });
 
-            if (target.reviveProgress >= 20) {
+            if (target.reviveProgress >= REVIVE_TIME) {
                 target.alive = true;
                 target.hp = Math.max(1, target.maxHp);
                 target.reviveProgress = 0;
@@ -365,10 +368,23 @@ io.on("connection", (socket) => {
             io.to(roomCode).emit("reviveProgressUpdate", {
                 targetId,
                 progress: 0,
-                required: 20
+                required: 10
             });
         }
     });
+
+    socket.on("clientScoreSync", (rawScore) => {
+        const roomCode = socket.roomCode;
+        const room = rooms[roomCode];
+        if (!room || !room.started) return;
+
+        const incoming = Number(rawScore) || 0;
+        if (incoming > room.score) {
+            room.score = incoming;
+            io.to(roomCode).emit("teamScoreUpdate", { score: room.score });
+        }
+    });
+
 
     socket.on("worldSync", (worldData) => {
         const roomCode = socket.roomCode;
