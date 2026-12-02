@@ -895,10 +895,12 @@ body.force-landscape-css .mobile-action-btns {
 
 body.is-mobile-device #inventoryWrapper {
     top: 8px !important;
+    left: 52% !important;
     bottom: auto !important;
-    transform: translateX(-50%) scale(0.76) !important;
+    transform: translateX(-50%) scale(0.72) !important;
     transform-origin: top center !important;
 }
+
 /* THU NHỎ HUD, NĂNG LƯỢNG & MÁU CHỈ RIÊNG TRÊN ĐIỆN THOẠI */
 @media (max-width: 950px), (pointer: coarse) {
     #hud {
