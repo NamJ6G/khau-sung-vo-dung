@@ -1,6 +1,6 @@
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
-
+const isTouchDevice = ("ontouchstart" in window) || (navigator.maxTouchPoints > 0);
 const scoreEl = document.getElementById("score");
 const timeEl = document.getElementById("time");
 const bestEl = document.getElementById("best");
@@ -849,6 +849,23 @@ function renderInventoryUI() {
         }
         inventoryEquippedRow.appendChild(slot);
     }
+}
+function useConsumableItem(zone, index) {
+    const arr = zone === "bag" ? inventoryBag : equippedItems;
+    const item = arr[index];
+    if (!item) return;
+
+    if (item.id === "common_medkit") {
+        arr[index] = null;
+        player.hp = player.maxHp;
+        showToast("Đã dùng Hộp Cứu Thương: Hồi đầy HP!", "#22c55e");
+    } else if (item.id === "uncommon_xmas") {
+        arr[index] = null;
+        showToast("Mở Quà Noel: Nhận 1 thẻ kỹ năng!", "#22c55e");
+        openSkillScreen();
+    }
+    if (zone === "equipped") recalculateEquipmentStats();
+    renderInventoryUI();
 }
 
 function openItemModal(zone, index) {
@@ -2220,6 +2237,10 @@ function applyDamageToBoss(boss, damage) {
         }
     }
 }
+    if (isOnline && !isRoomHost && socket) {
+        socket.emit("clientDamageBoss", { bossId: boss.id, damage });
+        return;
+    }
 
 /* =======================
    BOSS SANS — UNDERTALE (MỐC 10.000 ĐIỂM)
@@ -2301,6 +2322,11 @@ function trySansDodgeBullet(bullet) {
 
 function applyDamageToSans(damage) {
     if (!sansBoss || sansDeathCutscene) return;
+        if (isOnline && !isRoomHost && socket) {
+        socket.emit("clientDamageSans", { damage });
+        return;
+    }
+
     if (sansBoss.dodging) {
         addFloatingText(sansBoss.x, sansBoss.y - 26, "MISS", "#ffffff");
         return;
@@ -3191,103 +3217,57 @@ function updateBullets(dt) {
 }
 
 function updateEnemyBullets(dt) {
-    if (isOnline && !isRoomHost) {
-        for (let i = enemyBullets.length - 1; i >= 0; i--) {
-            const eb = enemyBullets[i];
-            if (player.alive && Math.hypot(eb.x - player.x, eb.y - player.y) <= eb.radius + player.radius) {
-                damagePlayer(eb.damage || 1);
-                enemyBullets.splice(i, 1);
-            }
-        }
-        return;
-    }
-    if (activeEffects.timestop > 0) return;
+    if ((!isOnline || isRoomHost) && activeEffects.timestop > 0) return;
 
     for (let i = enemyBullets.length - 1; i >= 0; i--) {
         const eb = enemyBullets[i];
-        eb.life -= dt;
-        if (eb.life <= 0) {
-            enemyBullets.splice(i, 1);
-            continue;
-        }
+        eb.life = (eb.life ?? 3.0) - dt;
+        if (eb.life <= 0) { enemyBullets.splice(i, 1); continue; }
 
         if (eb.zigzag) {
-            eb.zigPhase = (eb.zigPhase || 0) + 10 * dt;
-            const perpX = -Math.sin(eb.baseAngle);
-            const perpY = Math.cos(eb.baseAngle);
+            eb.zigPhase = (eb.zigPhase || 0) + dt * 10;
+            const perp = (eb.baseAngle || 0) + Math.PI * 0.5;
             const wave = Math.cos(eb.zigPhase) * 190;
-            eb.x += (eb.vx + perpX * wave) * dt;
-            eb.y += (eb.vy + perpY * wave) * dt;
+            eb.x += (eb.vx + Math.cos(perp) * wave) * dt;
+            eb.y += (eb.vy + Math.sin(perp) * wave) * dt;
         } else {
-            eb.x += eb.vx * dt;
-            eb.y += eb.vy * dt;
+            eb.x += (eb.vx || 0) * dt;
+            eb.y += (eb.vy || 0) * dt;
         }
 
-        // Kỹ năng Khiên 2 sao (3 khiên nhỏ xoay quanh nhân vật chặn đạn)
-        if (activeEffects.shield > 0 && activeEffects.shieldType === 2 && player.alive) {
-            let blocked = false;
-            for (let k = 0; k < 3; k++) {
-                const ang = activeEffects.shieldAngle + (Math.PI * 2 * k) / 3;
-                const sx = player.x + Math.cos(ang) * 34;
-                const sy = player.y + Math.sin(ang) * 34;
-                if (Math.hypot(eb.x - sx, eb.y - sy) <= 10 + eb.radius) {
-                    blocked = true;
-                    break;
+        if (player.alive && activeEffects.shield > 0 && activeEffects.shieldHp > 0) {
+            const distP = Math.hypot(eb.x - player.x, eb.y - player.y);
+            if (activeEffects.shieldType === 3 && distP <= 36 + eb.radius) {
+                activeEffects.shieldHp = Math.max(0, activeEffects.shieldHp - (eb.damage || 1));
+                if (activeEffects.shieldHp <= 0) activeEffects.shield = 0;
+                enemyBullets.splice(i, 1); continue;
+            }
+            if (activeEffects.shieldType === 1 && distP <= 28 + eb.radius) {
+                const diff = Math.abs(Math.atan2(Math.sin(Math.atan2(eb.y - player.y, eb.x - player.x) - player.angle), Math.cos(Math.atan2(eb.y - player.y, eb.x - player.x) - player.angle)));
+                if (diff <= 0.7) {
+                    activeEffects.shieldHp = Math.max(0, activeEffects.shieldHp - (eb.damage || 1));
+                    if (activeEffects.shieldHp <= 0) activeEffects.shield = 0;
+                    enemyBullets.splice(i, 1); continue;
                 }
             }
-            if (blocked) {
-                enemyBullets.splice(i, 1);
-                continue;
+            if (activeEffects.shieldType === 2) {
+                let blocked = false;
+                for (let k = 0; k < 3; k++) {
+                    const ang = activeEffects.shieldAngle + (Math.PI * 2 * k) / 3;
+                    if (Math.hypot(eb.x - (player.x + Math.cos(ang) * 34), eb.y - (player.y + Math.sin(ang) * 34)) <= 10 + eb.radius) { blocked = true; break; }
+                }
+                if (blocked) { enemyBullets.splice(i, 1); continue; }
             }
         }
 
-        // Đạn quái vô tình bay trúng Robot vàng, Robot băng hoặc Robot máu vẫn gây sát thương
-        let hitBot = false;
-        for (let bIdx = goldenRobots.length - 1; bIdx >= 0; bIdx--) {
-            const bot = goldenRobots[bIdx];
-            if (Math.hypot(eb.x - bot.x, eb.y - bot.y) <= eb.radius + (bot.radius || 14)) {
-                bot.hp -= eb.damage || 1;
-                if (bot.hp <= 0) goldenRobots.splice(bIdx, 1);
-                hitBot = true;
-                break;
-            }
-        }
-        if (hitBot) {
-            enemyBullets.splice(i, 1);
-            continue;
-        }
-
-        if (freezeBot && Math.hypot(eb.x - freezeBot.x, eb.y - freezeBot.y) <= eb.radius + (freezeBot.radius || 16)) {
-            freezeBot.hp -= eb.damage || 1;
-            if (freezeBot.hp <= 0) {
-                freezeBot = null;
-                combatState.freezeBotRespawnTimer = 10.0;
-            }
-            enemyBullets.splice(i, 1);
-            continue;
-        }
-
-        for (let rIdx = bloodRobots.length - 1; rIdx >= 0; rIdx--) {
-            const rb = bloodRobots[rIdx];
-            if (Math.hypot(eb.x - rb.x, eb.y - rb.y) <= eb.radius + 15) {
-                rb.hp -= eb.damage || 1;
-                if (rb.hp <= 0) bloodRobots.splice(rIdx, 1);
-                hitBot = true;
-                break;
-            }
-        }
-        if (hitBot) {
-            enemyBullets.splice(i, 1);
-            continue;
-        }
-
-        // Trúng người chơi
-        if (player.alive && Math.hypot(eb.x - player.x, eb.y - player.y) <= eb.radius + player.radius) {
+        if (player.alive && Math.hypot(eb.x - player.x, eb.y - player.y) <= (eb.radius || 5) + player.radius) {
             damagePlayer(eb.damage || 1);
             enemyBullets.splice(i, 1);
         }
     }
 }
+
+
 
 /* =======================
    CẬP NHẬT AI 13 LOẠI QUÁI
@@ -4400,10 +4380,11 @@ function drawSansDeathCutscene() {
             for (let c = 0; c < cracksToDraw; c++) {
                 const pts = sansDeathCutscene.cracks[c];
                 ctx.beginPath();
-                ctx.moveTo(pts, pts);
-                for (let p = 1; p < pts.length; p++) {
-                    ctx.lineTo(pts[p], pts[p]);
-                }
+           ctx.moveTo(pts[0][0], pts[0][1]);
+for (let p = 1; p < pts.length; p++) {
+    ctx.lineTo(pts[p][0], pts[p][1]);
+}
+
                 ctx.stroke();
             }
 
@@ -5082,9 +5063,20 @@ function updateOnlineSync(dt) {
                 radius: b.radius,
                 color: b.color
             })),
-            enemyBullets: enemyBullets.slice(0, 120),
+          enemyBullets: enemyBullets.slice(0, 80).map((b) => ({
+    x: Math.round(b.x),
+    y: Math.round(b.y),
+    vx: Math.round(b.vx || 0),
+    vy: Math.round(b.vy || 0),
+    radius: b.radius,
+    color: b.color,
+    damage: b.damage,
+    isBone: b.isBone
+})),
+
             chests,
-            sansBoss
+            sansBoss,
+            sansArena
         });
     }
 
@@ -5286,11 +5278,10 @@ if (socket) {
         chests.length = 0;
         (worldData.chests || []).forEach((c) => chests.push(c));
 
-        sansBoss = worldData.sansBoss || null;
-        if (sansBoss && !sansArena) {
-            sansArena = { cx: 0, cy: 0, halfW: 340, halfH: 230 };
-        }
+               sansBoss = worldData.sansBoss || null;
+        sansArena = worldData.sansArena || (sansBoss ? { cx: 0, cy: 0, halfW: 340, halfH: 230 } : null);
     });
+
 
     socket.on("hostApplyEnemyDamage", ({ enemyId, damage, applyPoison }) => {
         if (!isOnline || !isRoomHost) return;
@@ -5299,6 +5290,23 @@ if (socket) {
             applyDamageToEnemy(target, Number(damage) || 1, Boolean(applyPoison));
         }
     });
+    socket.on("hostApplyBossDamage", ({ bossId, damage }) => {
+        if (!isOnline || !isRoomHost) return;
+        const target = bosses.find((b) => b.id === bossId);
+        if (target) applyDamageToBoss(target, Number(damage) || 1);
+    });
+
+    socket.on("hostApplySansDamage", ({ damage }) => {
+        if (!isOnline || !isRoomHost || !sansBoss) return;
+        if (!trySansDodgeBullet(null)) applyDamageToSans(Number(damage) || 1);
+    });
+
+    socket.on("onlineMatchVictory", ({ score: finalOnlineScore }) => {
+        if (typeof finalOnlineScore === "number") score = finalOnlineScore;
+        showToast("CHIẾN THẮNG! Cả đội đã hạ gục Sans!", "#22c55e");
+        endGame(true);
+    });
+
 
     socket.on("hostCollectChest", ({ chestId }) => {
         if (!isOnline || !isRoomHost) return;
@@ -5345,7 +5353,6 @@ if (socket) {
 /* =======================
    XỬ LÝ ĐIỀU KHIỂN CẢM ỨNG ĐA ĐIỂM & XOAY NGANG TRÊN ĐIỆN THOẠI
 ======================= */
-const isTouchDevice = ("ontouchstart" in window) || (navigator.maxTouchPoints > 0);
 const mobileControlsEl = document.getElementById("mobileControls");
 const joyMoveZone = document.getElementById("joyMoveZone");
 const joyMoveKnob = document.getElementById("joyMoveKnob");
