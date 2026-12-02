@@ -5449,6 +5449,7 @@ function drawKillStreakHUD() {
 
     const ratio = Math.max(0, combatState.killComboTimer / combatState.killComboMaxTime);
     const count = combatState.killComboCount;
+    const isOnFire = count >= 100;
 
     let color = "#ffffff";
     if (count >= 60) color = "#7e22ce";      // Tím đậm
@@ -5456,27 +5457,110 @@ function drawKillStreakHUD() {
     else if (count >= 25) color = "#f97316"; // Cam
     else if (count >= 5) color = "#22c55e";  // Xanh lá
 
-    // Tâm của 1/4 màn hình góc dưới bên phải
-    const posX = canvas.width * 0.75;
+    // Tâm của 1/4 màn hình góc dưới bên trái
+    const posX = canvas.width * 0.25;
     const posY = canvas.height * 0.75;
     const scale = 0.45 + 0.75 * ratio;
+    const t = typeof elapsedTime === "number" ? elapsedTime : performance.now() / 1000;
 
     ctx.save();
     ctx.translate(posX, posY);
     ctx.scale(scale, scale);
     ctx.globalAlpha = Math.min(1, ratio * 1.35);
 
-    ctx.font = "900 34px 'Segoe UI', Roboto, Arial, sans-serif";
+    const text = `${count}`;
+    ctx.font = "900 44px 'Segoe UI', Roboto, Arial, sans-serif";
+    const textWidth = Math.max(42, ctx.measureText(text).width + 18);
+    const lineY = 25;
+
+    // Hiệu ứng lửa cháy kiểu Balatro khi đạt >= 100 chuỗi
+    if (isOnFire) {
+        const intensity = Math.min(1.6, 1 + (count - 100) * 0.005);
+        const flameBaseW = textWidth * 0.72;
+        const flameMaxH = 68 * intensity;
+
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+
+        // 3 lớp ngọn lửa uốn lượn (Đỏ tím ngoài -> Cam giữa -> Vàng lõi)
+        const layers = [
+            { color: "rgba(239, 68, 68, 0.75)", hMult: 1.05, wMult: 1.15, speed: 9.5, phase: 0 },
+            { color: "rgba(249, 115, 22, 0.85)", hMult: 0.82, wMult: 0.92, speed: 12.0, phase: 2.1 },
+            { color: "rgba(253, 224, 71, 0.95)", hMult: 0.56, wMult: 0.65, speed: 15.0, phase: 4.3 }
+        ];
+
+        layers.forEach((layer) => {
+            const w = flameBaseW * layer.wMult;
+            const h = flameMaxH * layer.hMult;
+            const swayTop = Math.sin(t * layer.speed + layer.phase) * 10;
+            const swayMidL = Math.cos(t * (layer.speed * 0.8) + layer.phase) * 7;
+            const swayMidR = Math.sin(t * (layer.speed * 0.9) + layer.phase + 1) * 7;
+
+            ctx.fillStyle = layer.color;
+            ctx.beginPath();
+            ctx.moveTo(-w, lineY - 2);
+            ctx.quadraticCurveTo(-w * 1.15 + swayMidL, -h * 0.25, swayTop, -h);
+            ctx.quadraticCurveTo(w * 1.15 + swayMidR, -h * 0.25, w, lineY - 2);
+            ctx.quadraticCurveTo(0, lineY + 8, -w, lineY - 2);
+            ctx.closePath();
+            ctx.fill();
+        });
+
+        // Các đốm tàn lửa (embers) bay lên liên tục
+        for (let i = 0; i < 10; i++) {
+            const progress = ((t * 1.6 + i * 0.37) % 1);
+            const ex = Math.sin(i * 2.4 + t * 5) * (flameBaseW * 0.85);
+            const ey = (lineY - 4) - progress * (flameMaxH * 1.35);
+            const er = (1 - progress) * 4.2;
+
+            ctx.fillStyle = progress < 0.5 ? `rgba(254, 240, 138, ${1 - progress})` : `rgba(249, 115, 22, ${1 - progress})`;
+            ctx.beginPath();
+            ctx.arc(ex, ey, Math.max(0.5, er), 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        ctx.restore();
+    }
+
+    // Rung nhẹ khi chuỗi >= 100
+    const shakeX = isOnFire ? Math.sin(t * 45) * 1.8 : 0;
+    const shakeY = isOnFire ? Math.cos(t * 52) * 1.8 : 0;
+
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.lineWidth = 5;
-    ctx.strokeStyle = "rgba(2, 6, 23, 0.9)";
-    ctx.strokeText(`${count} CHUỖI`, 0, 0);
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = "rgba(2, 6, 23, 0.92)";
+    ctx.strokeText(text, shakeX, shakeY);
 
-    ctx.fillStyle = color;
-    ctx.fillText(`${count} CHUỖI`, 0, 0);
+    if (isOnFire) {
+        ctx.shadowColor = "#f97316";
+        ctx.shadowBlur = 16;
+        ctx.fillStyle = "#fef08a";
+    } else {
+        ctx.fillStyle = color;
+    }
+    ctx.fillText(text, shakeX, shakeY);
+    ctx.shadowBlur = 0;
+
+    // Đường gạch ngang ngay bên dưới số
+    ctx.lineWidth = 7;
+    ctx.strokeStyle = "rgba(2, 6, 23, 0.92)";
+    ctx.beginPath();
+    ctx.moveTo(-textWidth / 2, lineY);
+    ctx.lineTo(textWidth / 2, lineY);
+    ctx.stroke();
+
+    ctx.lineWidth = 3.5;
+    ctx.strokeStyle = isOnFire ? "#fb923c" : color;
+    ctx.beginPath();
+    ctx.moveTo(-textWidth / 2, lineY);
+    ctx.lineTo(textWidth / 2, lineY);
+    ctx.stroke();
+
     ctx.restore();
 }
+
+
 
 
 /* =======================
