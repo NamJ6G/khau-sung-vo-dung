@@ -1040,3 +1040,24 @@ body.is-mobile-device #inventoryWrapper {
         width: 170px;
     }
 }
+/* Khóa kích thước ô canvas vẽ ngoại hình quái trong Sổ Tay */
+#monsterCodexModal canvas {
+    width: 78px !important;
+    height: 78px !important;
+    min-width: 78px !important;
+    min-height: 78px !important;
+    max-width: 78px !important;
+    max-height: 78px !important;
+    display: block !important;
+    flex-shrink: 0 !important;
+}
+
+/* Ẩn toàn bộ thanh máu, điểm, túi đồ, phím bấm khi đang ở Menu chính hoặc Menu Online */
+body.in-menu #ui,
+body.in-menu #inventoryWrapper,
+body.in-menu #skillBar,
+body.in-menu #mobileControls,
+body.in-menu #topRightButtons,
+body.in-menu #onlineTeammates {
+    display: none !important;
+}
