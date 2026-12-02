@@ -213,9 +213,10 @@ const offlineDifficultySelect = document.getElementById("offlineDifficultySelect
 const remotePlayers = {};
 let lastStateSentAt = 0;
 let lastWorldSyncAt = 0;
-
 let gameRunning = false;
 let gamePaused = false;
+let remoteTeamPaused = false;
+let lastSentPauseState = false;
 let lastTime = 0;
 let elapsedTime = 0;
 let score = 0;
@@ -1908,9 +1909,13 @@ function openChest(chest) {
     if (idx !== -1) chests.splice(idx, 1);
 }
 
-function openBossRewardSelection() {
+function openBossRewardSelection(fromRemote = false) {
+    if (!fromRemote && isOnline && isRoomHost && socket) {
+        socket.emit("bossDefeatedReward");
+    }
     gamePaused = true;
     bossRewardCards.innerHTML = "";
+
 
     const card1 = rollBossEquipment();
     let card2 = rollBossEquipment();
@@ -3313,14 +3318,20 @@ function updateEnemyBullets(dt) {
    CẬP NHẬT AI 13 LOẠI QUÁI
 ======================= */
 function findEnemyMoveTarget(e) {
-    let targetX = player.x;
-    let targetY = player.y;
-    let bestDist = player.alive ? Math.hypot(player.x - e.x, player.y - e.y) : Infinity;
+    let targetX = null;
+    let targetY = null;
+    let bestDist = Infinity;
+
+    if (player.alive) {
+        bestDist = Math.hypot(player.x - e.x, player.y - e.y);
+        targetX = player.x;
+        targetY = player.y;
+    }
 
     // Ưu tiên đuổi theo đồng đội Online đang còn sống nếu gần hơn
     if (isOnline) {
         for (const rp of Object.values(remotePlayers)) {
-            if (!rp || !rp.alive) continue;
+            if (!rp || !rp.alive || (rp.hp !== undefined && rp.hp <= 0)) continue;
             const d = Math.hypot(rp.x - e.x, rp.y - e.y);
             if (d < bestDist) {
                 bestDist = d;
@@ -3329,6 +3340,7 @@ function findEnemyMoveTarget(e) {
             }
         }
     }
+
 
     // Quái ưu tiên lao vào phá Robot vàng hoặc Robot băng nếu chúng gần quái hơn người chơi
     for (const bot of goldenRobots) {
@@ -3347,8 +3359,16 @@ function findEnemyMoveTarget(e) {
             targetY = freezeBot.y;
         }
     }
+
+    // Nếu không còn ai sống để đuổi, quái tản ra xa xác người chơi chứ không bu quanh xác
+    if (targetX === null || targetY === null) {
+        const awayAng = Math.atan2(e.y - player.y, e.x - player.x);
+        targetX = e.x + Math.cos(awayAng) * 200;
+        targetY = e.y + Math.sin(awayAng) * 200;
+    }
     return { x: targetX, y: targetY };
 }
+
 
 
 function updateEnemies(dt) {
@@ -5256,13 +5276,26 @@ function gameLoop(timestamp) {
     const dt = Math.min(0.05, Math.max(0.001, (timestamp - lastTime) / 1000));
     lastTime = timestamp;
 
-    if (!gamePaused) {
+    if (isOnline && socket && gamePaused !== lastSentPauseState) {
+        lastSentPauseState = gamePaused;
+        let reason = "đang tạm dừng";
+        if (!skillScreen.classList.contains("hidden")) reason = "đang chọn kỹ năng";
+        else if (!bossRewardScreen.classList.contains("hidden")) reason = "đang chọn trang bị Boss";
+        else if (!itemModal.classList.contains("hidden")) reason = "đang xem túi đồ";
+        socket.emit("clientPauseState", { paused: gamePaused, reason });
+    }
+
+    const effectivePaused = gamePaused || (isOnline && remoteTeamPaused);
+    if (!effectivePaused) {
         update(dt);
+    } else if (isOnline) {
+        updateOnlineSync(dt);
     }
     drawWorld();
 
     requestAnimationFrame(gameLoop);
 }
+
 
 function resetGame() {
     elapsedTime = 0;
@@ -5468,27 +5501,27 @@ function updateOnlineSync(dt) {
             iceCastle: hasEffectiveEquip("rare_icecastle")
         });
     }
-
     // 3. Nếu là chủ phòng (Host): đồng bộ thế giới trận đấu cho các máy khác
-    if (isRoomHost && now - lastWorldSyncAt >= 80) {
+    if (isRoomHost && now - lastWorldSyncAt >= 65) {
         lastWorldSyncAt = now;
         socket.emit("worldSync", {
             score,
             time: elapsedTime,
-            enemies: enemies.map((e) => ({
+            enemies: enemies.slice(0, 65).map((e) => ({
                 id: e.id,
                 type: e.type,
-                x: e.x,
-                y: e.y,
-                hp: e.hp,
+                x: Math.round(e.x),
+                y: Math.round(e.y),
+                hp: Math.round(e.hp * 10) / 10,
                 maxHp: e.maxHp,
                 speed: e.speed,
                 damage: e.damage,
                 radius: e.radius,
                 color: e.color,
                 ghostInvisible: e.ghostInvisible,
-                poisonTimer: e.poisonTimer
+                poisonTimer: e.poisonTimer > 0 ? 1 : 0
             })),
+
             bosses: bosses.map((b) => ({
                 id: b.id,
                 tier: b.tier,
@@ -5788,7 +5821,13 @@ if (socket) {
         if (!trySansDodgeBullet(null)) applyDamageToSans(Number(damage) || 1);
     });
 
+       socket.on("openTeamBossReward", () => {
+        if (!isOnline || isRoomHost) return;
+        openBossRewardSelection(true);
+    });
+
     socket.on("onlineMatchVictory", ({ score: finalOnlineScore }) => {
+
         if (typeof finalOnlineScore === "number") score = finalOnlineScore;
         showToast("CHIẾN THẮNG! Cả đội đã hạ gục Sans!", "#22c55e");
         endGame(true);
@@ -5809,7 +5848,18 @@ if (socket) {
         }
     });
 
+    socket.on("teamPauseUpdate", ({ isPaused: teamPaused, pauserName, reason }) => {
+        if (!isOnline) return;
+        remoteTeamPaused = Boolean(teamPaused);
+        if (remoteTeamPaused && !gamePaused && pauserName) {
+            showToast(`⏸ ${pauserName} ${reason} — Trận đấu tạm dừng!`, "#facc15");
+        } else if (!remoteTeamPaused) {
+            lastTime = performance.now();
+        }
+    });
+
     socket.on("playerRevived", ({ targetId, targetName, rescuerName, hp, maxHp }) => {
+
         if (targetId === socket.id) {
             player.alive = true;
             player.hp = hp || player.maxHp;
