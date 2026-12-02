@@ -186,12 +186,43 @@
             </div>
         </div>
 
+       <!-- NÚT MŨI TÊN & BẢNG THÔNG TIN NHÂN VẬT BÊN PHẢI -->
+        <button id="toggleStatsBtn" title="Thông tin nhân vật">◀</button>
+        <div id="playerStatsDrawer" class="hidden">
+            <div class="stats-drawer-header">
+                <span>📊 THÔNG TIN NHÂN VẬT</span>
+                <button id="closeStatsDrawerBtn">✕</button>
+            </div>
+            <div id="playerStatsContent" class="stats-drawer-body"></div>
+        </div>
+
+        <!-- KHUNG HOVER & POPUP CHI TIẾT KỸ NĂNG -->
+        <div id="skillHoverTooltip" class="hidden"></div>
+        <div id="skillDetailModal" class="hidden">
+            <div class="item-modal-box" style="border-color: #00d2ff; width: 380px;">
+                <button id="skillDetailClose" class="modal-close-btn">✕</button>
+                <div id="skillDetailType" class="item-rarity-tag" style="color: #00d2ff;">KỸ NĂNG</div>
+                <h3 id="skillDetailName" style="font-size: 22px; margin-bottom: 12px;">Tên kỹ năng</h3>
+                <div id="skillDetailDesc" style="text-align: left; font-size: 13px; color: #e2e8f0; line-height: 1.6;"></div>
+            </div>
+        </div>
+
         <!-- MÀN HÌNH CHỌN KỸ NĂNG -->
         <div id="skillScreen" class="hidden">
             <h1>CHỌN KỸ NĂNG</h1>
             <div id="skillCards"></div>
             <button id="skipSkill">BỎ QUA</button>
         </div>
+
+
+        <!-- MÀN HÌNH RÈN LUYỆN (MỖI 90S) -->
+        <div id="trainingScreen" class="hidden">
+            <h1>RÈN LUYỆN CƠ THỂ</h1>
+            <p style="color: #cbd5e1; margin-bottom: 18px; font-size: 15px;">Chọn 1 điểm rèn luyện vĩnh viễn bên dưới</p>
+            <div id="trainingCards"></div>
+            <button id="skipTraining">BỎ QUA</button>
+        </div>
+
     </div>
 
     <script src="/socket.io/socket.io.js"></script>
