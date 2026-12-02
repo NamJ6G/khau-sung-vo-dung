@@ -651,118 +651,211 @@ canvas {
 #onlineMenu {
     position: fixed;
     inset: 0;
-    background: rgba(8, 12, 20, 0.96);
+    background:
+        radial-gradient(circle at 50% 25%, rgba(0, 240, 255, 0.14), transparent 55%),
+        linear-gradient(rgba(15, 23, 42, 0.88), rgba(6, 10, 18, 0.97)),
+        repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.03) 0px, rgba(255, 255, 255, 0.03) 1px, transparent 1px, transparent 44px),
+        repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.03) 0px, rgba(255, 255, 255, 0.03) 1px, transparent 1px, transparent 44px);
     display: flex;
     justify-content: center;
     align-items: center;
+    padding: 16px;
+    overflow-y: auto;
     z-index: 9999;
 }
 
 .menu-content,
 .online-content {
+    position: relative;
     text-align: center;
-    background: rgba(20, 28, 45, 0.95);
-    padding: 40px 50px;
-    border-radius: 16px;
-    border: 2px solid #00f0ff;
-    box-shadow: 0 0 30px rgba(0, 240, 255, 0.35);
+    background: linear-gradient(165deg, rgba(22, 32, 52, 0.96), rgba(11, 17, 30, 0.98));
+    padding: 32px 34px;
+    border-radius: 20px;
+    border: 1.5px solid rgba(56, 189, 248, 0.55);
+    box-shadow:
+        0 20px 50px rgba(0, 0, 0, 0.75),
+        0 0 32px rgba(0, 240, 255, 0.2),
+        inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    backdrop-filter: blur(10px);
     max-width: 440px;
-    width: 90%;
+    width: 100%;
+    animation: menuFadeUp 0.32s ease-out;
+}
+
+@keyframes menuFadeUp {
+    from {
+        opacity: 0;
+        transform: translateY(14px) scale(0.98);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
 }
 
 .menu-content h1 {
-    font-size: 38px;
-    color: #00f0ff;
-    margin-bottom: 10px;
-    text-shadow: 0 0 15px rgba(0, 240, 255, 0.8);
+    font-size: 34px;
+    font-weight: 900;
+    letter-spacing: 1.5px;
+    color: #38bdf8;
+    background: linear-gradient(90deg, #e0f2fe, #38bdf8, #00f0ff);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    margin-bottom: 6px;
+    filter: drop-shadow(0 0 14px rgba(0, 240, 255, 0.45));
 }
 
 .online-content h2 {
-    font-size: 30px;
-    color: #00f0ff;
-    margin-bottom: 10px;
+    font-size: 26px;
+    font-weight: 800;
+    letter-spacing: 1px;
+    color: #38bdf8;
+    margin-bottom: 6px;
+    text-shadow: 0 0 12px rgba(56, 189, 248, 0.5);
 }
 
 .menu-subtitle {
+    color: #94a3b8;
+    margin-bottom: 18px;
+    font-size: 13px;
+    letter-spacing: 1.2px;
+    text-transform: uppercase;
+}
+
+
+.offline-diff-box {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    background: rgba(15, 23, 42, 0.85);
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    padding: 10px 14px;
+    border-radius: 12px;
+    margin-bottom: 14px;
+    font-size: 14px;
     color: #cbd5e1;
-    margin-bottom: 25px;
-    font-size: 16px;
+}
+
+.offline-diff-box select {
+    background: #0f172a;
+    color: #38bdf8;
+    border: 1px solid #38bdf8;
+    border-radius: 8px;
+    padding: 6px 12px;
+    font-weight: bold;
+    font-size: 14px;
+    cursor: pointer;
+    outline: none;
 }
 
 .menu-btn {
     display: block;
     width: 100%;
-    padding: 14px;
-    margin: 12px 0;
-    font-size: 18px;
-    font-weight: bold;
+    padding: 13px 16px;
+    margin: 10px 0;
+    font-size: 16px;
+    font-weight: 800;
+    letter-spacing: 0.6px;
     border: none;
-    border-radius: 10px;
+    border-radius: 12px;
     cursor: pointer;
-    background: #00f0ff;
-    color: #081018;
-    transition: 0.2s;
+    background: linear-gradient(135deg, #00f0ff, #0284c7);
+    color: #041019;
+    box-shadow: 0 6px 18px rgba(0, 240, 255, 0.28);
+    transition: transform 0.18s ease, box-shadow 0.18s ease, filter 0.18s ease;
 }
 
 .menu-btn:hover {
-    transform: scale(1.03);
-    background: #5ff7ff;
+    transform: translateY(-2px);
+    box-shadow: 0 10px 24px rgba(0, 240, 255, 0.42);
+    filter: brightness(1.08);
+}
+
+.menu-btn:active {
+    transform: translateY(0);
 }
 
 .online-btn {
-    background: #ffaa00;
-    color: #111;
+    background: linear-gradient(135deg, #fbbf24, #f59e0b);
+    color: #181002;
+    box-shadow: 0 6px 18px rgba(245, 158, 11, 0.28);
 }
 
 .online-btn:hover {
-    background: #ffc247;
+    box-shadow: 0 10px 24px rgba(245, 158, 11, 0.42);
+}
+
+.codex-menu-btn {
+    background: linear-gradient(135deg, #3b82f6, #1d4ed8);
+    color: #ffffff;
+    box-shadow: 0 6px 18px rgba(59, 130, 246, 0.3);
+}
+
+.codex-menu-btn:hover {
+    box-shadow: 0 10px 24px rgba(59, 130, 246, 0.45);
 }
 
 .back-btn {
-    background: #475569;
-    color: white;
+    background: rgba(51, 65, 85, 0.85);
+    color: #e2e8f0;
+    border: 1px solid rgba(148, 163, 184, 0.3);
+    box-shadow: none;
 }
 
 .back-btn:hover {
-    background: #64748b;
+    background: #475569;
+    box-shadow: 0 6px 16px rgba(15, 23, 42, 0.4);
 }
 
 .menu-note {
-    margin-top: 15px;
+    margin-top: 14px;
+    padding-top: 10px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
     color: #94a3b8;
-    font-size: 14px;
+    font-size: 12px;
+    letter-spacing: 0.5px;
 }
 
 .room-join {
     display: flex;
     gap: 10px;
-    margin: 15px 0;
+    margin: 14px 0;
 }
 
 .room-join input {
     flex: 1;
     padding: 12px;
-    border-radius: 8px;
-    border: 2px solid #00f0ff;
-    background: #0f172a;
-    color: white;
+    border-radius: 12px;
+    border: 1.5px solid rgba(56, 189, 248, 0.6);
+    background: rgba(15, 23, 42, 0.9);
+    color: #ffffff;
     font-size: 16px;
+    font-weight: bold;
+    letter-spacing: 2px;
     text-align: center;
     text-transform: uppercase;
+    outline: none;
+}
+
+.room-join input:focus {
+    border-color: #00f0ff;
+    box-shadow: 0 0 12px rgba(0, 240, 255, 0.35);
 }
 
 .room-join button {
     width: auto;
     margin: 0;
-    padding: 12px 18px;
+    padding: 12px 20px;
 }
 
 #roomLobby {
-    margin: 20px 0;
-    padding: 15px;
-    background: rgba(15, 23, 42, 0.9);
-    border-radius: 10px;
-    border: 1px solid #334155;
+    margin: 16px 0;
+    padding: 16px;
+    background: rgba(15, 23, 42, 0.88);
+    border-radius: 14px;
+    border: 1px solid rgba(56, 189, 248, 0.3);
 }
 
 #roomLobby h3 {
