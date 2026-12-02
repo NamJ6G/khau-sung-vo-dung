@@ -13,10 +13,98 @@ const gameOverTitle = document.getElementById("gameOverTitle");
 const finalScoreEl = document.getElementById("finalScore");
 const restartBtn = document.getElementById("restartBtn");
 const gameOverMenuBtn = document.getElementById("gameOverMenuBtn");
-
 const skillScreen = document.getElementById("skillScreen");
 const skillCardsEl = document.getElementById("skillCards");
 const skipSkillBtn = document.getElementById("skipSkill");
+
+const toggleStatsBtn = document.getElementById("toggleStatsBtn");
+const playerStatsDrawer = document.getElementById("playerStatsDrawer");
+const closeStatsDrawerBtn = document.getElementById("closeStatsDrawerBtn");
+const playerStatsContent = document.getElementById("playerStatsContent");
+
+const skillHoverTooltip = document.getElementById("skillHoverTooltip");
+const skillDetailModal = document.getElementById("skillDetailModal");
+const skillDetailClose = document.getElementById("skillDetailClose");
+const skillDetailType = document.getElementById("skillDetailType");
+const skillDetailName = document.getElementById("skillDetailName");
+const skillDetailDesc = document.getElementById("skillDetailDesc");
+
+let renderedSkillSlotRects = [];
+
+
+const trainingScreen = document.getElementById("trainingScreen");
+const trainingCardsEl = document.getElementById("trainingCards");
+const skipTrainingBtn = document.getElementById("skipTraining");
+
+let nextTrainingTime = 90;
+let pendingTrainingChoices = 0;
+
+const trainingStats = {
+    hpCount: 0,
+    regenRate: 0,
+    regenTimer: 0,
+    bonusDamage: 0,
+    bonusSpeed: 0,
+    bonusEnergy: 0,
+    luckLevel: 0,
+    armor: 0,
+    dodge: 0
+};
+
+const TRAINING_OPTIONS = [
+    {
+        id: "hp",
+        name: "Tăng Máu",
+        icon: "❤️",
+        getDesc: () => `Tăng +1 HP tối đa và hồi 1 HP ngay lập tức. (Hiện tại: +${trainingStats.hpCount} HP)`
+    },
+     {
+        id: "regen",
+        name: "Tăng Hồi Máu",
+        icon: "💚",
+        getDesc: () => `Tự động hồi thêm 2,5 HP mỗi giây (cộng dồn). (Hiện tại: ${trainingStats.regenRate.toFixed(1)} HP/s)`
+    },
+
+    {
+        id: "damage",
+        name: "Tăng Dame",
+        icon: "⚔️",
+        getDesc: () => `Tăng +5 sát thương cho mọi nguồn sát thương bạn gây lên quái. (Hiện tại: +${trainingStats.bonusDamage})`
+    },
+    {
+        id: "speed",
+        name: "Tăng Tốc Chạy",
+        icon: "👟",
+        getDesc: () => `Tăng vĩnh viễn +30 tốc chạy. (Hiện tại: +${trainingStats.bonusSpeed})`
+    },
+    {
+        id: "energy",
+        name: "Tăng Năng Lượng",
+        icon: "⚡",
+        getDesc: () => `Tăng +10 năng lượng tối đa và hồi ngay 10 năng lượng. (Hiện tại: ${player.maxEnergy} NL)`
+    },
+    {
+        id: "luck",
+        name: "Tăng May Mắn",
+        icon: "🍀",
+        getDesc: () => `Tăng +2% tỉ lệ ra trang bị khi mở hộp quà và tăng tỉ lệ ra trang bị xịn. (Cấp: +${trainingStats.luckLevel * 2}%)`
+    },
+    {
+        id: "armor",
+        name: "Tăng Giáp",
+        icon: "🛡️",
+        isMaxed: () => trainingStats.armor >= 0.50,
+        getDesc: () => `Giảm 2% sát thương nhận vào, tối đa 50% (làm tròn 0,75 dame). (Hiện tại: ${Math.round(trainingStats.armor * 100)}%/50%)`
+    },
+    {
+        id: "dodge",
+        name: "Né",
+        icon: "💨",
+        isMaxed: () => trainingStats.dodge >= 0.60,
+        getDesc: () => `Tăng 1,5% tỉ lệ né (miễn nhiễm hoàn toàn sát thương đợt đó, tối đa 60%). (Hiện tại: ${(trainingStats.dodge * 100).toFixed(1)}%/60%)`
+    }
+];
+
 
 const pauseScreen = document.getElementById("pauseScreen");
 const pauseBtn = document.getElementById("pauseBtn");
@@ -1007,12 +1095,14 @@ function closeItemModal() {
     if (
         pauseScreen.classList.contains("hidden") &&
         skillScreen.classList.contains("hidden") &&
-        bossRewardScreen.classList.contains("hidden")
+        bossRewardScreen.classList.contains("hidden") &&
+        trainingScreen.classList.contains("hidden")
     ) {
         gamePaused = false;
         lastTime = performance.now();
     }
 }
+
 
 function equipItemFromBag(bagIndex) {
     const item = inventoryBag[bagIndex];
@@ -1323,29 +1413,202 @@ function chooseSkill(skill) {
     closeSkillScreen();
 }
 
-function closeSkillScreen() {
-    skillScreen.classList.add("hidden");
+function resumeGameIfNoModals() {
     if (
         itemModal.classList.contains("hidden") &&
         pauseScreen.classList.contains("hidden") &&
-        bossRewardScreen.classList.contains("hidden")
+        skillScreen.classList.contains("hidden") &&
+        bossRewardScreen.classList.contains("hidden") &&
+        trainingScreen.classList.contains("hidden") &&
+        playerStatsDrawer.classList.contains("hidden") &&
+        skillDetailModal.classList.contains("hidden")
     ) {
         gamePaused = false;
         lastTime = performance.now();
     }
 }
 
+function closeSkillScreen() {
+    skillScreen.classList.add("hidden");
+    resumeGameIfNoModals();
+}
+
 skipSkillBtn.addEventListener("click", closeSkillScreen);
+
+function renderPlayerStatsDrawer() {
+    if (!playerStatsContent) return;
+
+    let currentMoveSpeed = player.baseSpeed + (trainingStats.bonusSpeed || 0);
+    currentMoveSpeed += countEffectiveEquip("common_boots") * 45;
+    if ((skillLevels.demon || 0) >= 2) currentMoveSpeed *= 1.15;
+    if (activeEffects.juice > 0) currentMoveSpeed *= activeEffects.juiceMult;
+
+    const baseDmg = computePlayerDamage(1);
+    const passiveRegen = (skillLevels.maxhp || 0) === 2 ? 0.25 : (skillLevels.maxhp || 0) >= 3 ? 0.5 : 0;
+    const totalRegen = (trainingStats.regenRate || 0) + passiveRegen;
+    const luckPct = (trainingStats.luckLevel || 0) * 2;
+    const armorPct = Math.round((trainingStats.armor || 0) * 100);
+    const dodgePct = ((trainingStats.dodge || 0) * 100).toFixed(1);
+    const barrelLvl = skillLevels.barrels || 0;
+    const barrels = barrelLvl === 0 ? 1 : barrelLvl === 1 ? 2 : barrelLvl === 2 ? 3 : 6;
+
+    playerStatsContent.innerHTML = `
+        <div class="stats-row"><span>❤️ Máu hiện tại:</span><strong>${Math.round(player.hp * 100) / 100} / ${player.maxHp} HP</strong></div>
+        <div class="stats-row"><span>🛡️ Khiên trang bị:</span><strong>+${combatState.equipShieldHp || 0} HP</strong></div>
+        <div class="stats-row"><span>💚 Hồi phục:</span><strong>+${totalRegen.toFixed(2)} HP/s</strong></div>
+        <div class="stats-row"><span>⚔️ Sát thương cơ bản:</span><strong>${baseDmg} dame</strong></div>
+        <div class="stats-row"><span>🔫 Số nòng súng:</span><strong>${barrels} nòng</strong></div>
+        <div class="stats-row"><span>👟 Tốc chạy:</span><strong>${Math.round(currentMoveSpeed)} px/s</strong></div>
+        <div class="stats-row"><span>⚡ Năng lượng tối đa:</span><strong>${player.maxEnergy} NL</strong></div>
+        <div class="stats-row"><span>🛡️ Giáp giảm sát thương:</span><strong>${armorPct}% / 50%</strong></div>
+        <div class="stats-row"><span>💨 Tỉ lệ né tránh:</span><strong>${dodgePct}% / 60%</strong></div>
+        <div class="stats-row"><span>🍀 May mắn mở rương:</span><strong>+${luckPct}%</strong></div>
+    `;
+}
+
+function togglePlayerStatsDrawer(forceState = null) {
+    if (!gameRunning || !playerStatsDrawer) return;
+    const shouldOpen = forceState !== null ? forceState : playerStatsDrawer.classList.contains("hidden");
+
+    if (shouldOpen) {
+        renderPlayerStatsDrawer();
+        playerStatsDrawer.classList.remove("hidden");
+        toggleStatsBtn.classList.add("open");
+        toggleStatsBtn.textContent = "▶";
+        gamePaused = true;
+    } else {
+        playerStatsDrawer.classList.add("hidden");
+        toggleStatsBtn.classList.remove("open");
+        toggleStatsBtn.textContent = "◀";
+        resumeGameIfNoModals();
+    }
+}
+
+if (toggleStatsBtn) {
+    toggleStatsBtn.addEventListener("click", () => togglePlayerStatsDrawer());
+}
+if (closeStatsDrawerBtn) {
+    closeStatsDrawerBtn.addEventListener("click", () => togglePlayerStatsDrawer(false));
+}
+
+function openSkillDetailModal(skillSlot) {
+    if (!skillSlot || !skillDetailModal) return;
+    const def = PASSIVE_SKILLS.find((s) => s.id === skillSlot.id) || ACTIVE_SKILLS.find((s) => s.id === skillSlot.id);
+    if (!def) return;
+
+    skillHoverTooltip.classList.add("hidden");
+    skillDetailType.textContent = `${def.type.toUpperCase()} • CẤP ${"★".repeat(skillSlot.level)}`;
+    skillDetailName.textContent = def.name;
+    skillDetailDesc.innerHTML = def.desc
+        .map((line, idx) => {
+            const isCurrent = idx + 1 === skillSlot.level;
+            return `<div style="margin-bottom:8px;padding:8px;border-radius:8px;background:${isCurrent ? "rgba(0,210,255,0.16)" : "rgba(255,255,255,0.04)"};border-left:3px solid ${isCurrent ? "#00d2ff" : "#475569"};">${line}${isCurrent ? " <b style='color:#38bdf8;'>(Đang dùng)</b>" : ""}</div>`;
+        })
+        .join("");
+
+    gamePaused = true;
+    skillDetailModal.classList.remove("hidden");
+}
+
+function closeSkillDetailModal() {
+    if (!skillDetailModal) return;
+    skillDetailModal.classList.add("hidden");
+    resumeGameIfNoModals();
+}
+
+if (skillDetailClose) {
+    skillDetailClose.addEventListener("click", closeSkillDetailModal);
+}
+
+
+function openTrainingScreen() {
+    if (bosses.length > 0 || sansBoss) {
+        pendingTrainingChoices += 1;
+        return;
+    }
+
+    const available = TRAINING_OPTIONS.filter((opt) => !opt.isMaxed || !opt.isMaxed());
+    if (available.length === 0) return;
+
+    const chosenThree = [...available].sort(() => Math.random() - 0.5).slice(0, 3);
+    trainingCardsEl.innerHTML = "";
+
+    chosenThree.forEach((opt) => {
+        const card = document.createElement("div");
+        card.className = "skill-card";
+        card.style.borderColor = "#f59e0b";
+        card.innerHTML = `
+            <div class="skill-type" style="color: #fbbf24;">RÈN LUYỆN • ${opt.icon}</div>
+            <div class="skill-name">${opt.name}</div>
+            <div class="skill-desc">${opt.getDesc()}</div>
+        `;
+        card.onclick = () => chooseTraining(opt);
+        trainingCardsEl.appendChild(card);
+    });
+
+    gamePaused = true;
+    trainingScreen.classList.remove("hidden");
+}
+
+function chooseTraining(opt) {
+    sfx.skill();
+    if (opt.id === "hp") {
+        trainingStats.hpCount += 1;
+        player.maxHp += 1;
+        player.hp = Math.min(player.maxHp, player.hp + 1);
+    } else if (opt.id === "regen") {
+        trainingStats.regenRate = Math.round((trainingStats.regenRate + 2.5) * 100) / 100;
+    } else if (opt.id === "damage") {
+        trainingStats.bonusDamage += 5;
+    } else if (opt.id === "speed") {
+        trainingStats.bonusSpeed += 30;
+    } else if (opt.id === "energy") {
+        trainingStats.bonusEnergy += 10;
+        player.maxEnergy += 10;
+        player.energy = Math.min(player.maxEnergy, player.energy + 10);
+    } else if (opt.id === "luck") {
+        trainingStats.luckLevel += 1;
+    } else if (opt.id === "armor") {
+        trainingStats.armor = Math.min(0.50, Math.round((trainingStats.armor + 0.02) * 1000) / 1000);
+    } else if (opt.id === "dodge") {
+        trainingStats.dodge = Math.min(0.60, Math.round((trainingStats.dodge + 0.015) * 1000) / 1000);
+    }
+
+    showToast(`Rèn luyện thành công: ${opt.name}!`, "#fbbf24");
+    closeTrainingScreen();
+}
+
+function closeTrainingScreen() {
+    trainingScreen.classList.add("hidden");
+    resumeGameIfNoModals();
+}
+
+if (skipTrainingBtn) {
+    skipTrainingBtn.addEventListener("click", closeTrainingScreen);
+}
+
 /* =======================
    ĐIỀU KHIỂN BÀN PHÍM, CHUỘT, PHÍM Q DASH & TẠM DỪNG
 ======================= */
 function togglePauseGame() {
     if (!gameRunning) return;
+    if (!skillDetailModal.classList.contains("hidden")) {
+        closeSkillDetailModal();
+        return;
+    }
+    if (!playerStatsDrawer.classList.contains("hidden")) {
+        togglePlayerStatsDrawer(false);
+        return;
+    }
     if (!itemModal.classList.contains("hidden")) {
         closeItemModal();
         return;
     }
-    if (!skillScreen.classList.contains("hidden") || !bossRewardScreen.classList.contains("hidden")) {
+    if (
+        !skillScreen.classList.contains("hidden") ||
+        !bossRewardScreen.classList.contains("hidden") ||
+        !trainingScreen.classList.contains("hidden")
+    ) {
         return;
     }
 
@@ -1367,7 +1630,17 @@ function exitToMainMenu() {
     gameOverScreen.classList.add("hidden");
     skillScreen.classList.add("hidden");
     bossRewardScreen.classList.add("hidden");
+    trainingScreen.classList.add("hidden");
     itemModal.classList.add("hidden");
+    if (playerStatsDrawer) playerStatsDrawer.classList.add("hidden");
+    if (toggleStatsBtn) {
+        toggleStatsBtn.classList.remove("open");
+        toggleStatsBtn.textContent = "◀";
+    }
+    if (skillDetailModal) skillDetailModal.classList.add("hidden");
+    if (skillHoverTooltip) skillHoverTooltip.classList.add("hidden");
+
+
     onlineHud.classList.add("hidden");
 
     if (isOnline && socket) {
@@ -1421,17 +1694,57 @@ window.addEventListener("keyup", (e) => {
     keys[e.code] = false;
 });
 
+function findHoveredSkillSlot(cx, cy) {
+    return renderedSkillSlotRects.find(
+        (r) => cx >= r.x && cx <= r.x + r.w && cy >= r.y && cy <= r.y + r.h
+    ) || null;
+}
+
 canvas.addEventListener("mousemove", (e) => {
     const rect = canvas.getBoundingClientRect();
     mouse.x = e.clientX - rect.left;
     mouse.y = e.clientY - rect.top;
+
+    if (!gameRunning || !skillHoverTooltip) return;
+    const hovered = findHoveredSkillSlot(mouse.x, mouse.y);
+    if (hovered && hovered.skill) {
+        const def = PASSIVE_SKILLS.find((s) => s.id === hovered.skill.id) || ACTIVE_SKILLS.find((s) => s.id === hovered.skill.id);
+        if (def) {
+            const curDesc = def.desc[hovered.skill.level - 1] || "";
+            skillHoverTooltip.innerHTML = `
+                <div style="color:#38bdf8;font-weight:bold;margin-bottom:3px;">${def.name} (${"★".repeat(hovered.skill.level)})</div>
+                <div style="color:#e2e8f0;">${curDesc}</div>
+                <div style="color:#94a3b8;font-size:10px;margin-top:4px;">Nhấn để xem chi tiết & tạm dừng</div>
+            `;
+            skillHoverTooltip.style.left = `${Math.min(window.innerWidth - 265, Math.max(10, e.clientX - 125))}px`;
+            skillHoverTooltip.style.top = `${Math.max(10, e.clientY - 105)}px`;
+            skillHoverTooltip.classList.remove("hidden");
+            canvas.style.cursor = "pointer";
+            return;
+        }
+    }
+    skillHoverTooltip.classList.add("hidden");
+    canvas.style.cursor = "crosshair";
 });
 
 canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 
 canvas.addEventListener("mousedown", (e) => {
     ensureAudio();
-    if (!gameRunning || gamePaused || !player.alive) return;
+    if (!gameRunning) return;
+
+    if (e.button === 0) {
+        const rect = canvas.getBoundingClientRect();
+        const clickX = e.clientX - rect.left;
+        const clickY = e.clientY - rect.top;
+        const clickedSlot = findHoveredSkillSlot(clickX, clickY);
+        if (clickedSlot && clickedSlot.skill) {
+            openSkillDetailModal(clickedSlot.skill);
+            return;
+        }
+    }
+
+    if (gamePaused || !player.alive) return;
 
     if (e.button === 2) {
         mouse.right = true;
@@ -1440,6 +1753,7 @@ canvas.addEventListener("mousedown", (e) => {
         useClick();
     }
 });
+
 
 window.addEventListener("mouseup", (e) => {
     if (e.button === 2) {
@@ -1570,11 +1884,15 @@ function useActive(id) {
 function computePlayerDamage(baseDamage) {
     let dmg = (Number(baseDamage) || 1) * 10;
 
-    // 1. Trang bị Tăng Dame: +10 sát thương cho toàn bộ sát thương người chơi gây ra
+    // 1. Trang bị Tăng Dame (+10) & Rèn luyện Tăng Dame (+5)
     const dmgEquipCount = countEffectiveEquip("uncommon_dmg");
     if (dmgEquipCount > 0) {
         dmg += dmgEquipCount * 10;
     }
+    if (trainingStats.bonusDamage > 0) {
+        dmg += trainingStats.bonusDamage;
+    }
+
 
 
     // 2. Kỹ năng Hy sinh
@@ -1903,8 +2221,9 @@ function addScore(basePoints, rawDirect = false) {
    HỆ THỐNG RƯƠNG KHO BÁU, ĐỘ HIẾM TRANG BỊ & PHẦN THƯỞNG BOSS
 ======================= */
 function rollNormalEquipment() {
-    // Common: 50%, Uncommon: 25%, Rare: 19%, Legendary: 5%, Mythical: 1%
-    const r = Math.random() * 100;
+    // Mỗi cấp May Mắn (+2%) dịch chuyển tỉ lệ để dễ ra trang bị xịn hơn
+    const luckShift = Math.min(40, trainingStats.luckLevel * 2);
+    const r = Math.min(99.9, Math.random() * 100 + luckShift);
     let rarity = "common";
     if (r < 50) rarity = "common";
     else if (r < 75) rarity = "uncommon";
@@ -1915,6 +2234,7 @@ function rollNormalEquipment() {
     const candidates = EQUIPMENT_DB.filter((item) => item.rarity === rarity);
     return candidates[Math.floor(Math.random() * candidates.length)];
 }
+
 
 function rollBossEquipment() {
     // Boss: Legendary 75%, Mythical 25%
@@ -1943,7 +2263,7 @@ function openChest(chest) {
 
     sfx.chest();
     const chestLvl = skillLevels.chest || 0;
-    const equipChance =
+    const baseEquipChance =
         chest.tier === 2
             ? 0.35
             : chestLvl === 1
@@ -1953,6 +2273,8 @@ function openChest(chest) {
             : chestLvl === 3
             ? 0.50
             : 0.10;
+    const equipChance = Math.min(0.95, baseEquipChance + trainingStats.luckLevel * 0.02);
+
 
     // Dù nhận trang bị hay không vẫn được cộng điểm thưởng
     const bonusPoints = chest.tier === 2 ? 15 : 8 + chestLvl * 4;
@@ -2014,11 +2336,13 @@ function openBossRewardSelection(fromRemote = false) {
             if (
                 itemModal.classList.contains("hidden") &&
                 pauseScreen.classList.contains("hidden") &&
-                skillScreen.classList.contains("hidden")
+                skillScreen.classList.contains("hidden") &&
+                trainingScreen.classList.contains("hidden")
             ) {
                 gamePaused = false;
                 lastTime = performance.now();
             }
+
         };
         bossRewardCards.appendChild(card);
     });
@@ -2034,11 +2358,25 @@ function damagePlayer(amount) {
         return;
     }
 
+    // Né tránh: miễn nhiễm hoàn toàn sát thương đợt đó (tối đa 60%)
+    if (trainingStats.dodge > 0 && Math.random() < trainingStats.dodge) {
+        player.invuln = 0.45;
+        addFloatingText(player.x, player.y - 22, "NÉ ĐÒN!", "#38bdf8");
+        return;
+    }
+
     if (!isOnline && offlineDifficulty === "easy") {
         amount *= 0.5;
     }
 
+    // Tăng giáp: giảm 2% mỗi cấp (tối đa 50%), quy chuẩn lấy bội số 0,75 dame
+    if (trainingStats.armor > 0) {
+        const reduced = amount * (1 - trainingStats.armor);
+        amount = Math.max(0.75, Math.round(reduced / 0.75) * 0.75);
+    }
+
     let remaining = amount;
+
 
 
     // 1. Kiểm tra kỹ năng chủ động Khiên (1 sao hoặc 3 sao hấp thụ sát thương)
@@ -2797,11 +3135,22 @@ function updatePlayer(dt) {
         }
     }
 
+    // Hồi máu từ Rèn luyện (2,5 HP mỗi giây, cộng dồn)
+    if (trainingStats.regenRate > 0 && player.hp < player.maxHp) {
+        player.hp = Math.min(player.maxHp, player.hp + trainingStats.regenRate * dt);
+        trainingStats.regenTimer += dt;
+        if (trainingStats.regenTimer >= 1) {
+            trainingStats.regenTimer = 0;
+            addFloatingText(player.x, player.y - 20, `+${trainingStats.regenRate} HP`, "#4ade80");
+        }
+    }
+
     // Hồi máu từ Phật tổ trường sinh
     if (activeEffects.buddhaTimer > 0) {
         activeEffects.buddhaTimer -= dt;
         player.hp = Math.min(player.maxHp, player.hp + activeEffects.buddhaHealRate * dt);
     }
+
 
 
     // Hồi máu nội tại Tăng máu (2 sao: 2.5 HP / 10s, 3 sao: 2.5 HP / 5s)
@@ -2901,23 +3250,24 @@ function updatePlayer(dt) {
         }
     }
 
-    // Tính tốc độ di chuyển
-    let moveSpeed = player.baseSpeed;
+    // Tính tốc độ di chuyển (+30 mỗi lần rèn luyện tốc chạy)
+    let moveSpeed = player.baseSpeed + trainingStats.bonusSpeed;
     moveSpeed += countEffectiveEquip("common_boots") * 45;
     if ((skillLevels.demon || 0) >= 2) moveSpeed *= 1.15;
     if (activeEffects.juice > 0) moveSpeed *= activeEffects.juiceMult;
 
-    // Chạy nhanh chuột phải tiêu hao năng lượng
+    // Chạy nhanh chuột phải tiêu hao 10 năng lượng mỗi giây
     let isSprinting = false;
     if (mouse.right && !player.exhausted && player.energy > 0) {
         isSprinting = true;
         moveSpeed *= 1.55;
-        player.energy = Math.max(0, player.energy - 35 * dt);
+        player.energy = Math.max(0, player.energy - 10 * dt);
         if (player.energy <= 0) player.exhausted = true;
     } else {
         player.energy = Math.min(player.maxEnergy, player.energy + 22 * dt);
         if (player.energy >= 25) player.exhausted = false;
     }
+
 
     // Ác quỷ 1 sao: hồi 0.25 HP mỗi 10s khi đang chạy nhanh
     if ((skillLevels.demon || 0) >= 1 && isSprinting) {
@@ -3062,8 +3412,19 @@ function getAllValidTargets(cx, cy, maxRange = 650) {
     return list;
 }
 
+function canStrikeWithLightning(refObj) {
+    if (!refObj) return false;
+    if (typeof refObj.lastLightningHitAt === "number" && elapsedTime - refObj.lastLightningHitAt < 1.0) {
+        return false;
+    }
+    return true;
+}
+
 function strikeTargetWithLightning(target, rawDmg, color = "#38bdf8", isSkillLightning = false) {
     if (!target || !target.ref) return;
+    if (!canStrikeWithLightning(target.ref)) return;
+    target.ref.lastLightningHitAt = elapsedTime;
+
     const dmg = computePlayerDamage(rawDmg);
     lightningFX.push({
         x1: player.x,
@@ -3093,6 +3454,7 @@ function strikeTargetWithLightning(target, rawDmg, color = "#38bdf8", isSkillLig
         applyDamageToSans(dmg);
     }
 }
+
 
 function strikeHighestHpTargetWithLightning() {
     const pool = getAllValidTargets(player.x, player.y, 1200);
@@ -3239,51 +3601,53 @@ function updateAlliesAndLightning(dt) {
         }
     }
 
-    // 5. Kỹ năng Sét: 1 sao mỗi 3s đánh 3 tia (20 dame) vào 1 quái; 2 sao mỗi 1s; 3 sao mỗi 10 kill sét đánh 50 dame vào quái nhiều máu nhất
+    // 5. Kỹ năng Sét: tối đa 1 tia sét / 1 giây trên mỗi quái
     const lightLvl = skillLevels.lightning || 0;
     if (lightLvl > 0) {
         const interval = lightLvl >= 2 ? 1.0 : 3.0;
         combatState.lightningTimer += dt;
         if (combatState.lightningTimer >= interval) {
             combatState.lightningTimer = 0;
-            const pool = getAllValidTargets(player.x, player.y, 680);
-            if (pool.length > 0) {
-                const target = pool[Math.floor(Math.random() * pool.length)];
-                for (let k = 0; k < 3; k++) {
-                    if (!target.ref || target.ref.dead || target.ref.hp <= 0) break;
-                    strikeTargetWithLightning(target, 2, "#38bdf8", true); // 2 * 10 = 20 dame/tia
-                }
-            }
+            const eligiblePool = getAllValidTargets(player.x, player.y, 680).filter((t) =>
+                canStrikeWithLightning(t.ref)
+            );
+            const pickedTargets = eligiblePool.sort(() => Math.random() - 0.5).slice(0, 3);
+            pickedTargets.forEach((target) => {
+                strikeTargetWithLightning(target, 2, "#38bdf8", true);
+            });
         }
     }
 
 
-    // 6. Trang bị Tia Sét Nhỏ: đánh ngẫu nhiên 1 kẻ địch mỗi 3 giây
+
+    // 6. Trang bị Tia Sét Nhỏ: đánh ngẫu nhiên 1 kẻ địch mỗi 3 giây (tối đa 1 sét/1s/quái)
     const equipLightCount = countEffectiveEquip("common_lightning");
     if (equipLightCount > 0) {
         combatState.equipLightningTimer += dt;
         if (combatState.equipLightningTimer >= 3.0) {
             combatState.equipLightningTimer = 0;
-            const pool = getAllValidTargets(player.x, player.y, 650);
-            for (let k = 0; k < equipLightCount && pool.length > 0; k++) {
-                const picked = pool[Math.floor(Math.random() * pool.length)];
-                strikeTargetWithLightning(picked, 1, "#facc15");
-            }
+            const pool = getAllValidTargets(player.x, player.y, 650)
+                .filter((t) => canStrikeWithLightning(t.ref))
+                .sort(() => Math.random() - 0.5)
+                .slice(0, equipLightCount);
+            pool.forEach((picked) => strikeTargetWithLightning(picked, 1, "#facc15"));
         }
     }
 
-    // 7. Trang bị Áo Giáp Thần Zeus: 5 tia sét đánh mỗi 3 giây
+    // 7. Trang bị Áo Giáp Thần Zeus: 5 tia sét đánh mỗi 3 giây (tối đa 1 sét/1s/quái)
     const zeusCount = countEffectiveEquip("myth_zeus");
     if (zeusCount > 0) {
         combatState.zeusLightningTimer += dt;
         if (combatState.zeusLightningTimer >= 3.0) {
             combatState.zeusLightningTimer = 0;
             const targets = getAllValidTargets(player.x, player.y, 700)
+                .filter((t) => canStrikeWithLightning(t.ref))
                 .sort(() => Math.random() - 0.5)
                 .slice(0, 5 * zeusCount);
             targets.forEach((t) => strikeTargetWithLightning(t, 2, "#ef4444"));
         }
     }
+
 
     // 8. Trang bị Cái Chết: gây 5 sát thương lên 1 quái ngẫu nhiên mỗi 2 giây
     const deathCount = countEffectiveEquip("uncommon_death");
@@ -5575,6 +5939,7 @@ function drawSkillBarHUD() {
     const maxA = getMaxActiveSlots();
     const boxSize = 44;
     const gap = 8;
+    renderedSkillSlotRects = [];
 
     // Hàng trên: Kỹ năng Nội tại (5 ô cơ bản, 6 ô khi có Túi đồ)
     const totalPW = maxP * boxSize + (maxP - 1) * gap;
@@ -5584,6 +5949,10 @@ function drawSkillBarHUD() {
     for (let i = 0; i < maxP; i++) {
         const x = startPX + i * (boxSize + gap);
         const s = passives[i];
+        if (s) {
+            renderedSkillSlotRects.push({ x, y: startPY, w: boxSize, h: boxSize, skill: s });
+        }
+
 
         ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
         ctx.fillRect(x, startPY, boxSize, boxSize);
@@ -5611,6 +5980,10 @@ function drawSkillBarHUD() {
     for (let i = 0; i < maxA; i++) {
         const x = startAX + i * (boxSize + gap);
         const s = actives[i];
+        if (s) {
+            renderedSkillSlotRects.push({ x, y: startAY, w: boxSize, h: boxSize, skill: s });
+        }
+
 
         ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
         ctx.fillRect(x, startAY, boxSize, boxSize);
@@ -5730,10 +6103,49 @@ function update(dt) {
         }
         return;
     }
-    if (!gamePaused && pendingSkillChoices > 0 && skillScreen.classList.contains("hidden") && bosses.length === 0 && !sansBoss) {
+    // Cứ mỗi 90 giây xuất hiện 1 bảng rèn luyện (xếp hàng chờ nếu đang đấu Boss hoặc đang mở bảng khác)
+    while (elapsedTime >= nextTrainingTime && !sansBoss) {
+        nextTrainingTime += 90;
+        const isFightingBoss = bosses.length > 0 || Boolean(sansBoss);
+        const isAnyModalOpen =
+            !skillScreen.classList.contains("hidden") ||
+            !trainingScreen.classList.contains("hidden") ||
+            !bossRewardScreen.classList.contains("hidden") ||
+            !itemModal.classList.contains("hidden");
+
+        if (!gamePaused && !isFightingBoss && !isAnyModalOpen) {
+            openTrainingScreen();
+        } else {
+            pendingTrainingChoices += 1;
+        }
+    }
+
+    if (
+        !gamePaused &&
+        pendingSkillChoices > 0 &&
+        skillScreen.classList.contains("hidden") &&
+        trainingScreen.classList.contains("hidden") &&
+        bosses.length === 0 &&
+        !sansBoss
+    ) {
         pendingSkillChoices -= 1;
         openSkillScreen();
     }
+
+    if (
+        !gamePaused &&
+        pendingTrainingChoices > 0 &&
+        trainingScreen.classList.contains("hidden") &&
+        skillScreen.classList.contains("hidden") &&
+        bossRewardScreen.classList.contains("hidden") &&
+        itemModal.classList.contains("hidden") &&
+        bosses.length === 0 &&
+        !sansBoss
+    ) {
+        pendingTrainingChoices -= 1;
+        openTrainingScreen();
+    }
+
 
 
     updatePlayer(dt);
@@ -5761,9 +6173,11 @@ function gameLoop(timestamp) {
         lastSentPauseState = gamePaused;
         let reason = "đang tạm dừng";
         if (!skillScreen.classList.contains("hidden")) reason = "đang chọn kỹ năng";
+        else if (!trainingScreen.classList.contains("hidden")) reason = "đang rèn luyện";
         else if (!bossRewardScreen.classList.contains("hidden")) reason = "đang chọn trang bị Boss";
         else if (!itemModal.classList.contains("hidden")) reason = "đang xem túi đồ";
         socket.emit("clientPauseState", { paused: gamePaused, reason });
+
     }
 
     const effectivePaused = gamePaused || (isOnline && remoteTeamPaused);
@@ -5782,10 +6196,22 @@ function resetGame() {
     elapsedTime = 0;
     score = 0;
     nextSkillScore = 40;
+    nextTrainingTime = 90;
 
     pendingSkillChoices = 0;
+    pendingTrainingChoices = 0;
     skillRerollCharges = 0;
     pendingBossTiers.length = 0;
+
+    trainingStats.hpCount = 0;
+    trainingStats.regenRate = 0;
+    trainingStats.regenTimer = 0;
+    trainingStats.bonusDamage = 0;
+    trainingStats.bonusSpeed = 0;
+    trainingStats.bonusEnergy = 0;
+    trainingStats.luckLevel = 0;
+    trainingStats.armor = 0;
+    trainingStats.dodge = 0;
 
     scoreEl.textContent = "0";
     timeEl.textContent = "0:00";
@@ -5796,7 +6222,9 @@ function resetGame() {
     player.maxHp = 10;
     player.invuln = 3.0;
     player.energy = 100;
+    player.maxEnergy = 100;
     player.exhausted = false;
+
     player.alive = true;
     player.reviveProgress = 0;
     player.cageTimer = 0;
@@ -5874,8 +6302,17 @@ combatState.killComboTimer = 0;
     gameOverScreen.classList.add("hidden");
     pauseScreen.classList.add("hidden");
     skillScreen.classList.add("hidden");
+    trainingScreen.classList.add("hidden");
     bossRewardScreen.classList.add("hidden");
     itemModal.classList.add("hidden");
+    if (playerStatsDrawer) playerStatsDrawer.classList.add("hidden");
+    if (toggleStatsBtn) {
+        toggleStatsBtn.classList.remove("open");
+        toggleStatsBtn.textContent = "◀";
+    }
+    if (skillDetailModal) skillDetailModal.classList.add("hidden");
+    if (skillHoverTooltip) skillHoverTooltip.classList.add("hidden");
+
 
     gamePaused = false;
     gameRunning = true;
