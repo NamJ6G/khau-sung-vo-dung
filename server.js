@@ -1,4 +1,4 @@
-const express = require("express");
+\const express = require("express");
 const http = require("http");
 const { Server } = require("socket.io");
 
@@ -121,9 +121,10 @@ io.on("connection", (socket) => {
                     x: 0,
                     y: 0,
                     angle: 0,
-                    hp: 1,
-                    maxHp: 1,
+                    hp: 10,
+                    maxHp: 10,
                     alive: true,
+
                     reviveProgress: 0,
                     barrels: 1,
                     shieldType: null,
@@ -175,8 +176,8 @@ io.on("connection", (socket) => {
             x: 0,
             y: 0,
             angle: 0,
-            hp: 1,
-            maxHp: 1,
+            hp: 10,
+            maxHp: 10,
             alive: true,
             reviveProgress: 0,
             barrels: 1,
@@ -230,9 +231,10 @@ io.on("connection", (socket) => {
             const angle = (Math.PI * 2 * idx) / playerCount;
             p.x = Math.cos(angle) * 80;
             p.y = Math.sin(angle) * 80;
-            p.hp = 1;
-            p.maxHp = 1;
+            p.hp = 10;
+            p.maxHp = 10;
             p.alive = true;
+
             p.reviveProgress = 0;
             idx++;
         }
@@ -263,8 +265,9 @@ io.on("connection", (socket) => {
         }
 
         p.angle = Number(data.angle) || 0;
-        p.maxHp = Math.min(200, Math.max(1, Number(data.maxHp) || 1));
+        p.maxHp = Math.min(2000, Math.max(10, Number(data.maxHp) || 10));
         p.hp = Math.min(p.maxHp, Math.max(0, Number(data.hp) || 0));
+
         p.alive = Boolean(data.alive) && p.hp > 0;
         p.barrels = Math.min(6, Math.max(1, Number(data.barrels) || 1));
         p.shieldType = data.shieldType || null;
@@ -344,8 +347,9 @@ io.on("connection", (socket) => {
 
             if (target.reviveProgress >= REVIVE_TIME) {
                 target.alive = true;
-                target.hp = Math.max(1, target.maxHp);
+                target.hp = Math.max(10, target.maxHp);
                 target.reviveProgress = 0;
+
 
                 io.to(roomCode).emit("playerRevived", {
                     targetId,
