@@ -2449,15 +2449,27 @@ function damagePlayer(amount) {
             return;
         }
 
+        // Khi người chơi chết: lập tức giải trừ toàn bộ lời nguyền lên người chơi
+        if (activeEffects.curseSealTimer > 0) {
+            activeEffects.curseSealTimer = 0;
+            if (activeEffects.curseSavedSkills) {
+                Object.assign(skillLevels, activeEffects.curseSavedSkills);
+                Object.assign(activeStates, activeEffects.curseSavedActiveSkills || {});
+                activeEffects.curseSavedSkills = null;
+                activeEffects.curseSavedActiveSkills = null;
+                updateSlots();
+            }
+        }
+
         player.hp = 0;
         if (isOnline) {
             player.alive = false;
             player.reviveProgress = 0;
             showToast("Bạn đã ngã xuống! Chờ đồng đội vào vòng hồi sinh 10s.", "#ff4757");
         } else {
-
             endGame(false);
         }
+
     }
 }
 /* =======================
@@ -2468,10 +2480,10 @@ function getDifficultyMultiplier() {
 }
 
 function spawnEnemyOfType(type) {
-    // Giáo mục: tối đa 2 giáo mục trên bản đồ
+    // Giáo mục: tối đa 4 giáo mục trên bản đồ (đã gấp đôi từ 2)
     if (type === "bishop") {
         const bishopCount = enemies.filter((e) => e.type === "bishop").length;
-        if (bishopCount >= 2) type = "normal";
+        if (bishopCount >= 4) type = "normal";
     }
 
     const angle = Math.random() * Math.PI * 2;
@@ -4136,12 +4148,13 @@ function updateEnemies(dt) {
                 }
             } else if (e.type === "summoner") {
                 e.shootTimer = 4.5;
-                if (enemies.length < 45) {
+                if (enemies.length < 90) {
                     const r = Math.random();
                     const summonedType = r < 1 / 3 ? "knight" : r < 2 / 3 ? "cowboy" : "destroyer";
                     spawnEnemyOfType(summonedType);
                 }
             }
+
         }
 
         // Kỹ năng Khiên 1 sao & 2 sao (kích thước nhỏ hơn) đẩy lùi quái chạm vào
@@ -4388,15 +4401,15 @@ function updateSpawning(dt) {
 
     const mult = getDifficultyMultiplier();
     const easyFactor = hasEffectiveEquip("uncommon_easy") ? 0.75 : 1.0;
-    const baseRate = Math.max(0.28, 1.15 - elapsedTime * 0.004);
+    // Gấp đôi tốc độ/số lượng quái sinh ra
+    const baseRate = Math.max(0.14, (1.15 - elapsedTime * 0.004) * 0.5);
     const spawnInterval = baseRate / (mult * easyFactor);
 
     spawnTimer += dt;
     if (spawnTimer < spawnInterval) return;
     spawnTimer = 0;
 
-    // Cân bằng tỷ lệ quái: điểm càng cao quái cấp cao càng nhiều,
-    // nhưng KHÔNG một loại quái cấp cao riêng lẻ nào vượt quá tỷ lệ quái thường 1 điểm
+    // Tỷ lệ quái tự do (đã xóa giới hạn quái đặc biệt không bao giờ nhiều hơn quái thường)
     const highTierFactor = Math.min(0.65, score / 4000);
     const normalWeight = Math.max(35, 100 - highTierFactor * 100);
     const weights = new Array();
@@ -4404,10 +4417,11 @@ function updateSpawning(dt) {
 
     const addPool = (type, minScore, maxW) => {
         if (score >= minScore) {
-            const w = Math.min(normalWeight * 0.85, maxW * (0.5 + highTierFactor));
+            const w = maxW * (0.5 + highTierFactor);
             weights.push({ type: type, w: w });
         }
     };
+
 
     addPool("gunner", 20, 26);
     addPool("reaper", 60, 22);
@@ -6299,7 +6313,7 @@ combatState.killComboTimer = 0;
     renderInventoryUI();
     updateHUD();
 
-        gameOverScreen.classList.add("hidden");
+       gameOverScreen.classList.add("hidden");
     pauseScreen.classList.add("hidden");
     skillScreen.classList.add("hidden");
     if (trainingScreen) trainingScreen.classList.add("hidden");
@@ -6438,7 +6452,8 @@ function updateOnlineSync(dt) {
         socket.emit("worldSync", {
             score,
             time: elapsedTime,
-            enemies: enemies.slice(0, 65).map((e) => ({
+               enemies: enemies.slice(0, 130).map((e) => ({
+
                 id: e.id,
                 type: e.type,
                 x: Math.round(e.x),
