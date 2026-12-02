@@ -1061,3 +1061,30 @@ body.in-menu #topRightButtons,
 body.in-menu #onlineTeammates {
     display: none !important;
 }
+/* Khóa kích thước ô canvas vẽ ngoại hình quái trong Sổ Tay */
+#monsterCodexModal canvas {
+    width: 78px !important;
+    height: 78px !important;
+    min-width: 78px !important;
+    min-height: 78px !important;
+    max-width: 78px !important;
+    max-height: 78px !important;
+    display: block !important;
+    flex-shrink: 0 !important;
+}
+
+/* Tự động ẩn toàn bộ thanh máu, điểm, túi đồ, phím bấm khi đang mở Menu chính hoặc Menu Online */
+body:has(#mainMenu:not(.hidden)) #ui,
+body:has(#mainMenu:not(.hidden)) #inventoryWrapper,
+body:has(#mainMenu:not(.hidden)) #skillBar,
+body:has(#mainMenu:not(.hidden)) #mobileControls,
+body:has(#mainMenu:not(.hidden)) #topRightButtons,
+body:has(#mainMenu:not(.hidden)) #onlineTeammates,
+body:has(#onlineMenu:not(.hidden)) #ui,
+body:has(#onlineMenu:not(.hidden)) #inventoryWrapper,
+body:has(#onlineMenu:not(.hidden)) #skillBar,
+body:has(#onlineMenu:not(.hidden)) #mobileControls,
+body:has(#onlineMenu:not(.hidden)) #topRightButtons,
+body:has(#onlineMenu:not(.hidden)) #onlineTeammates {
+    display: none !important;
+}
