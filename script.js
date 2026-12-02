@@ -6764,6 +6764,27 @@ function renderCodexPreviewCanvas(canvasEl, item) {
 
     c.restore();
 }
+function openCodexDetailPopup(itemId) {
+    const item = MONSTER_CODEX_DATA.find((m) => m.id === itemId);
+    const popup = document.getElementById("codexDetailPopup");
+    if (!item || !popup) return;
+
+    const kills = killedMonsterRecords[item.id] || 0;
+    const card = document.getElementById("codexDetailCard");
+    if (card) card.style.borderColor = item.color || "#38bdf8";
+
+    document.getElementById("codexDetailTitle").textContent = item.name;
+    document.getElementById("codexDetailKills").textContent = `Đã hạ gục: ${kills}`;
+    document.getElementById("codexDetailSpawn").innerHTML = `📍 Mốc xuất hiện: <b>${item.spawnAt}</b>`;
+    document.getElementById("codexDetailStats").innerHTML = `❤️ Máu: <b>${item.hp}</b> &nbsp;|&nbsp; ⚡ Tốc độ: <b>${item.speed}</b> &nbsp;|&nbsp; 💥 Sát thương: <b>${item.dmg}</b>`;
+    document.getElementById("codexDetailSkills").innerHTML = item.skills;
+
+    const cv = document.getElementById("codexDetailCanvas");
+    renderCodexPreviewCanvas(cv, item);
+
+    popup.style.display = "flex";
+}
+
 function renderCodexEntries() {
     const listEl = document.getElementById("monsterCodexList");
     const tabMonsterBtn = document.getElementById("tabCodexMonster");
@@ -6788,25 +6809,24 @@ function renderCodexEntries() {
                         <div>
                             <div style="font-weight:700;color:#94a3b8;font-size:15px;">??? (${m.category === "boss" ? "Boss chưa hạ gục" : "Chưa tiêu diệt"})</div>
                             <div style="font-size:12px;color:#38bdf8;margin-top:3px;">📍 Xuất hiện: <b>${m.spawnAt}</b></div>
-                            <div style="font-size:12px;color:#64748b;margin-top:4px;">Hạ gục mục tiêu này trong trận để mở khóa ngoại hình & chi tiết kỹ năng!</div>
+                            <div style="font-size:12px;color:#64748b;margin-top:4px;">Hạ gục mục tiêu này để mở khóa!</div>
                         </div>
                     </div>
                 `;
             }
             return `
-                <div style="background:#1e293b;border:1.5px solid ${m.color};border-radius:12px;padding:12px;display:flex;gap:12px;align-items:flex-start;min-height:130px;">
-                    <canvas id="codex_cv_${m.id}" width="78" height="78" style="width:78px !important;height:78px !important;min-width:78px;min-height:78px;max-width:78px;max-height:78px;background:#0f172a;border:1px solid #334155;border-radius:10px;flex-shrink:0;display:block;"></canvas>
+                <div style="background:#1e293b;border:1.5px solid ${m.color};border-radius:12px;padding:12px;display:flex;gap:12px;align-items:center;">
+                    <canvas id="codex_cv_${m.id}" width="78" height="78" style="width:78px !important;height:78px !important;background:#0f172a;border:1px solid #334155;border-radius:10px;flex-shrink:0;"></canvas>
                     <div style="flex:1;min-width:0;">
-
                         <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                             <strong style="color:#fff;font-size:15px;">${m.name}</strong>
-                            <span style="margin-left:auto;font-size:11px;background:#334155;padding:2px 8px;border-radius:99px;color:#fde047;">Đã diệt: ${kills}</span>
+                            <span style="margin-left:auto;font-size:11px;background:#334155;padding:2px 8px;border-radius:99px;color:#fde047;">Diệt: ${kills}</span>
                         </div>
-                        <div style="font-size:12px;color:#38bdf8;margin-top:4px;">📍 Xuất hiện: <b>${m.spawnAt}</b></div>
-                        <div style="font-size:12px;color:#cbd5e1;margin-top:4px;">❤️ Máu: <b>${m.hp}</b> | ⚡ Tốc độ: <b>${m.speed}</b> | 💥 ST: <b>${m.dmg}</b></div>
-                        <div style="font-size:12px;color:#e2e8f0;margin-top:5px;line-height:1.45;background:rgba(15,23,42,0.55);padding:6px 8px;border-radius:6px;">
-                            <b style="color:#facc15;">Chi tiết kỹ năng:</b><br>${m.skills}
-                        </div>
+                        <div style="font-size:12px;color:#38bdf8;margin-top:4px;">📍 ${m.spawnAt}</div>
+                        <div style="font-size:12px;color:#cbd5e1;margin-top:4px;">❤️ <b>${m.hp}</b> | ⚡ <b>${m.speed}</b> | 💥 <b>${m.dmg}</b></div>
+                        <button onclick="openCodexDetailPopup('${m.id}')" style="margin-top:8px;width:100%;padding:6px 10px;border:none;border-radius:8px;background:linear-gradient(135deg,#0284c7,#2563eb);color:#fff;font-size:12px;font-weight:700;cursor:pointer;">
+                            🔍 Chi tiết
+                        </button>
                     </div>
                 </div>
             `;
@@ -6833,7 +6853,6 @@ function initMonsterCodexUI() {
     if (menuNoteEl) menuBox.insertBefore(btn, menuNoteEl);
     else menuBox.appendChild(btn);
 
-
     const modal = document.createElement("div");
     modal.id = "monsterCodexModal";
     modal.style.cssText = "display:none;position:fixed;inset:0;background:rgba(2,6,23,0.9);z-index:9999;align-items:center;justify-content:center;padding:14px;";
@@ -6847,7 +6866,27 @@ function initMonsterCodexUI() {
                 <button id="tabCodexMonster" style="flex:1;padding:9px;border:1px solid #38bdf8;border-radius:8px;font-weight:700;cursor:pointer;font-size:14px;">👾 QUÁI VẬT (13)</button>
                 <button id="tabCodexBoss" style="flex:1;padding:9px;border:1px solid #ef4444;border-radius:8px;font-weight:700;cursor:pointer;font-size:14px;">👑 BOSS (4)</button>
             </div>
-            <div id="monsterCodexList" style="padding:14px;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:12px;"></div>
+            <div id="monsterCodexList" style="padding:14px;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:12px;"></div>
+        </div>
+
+        <!-- Bảng chi tiết kỹ năng hiện giữa màn hình -->
+        <div id="codexDetailPopup" style="display:none;position:fixed;inset:0;background:rgba(2,6,23,0.82);z-index:10000;align-items:center;justify-content:center;padding:16px;">
+            <div id="codexDetailCard" style="position:relative;background:#0f172a;border:2px solid #38bdf8;border-radius:16px;max-width:440px;width:100%;padding:20px;color:#f8fafc;box-shadow:0 20px 50px rgba(0,0,0,0.85);">
+                <button id="btnCloseCodexDetail" style="position:absolute;top:12px;right:12px;width:32px;height:32px;border:none;border-radius:8px;background:#ef4444;color:#fff;font-size:16px;font-weight:800;cursor:pointer;line-height:1;">✕</button>
+                <div style="display:flex;gap:14px;align-items:center;padding-right:34px;">
+                    <canvas id="codexDetailCanvas" width="78" height="78" style="width:78px !important;height:78px !important;background:#1e293b;border:1.5px solid #475569;border-radius:12px;flex-shrink:0;"></canvas>
+                    <div>
+                        <h3 id="codexDetailTitle" style="margin:0;font-size:19px;color:#fff;"></h3>
+                        <div id="codexDetailKills" style="display:inline-block;margin-top:5px;font-size:12px;background:#334155;padding:2px 9px;border-radius:99px;color:#fde047;"></div>
+                    </div>
+                </div>
+                <div id="codexDetailSpawn" style="margin-top:14px;font-size:13px;color:#38bdf8;background:#1e293b;padding:8px 12px;border-radius:8px;"></div>
+                <div id="codexDetailStats" style="margin-top:8px;font-size:13px;color:#e2e8f0;background:#1e293b;padding:8px 12px;border-radius:8px;"></div>
+                <div style="margin-top:10px;background:#1e293b;padding:12px;border-radius:10px;border-left:3px solid #facc15;">
+                    <div style="font-size:13px;font-weight:700;color:#facc15;margin-bottom:5px;">⚡ CHI TIẾT KỸ NĂNG & CƠ CHẾ:</div>
+                    <div id="codexDetailSkills" style="font-size:13px;color:#f1f5f9;line-height:1.55;"></div>
+                </div>
+            </div>
         </div>
     `;
     document.body.appendChild(modal);
@@ -6867,7 +6906,12 @@ function initMonsterCodexUI() {
     };
 
     document.getElementById("btnCloseCodex").onclick = () => {
+        document.getElementById("codexDetailPopup").style.display = "none";
         modal.style.display = "none";
+    };
+
+    document.getElementById("btnCloseCodexDetail").onclick = () => {
+        document.getElementById("codexDetailPopup").style.display = "none";
     };
 }
 initMonsterCodexUI();
