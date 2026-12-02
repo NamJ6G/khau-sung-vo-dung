@@ -2188,8 +2188,10 @@ function applyDamageToBoss(boss, damage) {
     addFloatingText(boss.x, boss.y - 20, `-${Math.round(damage * 100) / 100}`, "#ff6b81");
 
     if (boss.hp <= 0) {
+        recordMonsterKill("boss" + boss.tier);
         const idx = bosses.indexOf(boss);
         if (idx !== -1) bosses.splice(idx, 1);
+
 
         if (boss.tier === 3) {
                      const offlineHpMult = !isOnline ? (offlineDifficulty === "easy" ? 0.5 : offlineDifficulty === "hard" ? 2.0 : 1.0) : 1.0;
@@ -2352,8 +2354,10 @@ function applyDamageToSans(damage) {
     addFloatingText(sansBoss.x, sansBoss.y - 24, `-${Math.round(damage * 100) / 100}`, "#38bdf8");
 
     if (sansBoss.hp <= 0) {
+        recordMonsterKill("sans");
         sfx.bossSpawn();
         addScore(1000, true);
+
         enemyBullets.length = 0;
 
         // Khởi tạo hoạt cảnh hạ gục Sans
@@ -3629,12 +3633,34 @@ function updateEnemies(dt) {
         const wm = witchMarks[i];
         wm.timer -= dt;
         if (wm.timer <= 0) {
+            // Tạo 3 tia sét giật thẳng từ trên trời xuống tâm vòng phép + sóng xung kích nổ
+            sfx.lightning();
+            for (let b = 0; b < 3; b++) {
+                lightningFX.push({
+                    x1: wm.x + (Math.random() - 0.5) * 34,
+                    y1: wm.y - 340,
+                    x2: wm.x + (Math.random() - 0.5) * 14,
+                    y2: wm.y,
+                    life: 0.3,
+                    color: b === 0 ? "#ffffff" : b === 1 ? "#e879f9" : "#38bdf8",
+                    isWitchStrike: true
+                });
+            }
+            reaperSlashes.push({
+                x: wm.x,
+                y: wm.y,
+                radius: wm.radius,
+                alpha: 0.95,
+                color: "#e879f9"
+            });
+
             if (player.alive && Math.hypot(player.x - wm.x, player.y - wm.y) <= wm.radius + player.radius) {
                 damagePlayer(3);
             }
             witchMarks.splice(i, 1);
         }
     }
+
 }
 function updateBosses(dt) {
     if (isOnline && !isRoomHost) return;
@@ -4075,11 +4101,40 @@ function drawDetailedAllies() {
         ctx.restore();
     }
 
-    // 2. Robot băng (cố định)
+    // 2. Robot băng (cố định + vòng hào quang làm chậm 50% bán kính 210px)
     if (freezeBot) {
         const r = freezeBot.level === 3 ? 19 : 15;
+        const slowR = freezeBot.slowRadius || 210;
         ctx.save();
         ctx.translate(freezeBot.x, freezeBot.y);
+
+        // Vòng hiệu ứng băng làm chậm
+        const iceGrad = ctx.createRadialGradient(0, 0, r, 0, 0, slowR);
+        iceGrad.addColorStop(0, "rgba(56, 189, 248, 0.22)");
+        iceGrad.addColorStop(0.75, "rgba(56, 189, 248, 0.08)");
+        iceGrad.addColorStop(1, "rgba(186, 230, 253, 0.25)");
+        ctx.beginPath();
+        ctx.arc(0, 0, slowR, 0, Math.PI * 2);
+        ctx.fillStyle = iceGrad;
+        ctx.fill();
+
+        ctx.save();
+        ctx.rotate(elapsedTime * 0.6);
+        ctx.setLineDash([12, 8]);
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = "rgba(125, 211, 252, 0.75)";
+        ctx.stroke();
+        ctx.restore();
+
+        // Sóng băng lan tỏa nhẹ
+        const pulseIce = r + ((elapsedTime * 75) % (slowR - r));
+        ctx.beginPath();
+        ctx.arc(0, 0, pulseIce, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(186, 230, 253, ${0.45 * (1 - pulseIce / slowR)})`;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        // Thân Robot băng
         ctx.beginPath();
         ctx.arc(0, 0, r, 0, Math.PI * 2);
         ctx.fillStyle = "#0284c7";
@@ -4117,10 +4172,39 @@ function drawDetailedAllies() {
         ctx.stroke();
     }
 
-    // 4. Robot Máu (20 HP, kích thước giống robot băng, có chữ thập y tế)
+    // 4. Robot Máu (20 HP + vòng hiệu ứng hồi máu bán kính 320px)
     for (const rb of bloodRobots) {
+        const healR = 320;
         ctx.save();
         ctx.translate(rb.x, rb.y);
+
+        // Vòng hiệu ứng hồi máu xanh lá
+        const healGrad = ctx.createRadialGradient(0, 0, 15, 0, 0, healR);
+        healGrad.addColorStop(0, "rgba(34, 197, 94, 0.2)");
+        healGrad.addColorStop(0.75, "rgba(34, 197, 94, 0.06)");
+        healGrad.addColorStop(1, "rgba(134, 239, 172, 0.22)");
+        ctx.beginPath();
+        ctx.arc(0, 0, healR, 0, Math.PI * 2);
+        ctx.fillStyle = healGrad;
+        ctx.fill();
+
+        ctx.save();
+        ctx.rotate(-elapsedTime * 0.5);
+        ctx.setLineDash([10, 8]);
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = "rgba(74, 222, 128, 0.7)";
+        ctx.stroke();
+        ctx.restore();
+
+        // Nhịp sóng hồi phục theo chu kỳ 3s
+        const healWave = 15 + ((rb.healTimer || 0) / 3.0) * (healR - 15);
+        ctx.beginPath();
+        ctx.arc(0, 0, healWave, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(134, 239, 172, ${0.55 * (1 - healWave / healR)})`;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Thân Robot máu
         ctx.beginPath();
         ctx.arc(0, 0, 15, 0, Math.PI * 2);
         ctx.fillStyle = "#16a34a";
@@ -4134,6 +4218,7 @@ function drawDetailedAllies() {
         ctx.fillRect(-7, -2.5, 14, 5);
         ctx.restore();
     }
+
 }
 
 function drawPolygon(sides, radius, rotation = 0) {
@@ -5018,7 +5103,7 @@ function drawWorld() {
         ctx.restore();
     }
 
-    // Tia sét
+    // Tia sét (bao gồm tia sét đánh từ trên trời của Phù thủy)
     for (let i = lightningFX.length - 1; i >= 0; i--) {
         const lx = lightningFX[i];
         lx.life -= 0.016;
@@ -5027,15 +5112,40 @@ function drawWorld() {
             continue;
         }
         ctx.save();
-        ctx.strokeStyle = lx.color || "#38bdf8";
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.moveTo(lx.x1, lx.y1);
-        ctx.lineTo((lx.x1 + lx.x2) * 0.5 + (Math.random() - 0.5) * 24, (lx.y1 + lx.y2) * 0.5 + (Math.random() - 0.5) * 24);
-        ctx.lineTo(lx.x2, lx.y2);
-        ctx.stroke();
+        if (lx.isWitchStrike) {
+            ctx.shadowColor = "#e879f9";
+            ctx.shadowBlur = 18;
+            ctx.strokeStyle = lx.color || "#e879f9";
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(lx.x1, lx.y1);
+            const steps = 6;
+            for (let s = 1; s < steps; s++) {
+                const t = s / steps;
+                const px = lx.x1 + (lx.x2 - lx.x1) * t + (Math.random() - 0.5) * 28;
+                const py = lx.y1 + (lx.y2 - lx.y1) * t;
+                ctx.lineTo(px, py);
+            }
+            ctx.lineTo(lx.x2, lx.y2);
+            ctx.stroke();
+
+            // Lõi sét trắng sáng & điểm nổ cháy mặt đất
+            ctx.fillStyle = "rgba(250, 204, 21, 0.75)";
+            ctx.beginPath();
+            ctx.arc(lx.x2, lx.y2, 16 * (lx.life / 0.3), 0, Math.PI * 2);
+            ctx.fill();
+        } else {
+            ctx.strokeStyle = lx.color || "#38bdf8";
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(lx.x1, lx.y1);
+            ctx.lineTo((lx.x1 + lx.x2) * 0.5 + (Math.random() - 0.5) * 24, (lx.y1 + lx.y2) * 0.5 + (Math.random() - 0.5) * 24);
+            ctx.lineTo(lx.x2, lx.y2);
+            ctx.stroke();
+        }
         ctx.restore();
     }
+
 
     // Chữ sát thương nổi
     for (let i = floatingTexts.length - 1; i >= 0; i--) {
@@ -6138,25 +6248,221 @@ function syncOnlineDifficultyUI(roomData) {
 }
 
 /* =======================
-   BÁCH KHOA QUÁI VẬT (MỞ KHÓA KHI TIÊU DIỆT)
+   SỔ TAY QUÁI VẬT & BOSS (2 MỤC + VẼ NGOẠI HÌNH HOÀN CHỈNH + MỐC XUẤT HIỆN)
 ======================= */
 const MONSTER_CODEX_DATA = [
-    { id: "normal", name: "Quái Thường", color: "#44ef69", hp: "1", speed: "120", dmg: "1", desc: "Lao thẳng về phía người chơi, xuất hiện từ đầu trận." },
-    { id: "gunner", name: "Quái Xạ Thủ", color: "#16eaf9", hp: "1", speed: "95", dmg: "0.25", desc: "Bắn đạn đơn tầm xa về phía người chơi." },
-    { id: "reaper", name: "Thần Chết", color: "#020100", hp: "3", speed: "140", dmg: "2", desc: "Lướt nhanh áp sát và chém lưỡi hái diện rộng." },
-    { id: "tanker", name: "Quái Giáp Nặng", color: "#64748b", hp: "10", speed: "65", dmg: "1", desc: "Lượng máu cực trâu, chịu đòn tốt." },
-    { id: "doctor", name: "Bác Sĩ", color: "#10b981", hp: "1", speed: "85", dmg: "1", desc: "Tỏa hào quang hồi máu cho đồng bọn xung quanh." },
-    { id: "slime", name: "Slime", color: "#4f4ade", hp: "1", speed: "65", dmg: "1", desc: "Khi bị tiêu diệt sẽ bắn 10 viên đạn tỏa tròn." },
-    { id: "witch", name: "Phù Thủy", color: "#ec4899", hp: "2", speed: "90", dmg: "3", desc: "Tạo vòng phép sấm sét dưới chân người chơi và phát nổ." },
-    { id: "cowboy", name: "Cao Bồi", color: "#b9731e", hp: "3", speed: "105", dmg: "2", desc: "Bắn đạn bay lượn sóng hình ziczac khó né." },
-    { id: "bishop", name: "Giáo Mục", color: "#facc15", hp: "1", speed: "90", dmg: "1", desc: "Nhốt người chơi vào lồng sắt trong 2 giây." },
-    { id: "knight", name: "Hiệp Sĩ", color: "#949da1", hp: "5", speed: "115", dmg: "1", desc: "Trang bị kiếm và khiên cứng cáp, di chuyển nhanh." },
-    { id: "ghost", name: "Bóng Ma", color: "#cbd5e1", hp: "6", speed: "110", dmg: "1", desc: "Tàng hình luân phiên mỗi 5 giây và tăng tốc khi tàng hình." },
-    { id: "summoner", name: "Quái Triệu Hồi", color: "#8b5cf6", hp: "4", speed: "75", dmg: "1", desc: "Triệu hồi thêm Hiệp Sĩ, Cao Bồi hoặc Kẻ Hủy Diệt." },
-    { id: "destroyer", name: "Kẻ Hủy Diệt", color: "#dc2626", hp: "10", speed: "85", dmg: "1", desc: "Khổng lồ, bắn loạt 6 viên đạn tỏa hình quạt." }
+    {
+        id: "normal",
+        category: "monster",
+        name: "Quái Thường",
+        color: "#44ef69",
+        radius: 14,
+        hp: "1",
+        speed: "120",
+        dmg: "1",
+        spawnAt: "Từ 0 điểm (Đầu trận)",
+        skills: "Lao thẳng về phía mục tiêu gần nhất và gây sát thương cận chiến khi chạm vào."
+    },
+    {
+        id: "gunner",
+        category: "monster",
+        name: "Quái Xạ Thủ",
+        color: "#16eaf9",
+        radius: 15,
+        hp: "1",
+        speed: "95",
+        dmg: "0.25",
+        spawnAt: "Từ 20 điểm",
+        skills: "Trang bị súng trường xanh dương, bắn 1 viên đạn tầm xa mỗi 2,2 giây về phía người chơi."
+    },
+    {
+        id: "reaper",
+        category: "monster",
+        name: "Thần Chết",
+        color: "#020100",
+        radius: 16,
+        hp: "3",
+        speed: "140",
+        dmg: "2",
+        spawnAt: "Từ 60 điểm",
+        skills: "Tốc độ cao, mỗi 2,6 giây lướt cực nhanh áp sát và vung lưỡi hái chém diện rộng (bán kính 78px)."
+    },
+    {
+        id: "tanker",
+        category: "monster",
+        name: "Quái Giáp Nặng",
+        color: "#64748b",
+        radius: 22,
+        hp: "10",
+        speed: "65",
+        dmg: "1",
+        spawnAt: "Từ 150 điểm",
+        skills: "Giáp thép vuông dày cộp với lượng máu 10 HP, chuyên càn lướt và chắn đạn cho quái phía sau."
+    },
+    {
+        id: "doctor",
+        category: "monster",
+        name: "Bác Sĩ",
+        color: "#10b981",
+        radius: 15,
+        hp: "1",
+        speed: "85",
+        dmg: "1",
+        spawnAt: "Từ 300 điểm",
+        skills: "Đứng lại và tỏa hào quang hồi 0,5 HP/giây cho toàn bộ đồng bọn bị thương trong bán kính 180px."
+    },
+    {
+        id: "slime",
+        category: "monster",
+        name: "Slime",
+        color: "#4f4ade",
+        radius: 16,
+        hp: "1",
+        speed: "65",
+        dmg: "1",
+        spawnAt: "Từ 400 điểm",
+        skills: "Khi bị tiêu diệt sẽ phát nổ và bắn 10 viên đạn tỏa tròn 360° xung quanh."
+    },
+    {
+        id: "witch",
+        category: "monster",
+        name: "Phù Thủy",
+        color: "#ec4899",
+        radius: 15,
+        hp: "2",
+        speed: "90",
+        dmg: "3",
+        spawnAt: "Từ 550 điểm",
+        skills: "Mỗi 2,6 giây đặt vòng phép sấm sét dưới chân người chơi, sau 1,1 giây giật sét gây 3 sát thương."
+    },
+    {
+        id: "cowboy",
+        category: "monster",
+        name: "Cao Bồi",
+        color: "#b9731e",
+        radius: 15,
+        hp: "3",
+        speed: "105",
+        dmg: "2",
+        spawnAt: "Từ 750 điểm",
+        skills: "Sử dụng súng lục đôi bắn ra đạn bay lượn sóng hình ziczac gây 2 sát thương."
+    },
+    {
+        id: "bishop",
+        category: "monster",
+        name: "Giáo Mục",
+        color: "#facc15",
+        radius: 15,
+        hp: "1",
+        speed: "90",
+        dmg: "1",
+        spawnAt: "Từ 1.000 điểm (Tối đa 2 con)",
+        skills: "Triệu hồi lồng sắt giam cầm người chơi tại chỗ trong 2 giây (hồi chiêu 5 giây)."
+    },
+    {
+        id: "knight",
+        category: "monster",
+        name: "Hiệp Sĩ",
+        color: "#949da1",
+        radius: 18,
+        hp: "5",
+        speed: "115",
+        dmg: "1",
+        spawnAt: "Từ 1.200 điểm",
+        skills: "Cầm kiếm và khiên sắt cứng cáp, di chuyển áp sát nhanh với 5 HP."
+    },
+    {
+        id: "ghost",
+        category: "monster",
+        name: "Bóng Ma",
+        color: "#cbd5e1",
+        radius: 15,
+        hp: "6",
+        speed: "110",
+        dmg: "1",
+        spawnAt: "Từ 1.400 điểm",
+        skills: "Luân phiên tàng hình mỗi 5 giây; khi tàng hình miễn nhiễm sát thương và tăng 85% tốc độ chạy."
+    },
+    {
+        id: "summoner",
+        category: "monster",
+        name: "Quái Triệu Hồi",
+        color: "#8b5cf6",
+        radius: 18,
+        hp: "4",
+        speed: "75",
+        dmg: "1",
+        spawnAt: "Từ 1.700 điểm",
+        skills: "Mỗi 4,5 giây triệu hồi ngẫu nhiên Hiệp Sĩ, Cao Bồi hoặc Kẻ Hủy Diệt ra chiến trường."
+    },
+    {
+        id: "destroyer",
+        category: "monster",
+        name: "Kẻ Hủy Diệt",
+        color: "#dc2626",
+        radius: 23,
+        hp: "10",
+        speed: "85",
+        dmg: "1",
+        spawnAt: "Từ 2.000 điểm",
+        skills: "Thân lục giác khổng lồ với 3 nòng pháo, mỗi 2,4 giây bắn loạt 6 viên đạn tỏa hình quạt."
+    },
+    {
+        id: "boss1",
+        category: "boss",
+        tier: 1,
+        name: "Bạo Chúa Đỏ (Boss 1)",
+        color: "#ef4444",
+        radius: 26,
+        hp: "100",
+        speed: "100",
+        dmg: "2",
+        spawnAt: "Mốc 500 điểm",
+        skills: "• Gồng 1s khóa hướng và lướt cực nhanh, đồng thời bắn 5 đợt đạn hai bên trái/phải.<br>• Định kỳ bắn vòng tròn 8 viên đạn xung quanh."
+    },
+    {
+        id: "boss2",
+        category: "boss",
+        tier: 2,
+        name: "Pháp Sư Hắc Ám (Boss 2)",
+        color: "#9333ea",
+        radius: 26,
+        hp: "150",
+        speed: "110",
+        dmg: "2",
+        spawnAt: "Mốc 1.500 điểm",
+        skills: "• Triệu hồi Quái Triệu Hồi mỗi 3 giây.<br>• Bắn vòng tròn 10 viên đạn mỗi 1,6 giây.<br>• Khi dưới 50% máu sẽ bỏ chạy lùi xa người chơi."
+    },
+    {
+        id: "boss3",
+        category: "boss",
+        tier: 3,
+        name: "Chúa Tể Phân Thân (Boss 3)",
+        color: "#0284c7",
+        radius: 26,
+        hp: "500 (Tách 3x250 → 9x100)",
+        speed: "120",
+        dmg: "2",
+        spawnAt: "Mốc 3.000 điểm",
+        skills: "• Bắn vòng tròn 12 viên đạn và gọi Quái Triệu Hồi mỗi 3 giây.<br>• Khi chết tách thành 3 bản sao 250 HP; mỗi bản sao 250 HP chết lại tách thành 3 bản sao 100 HP."
+    },
+    {
+        id: "sans",
+        category: "boss",
+        tier: 4,
+        name: "SANS (Trùm Cuối)",
+        color: "#38bdf8",
+        radius: 24,
+        hp: "500",
+        speed: "150",
+        dmg: "1",
+        spawnAt: "Mốc 10.000 điểm",
+        skills: "• Giữ người chơi trong đấu trường 4 cạnh và có khả năng né đạn (MISS).<br>• Tung 7 chiêu thức: Xương bay, Tường xương, Laser Gaster Blaster, Laser chéo, Blue Soul đổi trọng lực, Xoắn ốc tâm đấu trường & Combo cuối."
+    }
 ];
 
 let killedMonsterRecords = JSON.parse(localStorage.getItem("ksvd_monster_codex") || "{}");
+let activeCodexTab = "monster";
 
 function recordMonsterKill(type) {
     if (!type) return;
@@ -6165,54 +6471,396 @@ function recordMonsterKill(type) {
         localStorage.setItem("ksvd_monster_codex", JSON.stringify(killedMonsterRecords));
     } catch (e) {}
 }
+function renderCodexPreviewCanvas(canvasEl, item) {
+    if (!canvasEl) return;
+    const c = canvasEl.getContext("2d");
+    const w = canvasEl.width;
+    const h = canvasEl.height;
+    c.clearRect(0, 0, w, h);
+
+    c.save();
+    c.translate(w * 0.5, h * 0.52);
+
+    if (item.id === "sans") {
+        c.fillStyle = "#cbd5e1";
+        c.strokeStyle = "#0f172a";
+        c.lineWidth = 2;
+        c.beginPath();
+        c.ellipse(0, 8, 21, 9, 0, 0, Math.PI * 2);
+        c.fill();
+        c.stroke();
+
+        c.fillStyle = "#2563eb";
+        c.beginPath();
+        c.roundRect(-19, 8, 38, 17, 6);
+        c.fill();
+        c.stroke();
+
+        c.fillStyle = "#f8fafc";
+        c.fillRect(-5, 9, 10, 15);
+
+        c.fillStyle = "#ffffff";
+        c.beginPath();
+        c.arc(0, -7, 16.5, 0, Math.PI * 2);
+        c.fill();
+        c.stroke();
+
+        c.fillStyle = "#09090b";
+        c.beginPath();
+        c.ellipse(6.5, -6, 4.3, 4.8, -0.15, 0, Math.PI * 2);
+        c.ellipse(-6.5, -6, 4.5, 5, 0.15, 0, Math.PI * 2);
+        c.fill();
+
+        c.fillStyle = "#ffffff";
+        c.beginPath();
+        c.arc(6.5, -6, 1.3, 0, Math.PI * 2);
+        c.fill();
+
+        c.fillStyle = "#38bdf8";
+        c.beginPath();
+        c.arc(-6.5, -6, 4.2, 0, Math.PI * 2);
+        c.fill();
+        c.fillStyle = "#fef08a";
+        c.beginPath();
+        c.arc(-6.5, -6, 2, 0, Math.PI * 2);
+        c.fill();
+
+        c.strokeStyle = "#09090b";
+        c.lineWidth = 2;
+        c.beginPath();
+        c.moveTo(-10, 3);
+        c.quadraticCurveTo(0, 7.5, 10, 3);
+        c.stroke();
+        c.restore();
+        return;
+    }
+
+    if (item.category === "boss") {
+        const r = item.radius;
+        if (item.tier === 1) {
+            c.fillStyle = "#991b1b";
+            c.beginPath();
+            c.moveTo(-14, -r + 5);
+            c.lineTo(-22, -r - 12);
+            c.lineTo(-5, -r + 2);
+            c.moveTo(14, -r + 5);
+            c.lineTo(22, -r - 12);
+            c.lineTo(5, -r + 2);
+            c.fill();
+
+            c.beginPath();
+            c.arc(0, 0, r, 0, Math.PI * 2);
+            c.fillStyle = "#ef4444";
+            c.fill();
+            c.lineWidth = 3;
+            c.strokeStyle = "#450a0a";
+            c.stroke();
+        } else if (item.tier === 2) {
+            c.strokeStyle = "#e879f9";
+            c.lineWidth = 2.5;
+            c.setLineDash([8, 5]);
+            c.beginPath();
+            c.arc(0, 0, r + 7, 0, Math.PI * 2);
+            c.stroke();
+            c.setLineDash([]);
+
+            c.beginPath();
+            for (let i = 0; i < 6; i++) {
+                const a = (Math.PI * 2 * i) / 6;
+                if (i === 0) c.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+                else c.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+            }
+            c.closePath();
+            c.fillStyle = "#9333ea";
+            c.fill();
+            c.lineWidth = 3;
+            c.strokeStyle = "#f3e8ff";
+            c.stroke();
+        } else {
+            c.beginPath();
+            for (let i = 0; i < 4; i++) {
+                const a = Math.PI / 4 + (Math.PI * 2 * i) / 4;
+                if (i === 0) c.moveTo(Math.cos(a) * r * 1.15, Math.sin(a) * r * 1.15);
+                else c.lineTo(Math.cos(a) * r * 1.15, Math.sin(a) * r * 1.15);
+            }
+            c.closePath();
+            c.fillStyle = "#0284c7";
+            c.fill();
+            c.lineWidth = 3;
+            c.strokeStyle = "#bae6fd";
+            c.stroke();
+        }
+
+        c.fillStyle = "#facc15";
+        c.strokeStyle = "#713f12";
+        c.lineWidth = 1.5;
+        c.beginPath();
+        c.moveTo(-12, -r + 2);
+        c.lineTo(-7, -r - 10);
+        c.lineTo(0, -r - 3);
+        c.lineTo(7, -r - 10);
+        c.lineTo(12, -r + 2);
+        c.closePath();
+        c.fill();
+        c.stroke();
+
+        c.fillStyle = "#fef08a";
+        c.beginPath();
+        c.moveTo(-12, -5);
+        c.lineTo(-3, -1);
+        c.lineTo(-11, 2);
+        c.closePath();
+        c.moveTo(12, -5);
+        c.lineTo(3, -1);
+        c.lineTo(11, 2);
+        c.closePath();
+        c.fill();
+        c.restore();
+        return;
+    }
+
+    const r = item.radius || 15;
+    if (item.id === "gunner") {
+        c.fillStyle = "#334155";
+        c.fillRect(0, -3.5, r + 14, 7);
+        c.fillStyle = "#38bdf8";
+        c.fillRect(r + 8, -3.5, 6, 7);
+    } else if (item.id === "cowboy") {
+        c.fillStyle = "#78350f";
+        c.fillRect(2, -10, r + 9, 4);
+        c.fillRect(2, 6, r + 9, 4);
+    } else if (item.id === "destroyer") {
+        [-8, 0, 8].forEach((oy) => {
+            c.fillStyle = "#1e293b";
+            c.fillRect(4, oy - 3, r + 13, 6);
+            c.fillStyle = "#ef4444";
+            c.fillRect(r + 12, oy - 3, 5, 6);
+        });
+    } else if (item.id === "reaper") {
+        c.strokeStyle = "#94a3b8";
+        c.lineWidth = 3;
+        c.beginPath();
+        c.moveTo(-6, 12);
+        c.lineTo(16, -12);
+        c.stroke();
+        c.strokeStyle = "#f43f5e";
+        c.lineWidth = 4;
+        c.beginPath();
+        c.arc(12, -6, 13, -1.3, 0.9);
+        c.stroke();
+    } else if (item.id === "knight") {
+        c.fillStyle = "#cbd5e1";
+        c.strokeStyle = "#0f172a";
+        c.lineWidth = 2;
+        c.fillRect(r * 0.4, -12, 6, 24);
+        c.strokeRect(r * 0.4, -12, 6, 24);
+    } else if (item.id === "summoner") {
+        c.strokeStyle = "#c084fc";
+        c.lineWidth = 2;
+        c.setLineDash([5, 4]);
+        c.beginPath();
+        c.arc(0, 0, r + 6, 0, Math.PI * 2);
+        c.stroke();
+        c.setLineDash([]);
+    }
+
+    if (item.id === "tanker") {
+        c.beginPath();
+        c.roundRect(-r, -r, r * 2, r * 2, 6);
+        c.fillStyle = item.color;
+        c.fill();
+        c.lineWidth = 3.5;
+        c.strokeStyle = "#1e293b";
+        c.stroke();
+        c.fillStyle = "#f97316";
+        c.fillRect(-5, -5, 10, 10);
+    } else if (item.id === "destroyer") {
+        c.beginPath();
+        for (let i = 0; i < 6; i++) {
+            const a = (Math.PI * 2 * i) / 6;
+            if (i === 0) c.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+            else c.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+        }
+        c.closePath();
+        c.fillStyle = "#b91c1c";
+        c.fill();
+        c.lineWidth = 3.5;
+        c.strokeStyle = "#fca5a5";
+        c.stroke();
+    } else if (item.id === "ghost") {
+        c.beginPath();
+        c.arc(0, -2, r, Math.PI, 0);
+        c.lineTo(r, r * 0.9);
+        c.lineTo(r * 0.35, r * 0.5);
+        c.lineTo(0, r * 0.9);
+        c.lineTo(-r * 0.35, r * 0.5);
+        c.lineTo(-r, r * 0.9);
+        c.closePath();
+        c.fillStyle = "#e2e8f0";
+        c.fill();
+        c.lineWidth = 2;
+        c.strokeStyle = "#64748b";
+        c.stroke();
+    } else {
+        c.beginPath();
+        c.arc(0, 0, r, 0, Math.PI * 2);
+        c.fillStyle = item.color;
+        c.fill();
+        c.lineWidth = 2.5;
+        c.strokeStyle = "#0f172a";
+        c.stroke();
+    }
+
+    if (item.id === "doctor") {
+        c.fillStyle = "#ffffff";
+        c.fillRect(-3, -8, 6, 16);
+        c.fillRect(-8, -3, 16, 6);
+    } else if (item.id === "witch") {
+        c.fillStyle = "#581c87";
+        c.beginPath();
+        c.moveTo(-14, -r + 3);
+        c.lineTo(14, -r + 3);
+        c.lineTo(0, -r - 14);
+        c.closePath();
+        c.fill();
+        c.fillStyle = "#facc15";
+        c.fillRect(-6, -r, 12, 3);
+    } else if (item.id === "cowboy") {
+        c.fillStyle = "#78350f";
+        c.fillRect(-15, -r + 1, 30, 4);
+        c.fillRect(-8, -r - 6, 16, 7);
+    } else if (item.id === "bishop") {
+        c.fillStyle = "#fef08a";
+        c.strokeStyle = "#854d0e";
+        c.lineWidth = 1.5;
+        c.beginPath();
+        c.moveTo(-9, -r + 2);
+        c.lineTo(9, -r + 2);
+        c.lineTo(0, -r - 12);
+        c.closePath();
+        c.fill();
+        c.stroke();
+    } else if (item.id === "reaper") {
+        c.fillStyle = "#09090b";
+        c.beginPath();
+        c.arc(0, -2, r + 1, Math.PI, 0);
+        c.fill();
+    }
+
+    if (item.id !== "doctor") {
+        c.fillStyle = item.id === "reaper" || item.id === "destroyer" ? "#fef08a" : "#ffffff";
+        c.beginPath();
+        c.arc(-4.5, -2, 2.6, 0, Math.PI * 2);
+        c.arc(4.5, -2, 2.6, 0, Math.PI * 2);
+        c.fill();
+
+        c.fillStyle = "#09090b";
+        c.beginPath();
+        c.arc(-4.5, -2, 1.3, 0, Math.PI * 2);
+        c.arc(4.5, -2, 1.3, 0, Math.PI * 2);
+        c.fill();
+    }
+
+    c.restore();
+}
+function renderCodexEntries() {
+    const listEl = document.getElementById("monsterCodexList");
+    const tabMonsterBtn = document.getElementById("tabCodexMonster");
+    const tabBossBtn = document.getElementById("tabCodexBoss");
+    if (!listEl) return;
+
+    if (tabMonsterBtn && tabBossBtn) {
+        tabMonsterBtn.style.background = activeCodexTab === "monster" ? "#0284c7" : "#1e293b";
+        tabMonsterBtn.style.color = activeCodexTab === "monster" ? "#ffffff" : "#94a3b8";
+        tabBossBtn.style.background = activeCodexTab === "boss" ? "#dc2626" : "#1e293b";
+        tabBossBtn.style.color = activeCodexTab === "boss" ? "#ffffff" : "#94a3b8";
+    }
+
+    const filtered = MONSTER_CODEX_DATA.filter((m) => m.category === activeCodexTab);
+    listEl.innerHTML = filtered
+        .map((m) => {
+            const kills = killedMonsterRecords[m.id] || 0;
+            if (kills <= 0) {
+                return `
+                    <div style="background:#1e293b;border:1px dashed #475569;border-radius:12px;padding:12px;opacity:0.75;display:flex;gap:12px;align-items:center;">
+                        <div style="width:74px;height:74px;border-radius:10px;background:#0f172a;border:1px solid #334155;display:flex;align-items:center;justify-content:center;font-size:28px;color:#64748b;flex-shrink:0;">❓</div>
+                        <div>
+                            <div style="font-weight:700;color:#94a3b8;font-size:15px;">??? (${m.category === "boss" ? "Boss chưa hạ gục" : "Chưa tiêu diệt"})</div>
+                            <div style="font-size:12px;color:#38bdf8;margin-top:3px;">📍 Xuất hiện: <b>${m.spawnAt}</b></div>
+                            <div style="font-size:12px;color:#64748b;margin-top:4px;">Hạ gục mục tiêu này trong trận để mở khóa ngoại hình & chi tiết kỹ năng!</div>
+                        </div>
+                    </div>
+                `;
+            }
+            return `
+                <div style="background:#1e293b;border:1.5px solid ${m.color};border-radius:12px;padding:12px;display:flex;gap:12px;align-items:flex-start;">
+                    <canvas id="codex_cv_${m.id}" width="78" height="78" style="background:#0f172a;border:1px solid #334155;border-radius:10px;flex-shrink:0;"></canvas>
+                    <div style="flex:1;min-width:0;">
+                        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                            <strong style="color:#fff;font-size:15px;">${m.name}</strong>
+                            <span style="margin-left:auto;font-size:11px;background:#334155;padding:2px 8px;border-radius:99px;color:#fde047;">Đã diệt: ${kills}</span>
+                        </div>
+                        <div style="font-size:12px;color:#38bdf8;margin-top:4px;">📍 Xuất hiện: <b>${m.spawnAt}</b></div>
+                        <div style="font-size:12px;color:#cbd5e1;margin-top:4px;">❤️ Máu: <b>${m.hp}</b> | ⚡ Tốc độ: <b>${m.speed}</b> | 💥 ST: <b>${m.dmg}</b></div>
+                        <div style="font-size:12px;color:#e2e8f0;margin-top:5px;line-height:1.45;background:rgba(15,23,42,0.55);padding:6px 8px;border-radius:6px;">
+                            <b style="color:#facc15;">Chi tiết kỹ năng:</b><br>${m.skills}
+                        </div>
+                    </div>
+                </div>
+            `;
+        })
+        .join("");
+
+    filtered.forEach((m) => {
+        if ((killedMonsterRecords[m.id] || 0) > 0) {
+            const cv = document.getElementById(`codex_cv_${m.id}`);
+            renderCodexPreviewCanvas(cv, m);
+        }
+    });
+}
 
 function initMonsterCodexUI() {
     if (!mainMenu || document.getElementById("btnOpenCodex")) return;
 
     const btn = document.createElement("button");
     btn.id = "btnOpenCodex";
+    btn.className = "menu-btn codex-menu-btn";
     btn.textContent = "📖 SỔ TAY QUÁI VẬT";
-    btn.style.cssText = "margin-top:10px;padding:10px 22px;font-size:15px;font-weight:700;border:none;border-radius:10px;background:linear-gradient(135deg,#0284c7,#1d4ed8);color:#fff;cursor:pointer;box-shadow:0 4px 12px rgba(2,132,199,0.4);";
-    mainMenu.appendChild(btn);
+    const menuBox = mainMenu.querySelector(".menu-content") || mainMenu;
+    const menuNoteEl = menuBox.querySelector(".menu-note");
+    if (menuNoteEl) menuBox.insertBefore(btn, menuNoteEl);
+    else menuBox.appendChild(btn);
+
 
     const modal = document.createElement("div");
     modal.id = "monsterCodexModal";
-    modal.style.cssText = "display:none;position:fixed;inset:0;background:rgba(2,6,23,0.88);z-index:9999;align-items:center;justify-content:center;padding:16px;";
+    modal.style.cssText = "display:none;position:fixed;inset:0;background:rgba(2,6,23,0.9);z-index:9999;align-items:center;justify-content:center;padding:14px;";
     modal.innerHTML = `
-        <div style="background:#0f172a;border:2px solid #38bdf8;border-radius:16px;max-width:680px;width:100%;max-height:82vh;display:flex;flex-direction:column;color:#f8fafc;overflow:hidden;">
-            <div style="padding:14px 18px;background:#1e293b;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #334155;">
-                <h3 style="margin:0;color:#38bdf8;font-size:18px;">📖 DANH SÁCH QUÁI VẬT ĐÃ TIÊU DIỆT</h3>
+        <div style="background:#0f172a;border:2px solid #38bdf8;border-radius:16px;max-width:820px;width:100%;max-height:86vh;display:flex;flex-direction:column;color:#f8fafc;overflow:hidden;">
+            <div style="padding:12px 16px;background:#1e293b;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #334155;">
+                <h3 style="margin:0;color:#38bdf8;font-size:17px;">📖 SỔ TAY QUÁI VẬT & BOSS</h3>
                 <button id="btnCloseCodex" style="background:#ef4444;color:#fff;border:none;border-radius:8px;padding:6px 12px;font-weight:700;cursor:pointer;">ĐÓNG</button>
             </div>
-            <div id="monsterCodexList" style="padding:14px;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:10px;"></div>
+            <div style="display:flex;gap:8px;padding:10px 16px;background:#0f172a;border-bottom:1px solid #1e293b;">
+                <button id="tabCodexMonster" style="flex:1;padding:9px;border:1px solid #38bdf8;border-radius:8px;font-weight:700;cursor:pointer;font-size:14px;">👾 QUÁI VẬT (13)</button>
+                <button id="tabCodexBoss" style="flex:1;padding:9px;border:1px solid #ef4444;border-radius:8px;font-weight:700;cursor:pointer;font-size:14px;">👑 BOSS (4)</button>
+            </div>
+            <div id="monsterCodexList" style="padding:14px;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:12px;"></div>
         </div>
     `;
     document.body.appendChild(modal);
 
+    document.getElementById("tabCodexMonster").onclick = () => {
+        activeCodexTab = "monster";
+        renderCodexEntries();
+    };
+    document.getElementById("tabCodexBoss").onclick = () => {
+        activeCodexTab = "boss";
+        renderCodexEntries();
+    };
+
     btn.onclick = () => {
-        const listEl = document.getElementById("monsterCodexList");
-        listEl.innerHTML = MONSTER_CODEX_DATA.map((m) => {
-            const kills = killedMonsterRecords[m.id] || 0;
-            if (kills <= 0) {
-                return `
-                    <div style="background:#1e293b;border:1px dashed #475569;border-radius:10px;padding:12px;opacity:0.65;">
-                        <div style="font-weight:700;color:#94a3b8;">❓ ??? (Chưa tiêu diệt)</div>
-                        <div style="font-size:12px;color:#64748b;margin-top:4px;">Hãy tiêu diệt quái này trong trận để mở khóa thông tin!</div>
-                    </div>
-                `;
-            }
-            return `
-                <div style="background:#1e293b;border:1px solid ${m.color};border-radius:10px;padding:12px;">
-                    <div style="display:flex;align-items:center;gap:8px;">
-                        <span style="width:14px;height:14px;border-radius:50%;background:${m.color};border:1px solid #fff;display:inline-block;"></span>
-                        <strong style="color:#fff;font-size:15px;">${m.name}</strong>
-                        <span style="margin-left:auto;font-size:11px;background:#334155;padding:2px 7px;border-radius:99px;color:#fde047;">Đã diệt: ${kills}</span>
-                    </div>
-                    <div style="font-size:12px;color:#cbd5e1;margin-top:6px;">❤️ Máu: <b>${m.hp}</b> | ⚡ Tốc độ: <b>${m.speed}</b> | 💥 ST: <b>${m.dmg}</b></div>
-                    <div style="font-size:12px;color:#94a3b8;margin-top:4px;">${m.desc}</div>
-                </div>
-            `;
-        }).join("");
+        renderCodexEntries();
         modal.style.display = "flex";
     };
 
