@@ -94,6 +94,7 @@ function handlePlayerLeaveRoom(socket) {
         });
     }
 }
+
 io.on("connection", (socket) => {
     console.log("Người chơi kết nối:", socket.id);
 
@@ -141,7 +142,8 @@ io.on("connection", (socket) => {
             roomCode,
             players: Object.keys(rooms[roomCode].players),
             playerList: getRoomPlayerSummary(rooms[roomCode]),
-            hostId: socket.id
+            hostId: socket.id,
+            difficulty: rooms[roomCode].difficulty
         });
     });
 
@@ -193,7 +195,8 @@ io.on("connection", (socket) => {
             roomCode,
             players: Object.keys(room.players),
             playerList: getRoomPlayerSummary(room),
-            hostId: room.hostId
+            hostId: room.hostId,
+            difficulty: room.difficulty
         });
 
         broadcastRoomUpdate(roomCode);
@@ -203,6 +206,13 @@ io.on("connection", (socket) => {
         handlePlayerLeaveRoom(socket);
     });
 
+    socket.on("setRoomDifficulty", (rawDiff) => {
+        const roomCode = socket.roomCode;
+        const room = rooms[roomCode];
+        if (!room || room.started || room.hostId !== socket.id) return;
+        room.difficulty = Math.min(6, Math.max(1, Math.round(Number(rawDiff) || 1)));
+        broadcastRoomUpdate(roomCode);
+    });
     socket.on("startGame", () => {
         const roomCode = socket.roomCode;
         const room = rooms[roomCode];
@@ -211,12 +221,13 @@ io.on("connection", (socket) => {
         room.started = true;
         room.score = 0;
         room.time = 0;
-        room.difficulty = Math.min(6, Math.max(1, Object.keys(room.players).length));
+        const playerCount = Math.min(6, Math.max(1, Object.keys(room.players).length));
+        room.difficulty = Math.min(6, Math.max(1, Number(room.difficulty) || playerCount));
 
         let idx = 0;
         for (const pid of Object.keys(room.players)) {
             const p = room.players[pid];
-            const angle = (Math.PI * 2 * idx) / room.difficulty;
+            const angle = (Math.PI * 2 * idx) / playerCount;
             p.x = Math.cos(angle) * 80;
             p.y = Math.sin(angle) * 80;
             p.hp = 1;
@@ -374,7 +385,8 @@ io.on("connection", (socket) => {
             bosses: worldData.bosses || [],
             enemyBullets: worldData.enemyBullets || [],
             chests: worldData.chests || [],
-            sansBoss: worldData.sansBoss || null
+            sansBoss: worldData.sansBoss || null,
+            sansArena: worldData.sansArena || null
         });
     });
 
@@ -383,6 +395,26 @@ io.on("connection", (socket) => {
         const room = rooms[roomCode];
         if (!room || !room.started) return;
         io.to(room.hostId).emit("hostApplyEnemyDamage", {
+            fromId: socket.id,
+            ...data
+        });
+    });
+
+    socket.on("clientDamageBoss", (data) => {
+        const roomCode = socket.roomCode;
+        const room = rooms[roomCode];
+        if (!room || !room.started) return;
+        io.to(room.hostId).emit("hostApplyBossDamage", {
+            fromId: socket.id,
+            ...data
+        });
+    });
+
+    socket.on("clientDamageSans", (data) => {
+        const roomCode = socket.roomCode;
+        const room = rooms[roomCode];
+        if (!room || !room.started) return;
+        io.to(room.hostId).emit("hostApplySansDamage", {
             fromId: socket.id,
             ...data
         });
@@ -397,22 +429,16 @@ io.on("connection", (socket) => {
             chestId
         });
     });
-    socket.on("clientDamageBoss", (data) => {
-        const room = rooms[socket.roomCode];
-        if (room && room.started) io.to(room.hostId).emit("hostApplyBossDamage", { fromId: socket.id, ...data });
-    });
-
-    socket.on("clientDamageSans", (data) => {
-        const room = rooms[socket.roomCode];
-        if (room && room.started) io.to(room.hostId).emit("hostApplySansDamage", { fromId: socket.id, ...data });
-    });
 
     socket.on("onlineVictory", (data) => {
-        const room = rooms[socket.roomCode];
+        const roomCode = socket.roomCode;
+        const room = rooms[roomCode];
         if (!room || !room.started || room.hostId !== socket.id) return;
         room.started = false;
         room.score = Math.max(room.score, Number(data?.score) || room.score);
-        io.to(socket.roomCode).emit("onlineMatchVictory", { score: room.score });
+        io.to(roomCode).emit("onlineMatchVictory", {
+            score: room.score
+        });
     });
 
     socket.on("disconnect", () => {
