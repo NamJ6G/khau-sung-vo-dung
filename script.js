@@ -2165,6 +2165,10 @@ function spawnBoss(tier) {
 
 function applyDamageToBoss(boss, damage) {
     if (!boss) return;
+      if (isOnline && !isRoomHost && socket) {
+        socket.emit("clientDamageBoss", { bossId: boss.id, damage });
+        return;
+    }
     boss.hp -= damage;
     sfx.hit();
     addFloatingText(boss.x, boss.y - 20, `-${Math.round(damage * 100) / 100}`, "#ff6b81");
@@ -2237,10 +2241,7 @@ function applyDamageToBoss(boss, damage) {
         }
     }
 }
-    if (isOnline && !isRoomHost && socket) {
-        socket.emit("clientDamageBoss", { bossId: boss.id, damage });
-        return;
-    }
+   
 
 /* =======================
    BOSS SANS — UNDERTALE (MỐC 10.000 ĐIỂM)
