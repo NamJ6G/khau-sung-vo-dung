@@ -2317,11 +2317,11 @@ function applyDamageToBoss(boss, damage) {
                         id: Date.now() + Math.random() + i,
                         tier: 3,
                         splitStage: 2,
-                        name: "Bản Sao Boss (Cấp 2)",
+                          name: "Bản Sao Boss (Cấp 2)",
                         x: boss.x + Math.cos(ang) * 65,
                         y: boss.y + Math.sin(ang) * 65,
-                        hp: 100,
-                        maxHp: 100,
+                        hp: 1000,
+                        maxHp: 1000,
                         speed: 125,
                         radius: 21,
                         color: "#38bdf8",
@@ -2729,12 +2729,13 @@ function updateSansBoss(dt) {
             l.warnTimer -= dt;
         } else {
             l.fireTimer -= dt;
-            if (player.alive) {
+              if (player.alive) {
                 const d = distanceToSegment(player.x, player.y, l.x1, l.y1, l.x2, l.y2);
                 if (d <= l.width * 0.5 + player.radius) {
-                    damagePlayer(1);
+                    damagePlayer(10);
                 }
             }
+
             if (l.fireTimer <= 0) {
                 sansBoss.lasers.splice(i, 1);
             }
@@ -2778,13 +2779,14 @@ function updatePlayer(dt) {
         activeEffects.curseSealTimer -= dt;
         if (activeEffects.curseSealTimer <= 0 && activeEffects.curseSavedSkills) {
             Object.assign(skillLevels, activeEffects.curseSavedSkills);
-            activeSkills = activeEffects.curseSavedActiveSkills || [null, null, null, null];
+            Object.assign(activeStates, activeEffects.curseSavedActiveSkills || {});
             activeEffects.curseSavedSkills = null;
             activeEffects.curseSavedActiveSkills = null;
             updateSlots();
             showToast("Đã giải trừ Lời nguyền kỹ năng!", "#a855f7");
         }
     }
+
 
     // Màn 5000: cứ mỗi 10s xuất hiện 1 con Lời Nguyền
     if (score >= 5000 && !sansBoss && (!isOnline || isRoomHost)) {
@@ -3693,9 +3695,9 @@ function updateEnemies(dt) {
                 e.shootTimer = 10.0;
                 if (!activeEffects.curseSavedSkills) {
                     activeEffects.curseSavedSkills = { ...skillLevels };
-                    activeEffects.curseSavedActiveSkills = [...activeSkills];
+                    activeEffects.curseSavedActiveSkills = { ...activeStates };
                     Object.keys(skillLevels).forEach((k) => { skillLevels[k] = 0; });
-                    activeSkills = [null, null, null, null];
+                    for (const k of Object.keys(activeStates)) delete activeStates[k];
                     updateSlots();
                 }
                 activeEffects.curseSealTimer = 5.0;
@@ -7303,7 +7305,7 @@ function initMonsterCodexUI() {
                 <button id="btnCloseCodex" style="background:#ef4444;color:#fff;border:none;border-radius:8px;padding:6px 12px;font-weight:700;cursor:pointer;">ĐÓNG</button>
             </div>
             <div style="display:flex;gap:8px;padding:10px 16px;background:#0f172a;border-bottom:1px solid #1e293b;">
-                <button id="tabCodexMonster" style="flex:1;padding:9px;border:1px solid #38bdf8;border-radius:8px;font-weight:700;cursor:pointer;font-size:14px;">👾 QUÁI VẬT (13)</button>
+                <button id="tabCodexMonster" style="flex:1;padding:9px;border:1px solid #38bdf8;border-radius:8px;font-weight:700;cursor:pointer;font-size:14px;">👾 QUÁI VẬT</button>
                 <button id="tabCodexBoss" style="flex:1;padding:9px;border:1px solid #ef4444;border-radius:8px;font-weight:700;cursor:pointer;font-size:14px;">👑 BOSS (4)</button>
             </div>
             <div id="monsterCodexList" style="padding:14px;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:12px;"></div>
