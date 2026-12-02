@@ -397,6 +397,23 @@ io.on("connection", (socket) => {
             chestId
         });
     });
+    socket.on("clientDamageBoss", (data) => {
+        const room = rooms[socket.roomCode];
+        if (room && room.started) io.to(room.hostId).emit("hostApplyBossDamage", { fromId: socket.id, ...data });
+    });
+
+    socket.on("clientDamageSans", (data) => {
+        const room = rooms[socket.roomCode];
+        if (room && room.started) io.to(room.hostId).emit("hostApplySansDamage", { fromId: socket.id, ...data });
+    });
+
+    socket.on("onlineVictory", (data) => {
+        const room = rooms[socket.roomCode];
+        if (!room || !room.started || room.hostId !== socket.id) return;
+        room.started = false;
+        room.score = Math.max(room.score, Number(data?.score) || room.score);
+        io.to(socket.roomCode).emit("onlineMatchVictory", { score: room.score });
+    });
 
     socket.on("disconnect", () => {
         console.log("Người chơi thoát:", socket.id);
