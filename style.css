@@ -1052,15 +1052,22 @@ body.is-mobile-device #inventoryWrapper {
     flex-shrink: 0 !important;
 }
 
-/* Ẩn toàn bộ thanh máu, điểm, túi đồ, phím bấm khi đang ở Menu chính hoặc Menu Online */
-body.in-menu #ui,
+/* Sửa font tiếng Việt chuẩn & Ẩn toàn bộ thanh máu, năng lượng, điểm, túi đồ ở Menu chính */
+body, button, input, select {
+    font-family: "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif !important;
+}
+
+body.in-menu #hud,
+body.in-menu #energyContainer,
+body.in-menu #healthContainer,
+body.in-menu #topRightControls,
+body.in-menu #onlineHud,
 body.in-menu #inventoryWrapper,
-body.in-menu #skillBar,
-body.in-menu #mobileControls,
-body.in-menu #topRightButtons,
-body.in-menu #onlineTeammates {
+body.in-menu #controls,
+body.in-menu #mobileControls {
     display: none !important;
 }
+
 /* Khóa kích thước ô canvas vẽ ngoại hình quái trong Sổ Tay */
 #monsterCodexModal canvas {
     width: 78px !important;
@@ -1086,5 +1093,20 @@ body:has(#onlineMenu:not(.hidden)) #skillBar,
 body:has(#onlineMenu:not(.hidden)) #mobileControls,
 body:has(#onlineMenu:not(.hidden)) #topRightButtons,
 body:has(#onlineMenu:not(.hidden)) #onlineTeammates {
+    display: none !important;
+}
+/* Chuẩn hóa font tiếng Việt & Ẩn toàn bộ HUD khi ở Menu chính */
+body, button, input, select {
+    font-family: "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif !important;
+}
+
+body.in-menu #hud,
+body.in-menu #energyContainer,
+body.in-menu #healthContainer,
+body.in-menu #topRightControls,
+body.in-menu #onlineHud,
+body.in-menu #inventoryWrapper,
+body.in-menu #controls,
+body.in-menu #mobileControls {
     display: none !important;
 }
