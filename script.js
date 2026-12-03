@@ -9335,9 +9335,14 @@ function initMonsterCodexUI() {
 initMonsterCodexUI();
 /* === TEST MODE TẠM THỜI (XÓA ĐOẠN NÀY SAU KHI XEM BOSS XONG) === */
 (function enableBossPreviewTestMode() {
-    // 1. Vô hạn máu cho người chơi
+    // 1. Vô hạn máu + Sát thương cơ bản 50 cho người chơi
     const origDamagePlayer = damagePlayer;
     damagePlayer = function () { return; };
+    const origComputeDamage = computePlayerDamage;
+    computePlayerDamage = function (mult = 1) {
+        return Math.max(50 * mult, origComputeDamage(mult));
+    };
+
 
     // 2. Màn 1 (0 điểm) -> Pháo Đài Dị Giới | Màn 2 (40 điểm) -> Ninja - Ảnh Sát
     const origCheckBoss = checkBossMilestones;
