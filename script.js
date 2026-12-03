@@ -4040,27 +4040,8 @@ function updateBullets(dt) {
 
         let hitSomething = false;
 
-        // Tháp hấp thụ hút đạn người chơi trong bán kính 500px và phản 3x sát thương
-        let absorbedByTower = false;
-        for (const tw of enemies) {
-            if (tw.dead || tw.type !== "absorb_tower") continue;
-            const dTw = Math.hypot(tw.x - b.x, tw.y - b.y);
-            if (dTw <= 500) {
-                if (dTw <= tw.radius + b.radius + 8) {
-                    const angBack = Math.atan2(player.y - tw.y, player.x - tw.x);
-                    enemyBullets.push({ x: tw.x, y: tw.y, vx: Math.cos(angBack) * 430, vy: Math.sin(angBack) * 430, radius: 7, damage: Math.round(b.damage * 3), color: "#a855f7", life: 3.0 });
-                    bullets.splice(i, 1);
-                    absorbedByTower = true;
-                    break;
-                }
-                const pullAng = Math.atan2(tw.y - b.y, tw.x - b.x);
-                b.vx += Math.cos(pullAng) * 1400 * dt;
-                b.vy += Math.sin(pullAng) * 1400 * dt;
-            }
-        }
-        if (absorbedByTower) continue;
-
         // 1. Va chạm quái thường & quái đặc biệt
+
         for (let j = enemies.length - 1; j >= 0; j--) {
             const e = enemies[j];
             if (e.dead || e.ghostInvisible) continue;
@@ -4150,6 +4131,29 @@ function updateEnemyBullets(dt) {
             eb.x += (eb.vx || 0) * dt;
             eb.y += (eb.vy || 0) * dt;
         }
+
+        // Tháp hấp thụ hút đạn quái vật trong bán kính 500px và bắn ra đạn 3x sát thương
+        if (!eb.fromAbsorbTower) {
+            let absorbedByTower = false;
+            for (const tw of enemies) {
+                if (tw.dead || tw.type !== "absorb_tower") continue;
+                const dTw = Math.hypot(tw.x - eb.x, tw.y - eb.y);
+                if (dTw <= 500) {
+                    if (dTw <= tw.radius + (eb.radius || 5) + 8) {
+                        const angPlayer = Math.atan2(player.y - tw.y, player.x - tw.x);
+                        enemyBullets.push({ x: tw.x, y: tw.y, vx: Math.cos(angPlayer) * 420, vy: Math.sin(angPlayer) * 420, radius: 8, damage: Math.round((eb.damage || 10) * 3), color: "#a855f7", life: 3.2, fromAbsorbTower: true });
+                        enemyBullets.splice(i, 1);
+                        absorbedByTower = true;
+                        break;
+                    }
+                    const pullAng = Math.atan2(tw.y - eb.y, tw.x - eb.x);
+                    eb.vx = (eb.vx || 0) + Math.cos(pullAng) * 1300 * dt;
+                    eb.vy = (eb.vy || 0) + Math.sin(pullAng) * 1300 * dt;
+                }
+            }
+            if (absorbedByTower) continue;
+        }
+
 
         if (player.alive && activeEffects.shield > 0 && activeEffects.shieldHp > 0) {
             const distP = Math.hypot(eb.x - player.x, eb.y - player.y);
@@ -7838,6 +7842,18 @@ const MONSTER_CODEX_DATA = [
         spawnAt: "Từ 2.000 điểm",
         skills: "Phi tiêu 7 cánh với 6 nòng pháo xoay tròn liên tục, bắn ra 6 viên đạn mỗi 0,5 giây."
     },
+       {
+        id: "reaper",
+        category: "monster",
+        name: "Thần Chết",
+        color: "#1e1b4b",
+        radius: 17,
+        hp: "50",
+        speed: "160",
+        dmg: "20% HP hiện tại",
+        spawnAt: "Từ 2.200 điểm",
+        skills: "Lao cực nhanh chém lưỡi hái gây sát thương chuẩn bằng 20% máu hiện tại của mục tiêu."
+    },
     {
         id: "enchanter",
         category: "monster",
@@ -7863,6 +7879,18 @@ const MONSTER_CODEX_DATA = [
         skills: "Pháo đài cố định không di chuyển, bắn liên thanh tốc độ cao mỗi 0,25 giây về phía người chơi."
     },
     {
+        id: "tank",
+        category: "monster",
+        name: "Xe Tăng",
+        color: "#3f6212",
+        radius: 34,
+        hp: "60",
+        speed: "40",
+        dmg: "20",
+        spawnAt: "Từ 2.700 điểm",
+        skills: "Giáp dày chống đẩy lùi, mỗi 3 giây khai hỏa đạn pháo khổng lồ gây 100 sát thương."
+    },
+    {
         id: "def_tower",
         category: "monster",
         name: "Tháp Phòng Thủ",
@@ -7875,6 +7903,18 @@ const MONSTER_CODEX_DATA = [
         skills: "Tạo vùng bảo vệ bán kính 500px giúp mọi quái bên trong miễn nhiễm sát thương cho đến khi tháp bị phá hủy."
     },
     {
+        id: "wolf",
+        category: "monster",
+        name: "Sói Hoang",
+        color: "#78350f",
+        radius: 15,
+        hp: "30",
+        speed: "420",
+        dmg: "15",
+        spawnAt: "Từ 3.500 điểm",
+        skills: "Tốc độ lao xé gió 420, cắn xé liên tục cực kỳ nguy hiểm."
+    },
+    {
         id: "absorb_tower",
         category: "monster",
         name: "Tháp Hấp Thụ",
@@ -7882,9 +7922,9 @@ const MONSTER_CODEX_DATA = [
         radius: 23,
         hp: "120",
         speed: "0",
-        dmg: "Phản 3x đạn",
+        dmg: "Cường hóa 3x đạn",
         spawnAt: "Từ 3.800 điểm",
-        skills: "Hút mọi viên đạn người chơi bay vào bán kính 500px và bắn trả lại đạn tím gây gấp 3 lần sát thương."
+        skills: "Hút đạn của quái vật bay vào bán kính 500px, cường hóa và bắn về phía người chơi với sát thương gấp 3 lần."
     },
     {
         id: "weakness_seeker",
@@ -7898,43 +7938,19 @@ const MONSTER_CODEX_DATA = [
         spawnAt: "Từ 4.200 điểm",
         skills: "Luôn chạy trốn khỏi người chơi (có mũi tên chỉ hướng), đặt bùa khiến người chơi mất tối thiểu 50% máu gốc mỗi đòn."
     },
-
-    {
-        id: "tank",
-        category: "monster",
-        name: "Xe Tăng",
-        color: "#3f6212",
-        radius: 24,
-        hp: "60",
-        speed: "40",
-        dmg: "100",
-        spawnAt: "Từ 2.700 điểm",
-        skills: "Thân bọc thép cỡ lớn di chuyển chậm, cứ mỗi 3 giây bắn 1 viên đạn pháo lớn gây 100 sát thương."
-    },
-    {
-        id: "wolf",
-        category: "monster",
-        name: "Sói",
-        color: "#78350f",
-        radius: 15,
-        hp: "30",
-        speed: "420",
-        dmg: "15",
-        spawnAt: "Từ 3.500 điểm",
-        skills: "Tốc độ lao cực nhanh (420) áp sát và cắn người chơi."
-    },
     {
         id: "curse",
         category: "monster",
         name: "Lời Nguyền",
         color: "#4c1d95",
         radius: 17,
-        hp: "1",
+        hp: "1 (Mũi tên chỉ hướng)",
         speed: "100",
-        dmg: "Phong ấn",
-        spawnAt: "Mỗi 10s từ 5.000 điểm",
-        skills: "Luôn có mũi tên chỉ hướng trên màn hình, chỉ có 1 máu duy nhất. Khi lại gần sẽ xóa toàn bộ kỹ năng người chơi trong 5 giây (hồi chiêu 10 giây)."
+        dmg: "Xóa kỹ năng 5s",
+        spawnAt: "Từ 5.000 điểm",
+        skills: "Xuất hiện kèm mũi tên chỉ hướng; nếu không diệt kịp sẽ phong ấn toàn bộ kỹ năng người chơi trong 5 giây (hồi 10s)."
     },
+
     {
         id: "boss1",
         category: "boss",
