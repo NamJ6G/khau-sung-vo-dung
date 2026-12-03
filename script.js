@@ -9279,11 +9279,13 @@ function initMonsterCodexUI() {
                 <h3 style="margin:0;color:#38bdf8;font-size:17px;">📖 SỔ TAY QUÁI VẬT & BOSS</h3>
                 <button id="btnCloseCodex" style="background:#ef4444;color:#fff;border:none;border-radius:8px;padding:6px 12px;font-weight:700;cursor:pointer;">ĐÓNG</button>
             </div>
-            <div style="display:flex;gap:8px;padding:10px 16px;background:#0f172a;border-bottom:1px solid #1e293b;">
+            <div style="display:flex;gap:8px;padding:10px 16px;background:#0f172a;border-bottom:1px solid #1e293b;flex-shrink:0;">
                 <button id="tabCodexMonster" style="flex:1;padding:9px;border:1px solid #38bdf8;border-radius:8px;font-weight:700;cursor:pointer;font-size:14px;">👾 QUÁI VẬT</button>
                 <button id="tabCodexBoss" style="flex:1;padding:9px;border:1px solid #ef4444;border-radius:8px;font-weight:700;cursor:pointer;font-size:14px;">👑 BOSS (6)</button>
-            <div id="monsterCodexList" style="padding:14px;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:12px;"></div>
+            </div>
+            <div id="monsterCodexList" style="flex:1;min-height:0;padding:14px;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:12px;"></div>
         </div>
+
 
         <!-- Bảng chi tiết kỹ năng hiện giữa màn hình -->
         <div id="codexDetailPopup" style="display:none;position:fixed;inset:0;background:rgba(2,6,23,0.82);z-index:10000;align-items:center;justify-content:center;padding:16px;">
