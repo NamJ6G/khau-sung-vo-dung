@@ -363,6 +363,12 @@ const lightningFX = [];
 const witchMarks = [];
 const reaperSlashes = [];
 const explosions = [];
+const fortressTurrets = [];
+const fortressLasers = [];
+const lightningWalls = [];
+const ninjaClones = [];
+let ninjaCloneMode = null;
+
 
 
 let freezeBot = null;
@@ -1651,10 +1657,11 @@ function renderPlayerStatsDrawer() {
         <div class="stats-row"><span>🔫 Số nòng súng:</span><strong>${barrels} nòng</strong></div>
         <div class="stats-row"><span>👟 Tốc chạy:</span><strong>${Math.round(currentMoveSpeed)} px/s</strong></div>
         <div class="stats-row"><span>⚡ Năng lượng tối đa:</span><strong>${player.maxEnergy} NL</strong></div>
-        <div class="stats-row"><span>🛡️ Giáp giảm sát thương:</span><strong>${armorPct}%</strong></div>
-        <div class="stats-row"><span>💨 Tỉ lệ né tránh:</span><strong>${dodgePct}%</strong></div>
+        <div class="stats-row"><span>🛡️ Giáp giảm sát thương:</span><strong>${armorPct}% / 50%</strong></div>
+        <div class="stats-row"><span>💨 Tỉ lệ né tránh:</span><strong>${dodgePct}% / 60%</strong></div>
         <div class="stats-row"><span>🍀 May mắn mở rương:</span><strong>+${luckPct}%</strong></div>
     `;
+
 }
 
 
@@ -2343,7 +2350,30 @@ function applyDamageToEnemy(enemy, damage, applyPoison = false) {
         return;
     }
 
+    // Tháp phòng thủ chịu sát thương thay cho quái trong vùng 500px (không chịu thay cho tháp phòng thủ khác)
+    if (enemy.type !== "def_tower") {
+        const coveringTowers = enemies.filter(
+            (dtow) => !dtow.dead && dtow.type === "def_tower" && Math.hypot(dtow.x - enemy.x, dtow.y - enemy.y) <= 500
+        );
+        if (coveringTowers.length > 0) {
+            const splitDamage = Math.round((damage / coveringTowers.length) * 100) / 100;
+            addFloatingText(
+                enemy.x,
+                enemy.y - enemy.radius - 8,
+                coveringTowers.length > 1 ? `CHIA ${coveringTowers.length} THÁP!` : "THÁP CHỊU THAY!",
+                "#38bdf8"
+            );
+            coveringTowers.forEach((tower) => {
+                if (!tower.dead) {
+                    applyDamageToEnemy(tower, splitDamage, false);
+                }
+            });
+            return;
+        }
+    }
+
     // Kỹ năng Ác quỷ 3 sao: 5% cơ hội tiêu diệt quái ngay lập tức
+
     if ((skillLevels.demon || 0) >= 3 && Math.random() < 0.05) {
         enemy.hp = 0;
         addFloatingText(enemy.x, enemy.y - 10, "KẾT LIỄU!", "#ff4757");
@@ -2835,7 +2865,7 @@ const pendingBossTiers = [];
 function checkBossMilestones() {
     if (isOnline && !isRoomHost) return;
 
-    // Boss thường ở mốc 500, 1500, 3000 (không xuất hiện nhiều Boss cùng lúc)
+    // Boss thường ở mốc 500, 1500, 3000
     bossQueue.forEach((milestone, idx) => {
         const key = "boss_" + milestone;
         if (score >= milestone && !bossSpawned[key]) {
@@ -2854,34 +2884,55 @@ function checkBossMilestones() {
         bossSpawned.sans = true;
         spawnSansBoss();
     }
+
+    // Boss 4: Pháo Đài Dị Giới xuất hiện tại mốc 13.500 điểm
+    if (score >= 13500 && !bossSpawned.boss_13500) {
+        bossSpawned.boss_13500 = true;
+        if (bosses.length === 0 && !sansBoss) {
+            spawnBoss(4);
+        } else {
+            pendingBossTiers.push(4);
+        }
+    }
+
+    // Boss 5: Ninja – Ảnh Sát xuất hiện tại mốc 17.500 điểm
+    if (score >= 17500 && !bossSpawned.boss_17500) {
+        bossSpawned.boss_17500 = true;
+        if (bosses.length === 0 && !sansBoss) {
+            spawnBoss(5);
+        } else {
+            pendingBossTiers.push(5);
+        }
+    }
 }
-
-
-
 
 function spawnBoss(tier) {
     const offlineHpMult = !isOnline ? (offlineDifficulty === "easy" ? 0.5 : offlineDifficulty === "hard" ? 2.0 : 1.0) : 1.0;
     const offlineSpdMult = !isOnline && offlineDifficulty === "hard" ? 1.5 : 1.0;
     const mult = getDifficultyMultiplier() * offlineHpMult;
 
-    const names = ["BẠO CHÚA ĐỎ", "PHÁP SƯ HẮC ÁM", "CHÚA TỂ PHÂN THÂN"];
-    const baseHp = tier === 1 ? 1000 : tier === 2 ? 1500 : 5000;
+    const names = ["BẠO CHÚA ĐỎ", "PHÁP SƯ HẮC ÁM", "CHÚA TỂ PHÂN THÂN", "PHÁO ĐÀI DỊ GIỚI", "NINJA – ẢNH SÁT"];
+    const baseHp = tier === 1 ? 1000 : tier === 2 ? 1500 : tier === 3 ? 5000 : tier === 4 ? 50000 : 60000;
+    const baseSpd = tier === 4 ? 100 : tier === 5 ? 160 : (90 + tier * 10);
+    const radius = tier === 4 ? 56 : tier === 5 ? 40 : 36;
+    const color = tier === 1 ? "#dc2626" : tier === 2 ? "#9333ea" : tier === 3 ? "#0284c7" : tier === 4 ? "#38bdf8" : "#a855f7";
 
     sfx.bossSpawn();
-    showToast(`CẢNH BÁO: ${names[tier - 1] || "BOSS"} ĐÃ XUẤT HIỆN!`, "#ef4444");
+    showToast(`CẢNH BÁO: ${names[tier - 1] || "BOSS"} ĐÃ XUẤT HIỆN! (${Math.round(baseHp * mult).toLocaleString()} HP)`, "#ef4444");
 
     bosses.push({
         id: Date.now() + Math.random(),
         tier,
+        phase: 1,
         splitStage: 0,
         name: names[tier - 1] || `BOSS ${tier}`,
         x: player.x + 360,
         y: player.y,
         hp: baseHp * mult,
         maxHp: baseHp * mult,
-        speed: (90 + tier * 10) * offlineSpdMult,
-        radius: 36,
-        color: tier === 1 ? "#dc2626" : tier === 2 ? "#9333ea" : "#0284c7",
+        speed: baseSpd * offlineSpdMult,
+        radius,
+        color,
         shootTimer: 1.5,
         summonTimer: 3.0,
         dashCooldown: 1.0,
@@ -2890,13 +2941,35 @@ function spawnBoss(tier) {
         dashVx: 0,
         dashVy: 0,
         dashBulletTimer: 0,
+        // Biến riêng Pháo Đài Dị Giới (tier 4)
+        barrageTimer: 4.5,
+        barrageActive: 0,
+        barrageShotTick: 0,
+        shockwaveTimer: 7.0,
+        shockwaveWarn: 0,
+        turretWaveTimer: 12.0,
+        laserCycleTimer: 8.0,
+        // Biến riêng Ninja - Ảnh Sát (tier 5)
+        shurikenTimer: 3.5,
+        shurikenSpiralAngle: 0,
+        shadowSlashTimer: 5.5,
+        shadowSlashWarn: 0,
+        shadowSlashAngle: 0,
+        lightningPrisonTimer: 11.0,
+        cloneSkillTimer: 9.0,
+        phase2CloneTimer: 14.0,
+        stunTimer: 0,
         isClone: false
     });
 }
 
+
 function applyDamageToBoss(boss, damage) {
     if (!boss) return;
-      if (isOnline && !isRoomHost && socket) {
+    if (boss.tier === 5 && ninjaCloneMode && ninjaCloneMode.active) {
+        return;
+    }
+    if (isOnline && !isRoomHost && socket) {
         socket.emit("clientDamageBoss", { bossId: boss.id, damage });
         return;
     }
@@ -2906,8 +2979,17 @@ function applyDamageToBoss(boss, damage) {
 
     if (boss.hp <= 0) {
         recordMonsterKill("boss" + boss.tier);
+        if (boss.tier === 4) {
+            fortressTurrets.length = 0;
+            fortressLasers.length = 0;
+        } else if (boss.tier === 5) {
+            lightningWalls.length = 0;
+            ninjaClones.length = 0;
+            ninjaCloneMode = null;
+        }
         const idx = bosses.indexOf(boss);
         if (idx !== -1) bosses.splice(idx, 1);
+
 
 
         if (boss.tier === 3) {
@@ -3255,7 +3337,371 @@ function distanceToSegment(px, py, x1, y1, x2, y2) {
     return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
 }
 
+function updateBoss4Fortress(b, dx, dy, nx, ny, dist, dt) {
+    b.x += nx * b.speed * dt;
+    b.y += ny * b.speed * dt;
+
+    if (b.phase === 1 && b.hp <= b.maxHp * 0.5) {
+        b.phase = 2;
+        showToast("⚠️ PHÁO ĐÀI DỊ GIỚI: CƠN THỊNH NỘ KẺ GÁC CỔNG!", "#ef4444");
+        spawnFortressTurretWave(b);
+    }
+
+    if (player.alive && dist < 280 && dist > 10) {
+        const pullSpeed = (1 - dist / 280) * 190;
+        player.x -= nx * pullSpeed * dt;
+        player.y -= ny * pullSpeed * dt;
+    }
+
+    b.barrageTimer -= dt;
+    if (b.barrageTimer <= 0 && b.barrageActive <= 0) {
+        b.barrageTimer = 6.5;
+        b.barrageActive = 1.5;
+        b.barrageShotTick = 0;
+    }
+    if (b.barrageActive > 0) {
+        b.barrageActive -= dt;
+        b.barrageShotTick += dt;
+        while (b.barrageShotTick >= 1 / 30) {
+            b.barrageShotTick -= 1 / 30;
+            const aim = Math.atan2(dy, dx) + (Math.random() - 0.5) * 0.24;
+            enemyBullets.push({
+                x: b.x + Math.cos(aim) * (b.radius + 6),
+                y: b.y + Math.sin(aim) * (b.radius + 6),
+                vx: Math.cos(aim) * 420,
+                vy: Math.sin(aim) * 420,
+                radius: 6,
+                damage: b.phase === 2 ? 40 : 20,
+                life: 3.5,
+                color: "#38bdf8"
+            });
+        }
+    }
+
+    if (b.hp < b.maxHp * 0.6) {
+        if (b.shockwaveWarn > 0) {
+            b.shockwaveWarn -= dt;
+            if (b.shockwaveWarn <= 0) {
+                sfx.bossSpawn();
+                explosions.push({ x: b.x, y: b.y, radius: 280, timer: 0.45, maxTimer: 0.45, type: "bomb" });
+                if (player.alive && dist <= 280) {
+                    damagePlayer(b.phase === 2 ? 40 : 25);
+                    player.x -= nx * 110;
+                    player.y -= ny * 110;
+                }
+                for (let k = 0; k < 16; k++) {
+                    const a = (Math.PI * 2 * k) / 16;
+                    enemyBullets.push({
+                        x: b.x, y: b.y,
+                        vx: Math.cos(a) * 320, vy: Math.sin(a) * 320,
+                        radius: 6, damage: 20, life: 1.8, color: "#38bdf8"
+                    });
+                }
+            }
+        } else {
+            b.shockwaveTimer -= dt;
+            if (b.shockwaveTimer <= 0) {
+                b.shockwaveTimer = 6.0;
+                b.shockwaveWarn = 1.0;
+                addFloatingText(b.x, b.y - b.radius - 14, "⚠️ NỔ XUNG KÍCH!", "#38bdf8");
+            }
+        }
+    }
+
+    if (b.phase === 2) {
+        b.turretWaveTimer -= dt;
+        if (b.turretWaveTimer <= 0) {
+            b.turretWaveTimer = 14.0;
+            if (fortressTurrets.length === 0) spawnFortressTurretWave(b);
+        }
+        b.laserCycleTimer -= dt;
+        if (b.laserCycleTimer <= 0 && fortressTurrets.length > 0) {
+            b.laserCycleTimer = 8.5;
+            sfx.sansLaser();
+            fortressTurrets.forEach((tr) => {
+                fortressLasers.push({
+                    x: tr.x, y: tr.y,
+                    angle: Math.atan2(player.y - tr.y, player.x - tr.x),
+                    warnTimer: 1.2, fireTimer: 1.1, dmgTick: 0
+                });
+            });
+            showToast("⚠️ Ụ PHÁO ĐANG TỤ NĂNG LƯỢNG LASER!", "#f97316");
+        }
+    }
+}
+
+function updateBoss5Ninja(b, dx, dy, nx, ny, dt) {
+    if (b.stunTimer > 0) {
+        b.stunTimer -= dt;
+        return;
+    }
+
+    if (b.phase === 1 && b.hp <= b.maxHp * 0.5) {
+        b.phase = 2;
+        showToast("⚠️ NINJA – ẢNH SÁT: ẢNH PHÂN THÂN LIÊN HOÀN!", "#c084fc");
+        startNinjaPhase2Clones(b);
+    }
+
+    if (ninjaCloneMode && ninjaCloneMode.active) return;
+
+    b.x += nx * b.speed * dt;
+    b.y += ny * b.speed * dt;
+
+    b.shurikenTimer -= dt;
+    if (b.shurikenTimer <= 0) {
+        b.shurikenTimer = 4.2;
+        b.shurikenSpiralAngle += 0.45;
+        for (let k = 0; k < 16; k++) {
+            const a = b.shurikenSpiralAngle + (Math.PI * 2 * k) / 16;
+            enemyBullets.push({
+                x: b.x + Math.cos(a) * b.radius,
+                y: b.y + Math.sin(a) * b.radius,
+                vx: Math.cos(a) * 340, vy: Math.sin(a) * 340,
+                radius: 7, damage: b.phase === 2 ? 40 : 30, life: 3.8, color: "#e2e8f0"
+            });
+        }
+    }
+
+    if (b.shadowSlashWarn > 0) {
+        b.shadowSlashWarn -= dt;
+        if (b.shadowSlashWarn <= 0) {
+            sfx.clickSlash();
+            for (let s = 0; s < 10; s++) {
+                const off = s * 24;
+                const spread = (Math.random() - 0.5) * 0.05;
+                enemyBullets.push({
+                    x: b.x - Math.cos(b.shadowSlashAngle) * off,
+                    y: b.y - Math.sin(b.shadowSlashAngle) * off,
+                    vx: Math.cos(b.shadowSlashAngle + spread) * 640,
+                    vy: Math.sin(b.shadowSlashAngle + spread) * 640,
+                    radius: 7, damage: b.phase === 2 ? 40 : 30, life: 2.5, color: "#c084fc"
+                });
+            }
+        }
+    } else {
+        b.shadowSlashTimer -= dt;
+        if (b.shadowSlashTimer <= 0 && player.alive) {
+            b.shadowSlashTimer = 6.5;
+            b.shadowSlashWarn = 1.0;
+            b.shadowSlashAngle = Math.atan2(dy, dx);
+        }
+    }
+
+    b.lightningPrisonTimer -= dt;
+    if (b.lightningPrisonTimer <= 0 && player.alive) {
+        b.lightningPrisonTimer = 13.0;
+        spawnNinjaLightningPrison(player.x, player.y, b.phase === 2 ? 40 : 30);
+        showToast("⚡ LÔI THUẬT: LÔI NGỤC KHÓA THẾ!", "#38bdf8");
+    }
+
+    b.cloneSkillTimer -= dt;
+    if (b.cloneSkillTimer <= 0 && player.alive) {
+        b.cloneSkillTimer = 11.0;
+        spawnNinjaPhase1Clones(b);
+    }
+
+    if (b.phase === 2) {
+        b.phase2CloneTimer -= dt;
+        if (b.phase2CloneTimer <= 0) {
+            b.phase2CloneTimer = 16.0;
+            startNinjaPhase2Clones(b);
+        }
+    }
+}
+
+function spawnFortressTurretWave(boss) {
+    fortressTurrets.length = 0;
+    for (let i = 0; i < 6; i++) {
+        const ang = (Math.PI * 2 * i) / 6;
+        fortressTurrets.push({
+            id: Date.now() + Math.random() + i,
+            x: boss.x + Math.cos(ang) * 230,
+            y: boss.y + Math.sin(ang) * 230,
+            radius: 22, hp: 200, maxHp: 200, shootTimer: 0.4 + i * 0.15
+        });
+    }
+}
+
+function spawnNinjaLightningPrison(cx, cy, dmg) {
+    lightningWalls.length = 0;
+    const s = 210;
+    [
+        { x1: cx - s, y1: cy - s, x2: cx + s, y2: cy - s },
+        { x1: cx + s, y1: cy - s, x2: cx + s, y2: cy + s },
+        { x1: cx + s, y1: cy + s, x2: cx - s, y2: cy + s },
+        { x1: cx - s, y1: cy + s, x2: cx - s, y2: cy - s },
+        { x1: cx - s, y1: cy, x2: cx + s, y2: cy },
+        { x1: cx, y1: cy - s, x2: cx, y2: cy + s }
+    ].forEach((seg) => {
+        lightningWalls.push({ ...seg, warnTimer: 1.0, activeTimer: 4.5, damage: dmg });
+    });
+}
+
+function spawnNinjaPhase1Clones(boss) {
+    ninjaClones.length = 0;
+    const behindAng = Math.random() * Math.PI * 2;
+    boss.x = player.x + Math.cos(behindAng) * 165;
+    boss.y = player.y + Math.sin(behindAng) * 165;
+
+    for (let i = 0; i < 3; i++) {
+        const ang = (Math.PI * 2 * i) / 3 + 0.5;
+        ninjaClones.push({
+            id: Date.now() + Math.random() + i,
+            x: player.x + Math.cos(ang) * 190,
+            y: player.y + Math.sin(ang) * 190,
+            radius: boss.radius, hp: 150, maxHp: 150, speed: 145,
+            shootTimer: 1.0 + i * 0.4, damage: 30, isPhase2Clone: false, isReal: false
+        });
+    }
+}
+
+function startNinjaPhase2Clones(boss) {
+    ninjaClones.length = 0;
+    const realIndex = Math.floor(Math.random() * 5);
+    ninjaCloneMode = { active: true, bossId: boss.id, timer: 10.0, realIndex };
+
+    for (let i = 0; i < 5; i++) {
+        const ang = (Math.PI * 2 * i) / 5;
+        ninjaClones.push({
+            id: Date.now() + Math.random() + i,
+            x: player.x + Math.cos(ang) * 230,
+            y: player.y + Math.sin(ang) * 230,
+            radius: boss.radius, hp: 99999, maxHp: 99999, speed: 155,
+            shootTimer: 1.2 + i * 0.25, damage: 40, isPhase2Clone: true, isReal: i === realIndex
+        });
+    }
+}
+
+function handleNinjaPhase2CloneHit(clone) {
+    if (!ninjaCloneMode || !ninjaCloneMode.active) return;
+    const boss = bosses.find((b) => b.id === ninjaCloneMode.bossId);
+    if (!boss) {
+        ninjaCloneMode = null;
+        ninjaClones.length = 0;
+        return;
+    }
+
+    if (clone.isReal) {
+        ninjaCloneMode = null;
+        ninjaClones.length = 0;
+        boss.x = clone.x;
+        boss.y = clone.y;
+        boss.stunTimer = 2.0;
+        addFloatingText(boss.x, boss.y - 45, "PHÁ VỠ PHÂN THÂN! (CHOÁNG 2s)", "#22c55e");
+        showToast("Đã tìm ra bản thể thật! Ninja bị choáng 2 giây!", "#22c55e");
+    } else {
+        addFloatingText(clone.x, clone.y - 30, "BÓNG GIẢ PHÁT NỔ!", "#ef4444");
+        if (player.alive && Math.hypot(player.x - clone.x, player.y - clone.y) <= 165) {
+            damagePlayer(30);
+        }
+        ninjaClones.forEach((c) => {
+            const a = Math.random() * Math.PI * 2;
+            c.x = player.x + Math.cos(a) * 220;
+            c.y = player.y + Math.sin(a) * 220;
+        });
+    }
+}
+
+function updateFortressAndNinjaEntities(dt) {
+    if (activeEffects.timestop > 0) return;
+
+    for (let i = fortressTurrets.length - 1; i >= 0; i--) {
+        const tr = fortressTurrets[i];
+        tr.shootTimer -= dt;
+        if (tr.shootTimer <= 0 && player.alive) {
+            tr.shootTimer = 1.6;
+            const aim = Math.atan2(player.y - tr.y, player.x - tr.x);
+            enemyBullets.push({
+                x: tr.x, y: tr.y,
+                vx: Math.cos(aim) * 350, vy: Math.sin(aim) * 350,
+                radius: 6, damage: 30, life: 3.5, color: "#f97316"
+            });
+        }
+    }
+
+    for (let i = fortressLasers.length - 1; i >= 0; i--) {
+        const lz = fortressLasers[i];
+        if (lz.warnTimer > 0) {
+            lz.warnTimer -= dt;
+            continue;
+        }
+        lz.fireTimer -= dt;
+        lz.dmgTick = (lz.dmgTick || 0) + dt;
+        if (lz.dmgTick >= 0.1) {
+            lz.dmgTick = 0;
+            const endX = lz.x + Math.cos(lz.angle) * 1400;
+            const endY = lz.y + Math.sin(lz.angle) * 1400;
+            if (player.alive && distanceToSegment(player.x, player.y, lz.x, lz.y, endX, endY) <= player.radius + 14) {
+                player.invuln = 0;
+                damagePlayer(30);
+            }
+        }
+        if (lz.fireTimer <= 0) fortressLasers.splice(i, 1);
+    }
+
+    for (let i = lightningWalls.length - 1; i >= 0; i--) {
+        const lw = lightningWalls[i];
+        if (lw.warnTimer > 0) {
+            lw.warnTimer -= dt;
+            continue;
+        }
+        lw.activeTimer -= dt;
+        if (player.alive && distanceToSegment(player.x, player.y, lw.x1, lw.y1, lw.x2, lw.y2) <= player.radius + 8) {
+            damagePlayer(lw.damage);
+        }
+        if (lw.activeTimer <= 0) lightningWalls.splice(i, 1);
+    }
+
+    if (ninjaCloneMode && ninjaCloneMode.active) {
+        ninjaCloneMode.timer -= dt;
+        if (ninjaCloneMode.timer <= 0) {
+            const boss = bosses.find((b) => b.id === ninjaCloneMode.bossId);
+            if (boss && player.alive) {
+                showToast("⚠️ HẾT THỜI GIAN! LIÊN HOÀN ẢNH TRẢM!", "#ef4444");
+                ninjaClones.forEach((cl) => {
+                    const a = Math.atan2(player.y - cl.y, player.x - cl.x);
+                    for (let s = 0; s < 3; s++) {
+                        enemyBullets.push({
+                            x: cl.x, y: cl.y,
+                            vx: Math.cos(a + (s - 1) * 0.12) * 580,
+                            vy: Math.sin(a + (s - 1) * 0.12) * 580,
+                            radius: 7, damage: 40, life: 2.5, color: "#f43f5e"
+                        });
+                    }
+                });
+                if (ninjaClones[0]) {
+                    boss.x = ninjaClones[0].x;
+                    boss.y = ninjaClones[0].y;
+                }
+            }
+            ninjaCloneMode = null;
+            ninjaClones.length = 0;
+        }
+    }
+
+    for (let i = ninjaClones.length - 1; i >= 0; i--) {
+        const cl = ninjaClones[i];
+        if (!player.alive) continue;
+        const ang = Math.atan2(player.y - cl.y, player.x - cl.x);
+        cl.x += Math.cos(ang) * cl.speed * dt;
+        cl.y += Math.sin(ang) * cl.speed * dt;
+        cl.shootTimer -= dt;
+        if (cl.shootTimer <= 0) {
+            cl.shootTimer = 2.0;
+            enemyBullets.push({
+                x: cl.x, y: cl.y,
+                vx: Math.cos(ang) * 390, vy: Math.sin(ang) * 390,
+                radius: 6, damage: cl.damage, life: 3.0, color: "#a855f7"
+            });
+        }
+    }
+}
+
 function updateSansBoss(dt) {
+
+
+
+
     if (!sansBoss || !sansArena) return;
 
     sansBoss.dodgeStateTimer -= dt;
@@ -4137,26 +4583,64 @@ function updateBullets(dt) {
             if (e.dead || e.ghostInvisible) continue;
             if (!b.infiniteBounce && b.hitIds.has(e.id)) continue;
 
-            if (Math.hypot(b.x - e.x, b.y - e.y) <= b.radius + e.radius) {
-                const blockedByDefTower = e.type !== "def_tower" && enemies.some((dtow) => !dtow.dead && dtow.type === "def_tower" && Math.hypot(dtow.x - e.x, dtow.y - e.y) <= 500);
-                if (blockedByDefTower) {
-                    addFloatingText(e.x, e.y - e.radius - 8, "CHẮN DAME!", "#38bdf8");
-                    b.hitIds.add(e.id);
-                    hitSomething = true;
-                    break;
-                }
-
+              if (Math.hypot(b.x - e.x, b.y - e.y) <= b.radius + e.radius) {
                 if (b.freeze) e.slowTimer = 2.5;
                 applyDamageToEnemy(e, b.damage, b.poison);
                 b.hitIds.add(e.id);
                 hitSomething = true;
                 break;
             }
+
+        }
+
+        // 1b. Va chạm Ụ Pháo Vệ Tinh (Pháo Đài Dị Giới)
+        if (!hitSomething) {
+            for (let tIdx = fortressTurrets.length - 1; tIdx >= 0; tIdx--) {
+                const tr = fortressTurrets[tIdx];
+                if (!b.infiniteBounce && b.hitIds.has(tr.id)) continue;
+                if (Math.hypot(b.x - tr.x, b.y - tr.y) <= b.radius + tr.radius) {
+                    tr.hp -= b.damage;
+                    sfx.hit();
+                    addFloatingText(tr.x, tr.y - 18, `-${Math.round(b.damage * 100) / 100}`, "#38bdf8");
+                    if (tr.hp <= 0) {
+                        addFloatingText(tr.x, tr.y - 26, "PHÁ HỦY Ụ PHÁO!", "#22c55e");
+                        fortressTurrets.splice(tIdx, 1);
+                    }
+                    b.hitIds.add(tr.id);
+                    hitSomething = true;
+                    break;
+                }
+            }
+        }
+
+        // 1c. Va chạm Bóng Phân Thân Ninja
+        if (!hitSomething) {
+            for (let cIdx = ninjaClones.length - 1; cIdx >= 0; cIdx--) {
+                const cl = ninjaClones[cIdx];
+                if (!b.infiniteBounce && b.hitIds.has(cl.id)) continue;
+                if (Math.hypot(b.x - cl.x, b.y - cl.y) <= b.radius + cl.radius) {
+                    if (cl.isPhase2Clone) {
+                        handleNinjaPhase2CloneHit(cl);
+                    } else {
+                        cl.hp -= b.damage;
+                        sfx.hit();
+                        addFloatingText(cl.x, cl.y - 18, `-${Math.round(b.damage * 100) / 100}`, "#c084fc");
+                        if (cl.hp <= 0) {
+                            addFloatingText(cl.x, cl.y - 26, "TAN BIẾN!", "#a855f7");
+                            ninjaClones.splice(cIdx, 1);
+                        }
+                    }
+                    b.hitIds.add(cl.id);
+                    hitSomething = true;
+                    break;
+                }
+            }
         }
 
         // 2. Va chạm Boss thường
         if (!hitSomething) {
             for (let j = bosses.length - 1; j >= 0; j--) {
+
                 const boss = bosses[j];
                 if (!b.infiniteBounce && b.hitIds.has(boss.id)) continue;
                 if (Math.hypot(b.x - boss.x, b.y - boss.y) <= b.radius + boss.radius) {
@@ -4841,8 +5325,8 @@ function updateBosses(dt) {
                 b.y += ny * b.speed * dt;
             }
         }
-        // === BOSS 3 & TOÀN BỘ BẢN SAO: Đuổi theo & triệu hồi summoner mỗi 3s ===
-        else {
+        // === BOSS 3 & TOÀN BỘ BẢN SAO ===
+        else if (b.tier === 3) {
             b.summonTimer = (b.summonTimer ?? 3.0) - dt;
             if (b.summonTimer <= 0) {
                 b.summonTimer = 3.0;
@@ -4851,32 +5335,45 @@ function updateBosses(dt) {
             b.x += nx * b.speed * dt;
             b.y += ny * b.speed * dt;
         }
-
-        // Bắn đạn vòng tròn định kỳ (Boss 2 giữ nguyên 10 viên mỗi 1.6s)
-        b.shootTimer -= dt;
-        if (b.shootTimer <= 0) {
-            b.shootTimer = 1.6;
-            const count = b.tier === 1 ? 8 : b.tier === 2 ? 10 : 12;
-            for (let k = 0; k < count; k++) {
-                const ang = (Math.PI * 2 * k) / count + elapsedTime;
-                enemyBullets.push({
-                    x: b.x,
-                    y: b.y,
-                    vx: Math.cos(ang) * 240,
-                    vy: Math.sin(ang) * 240,
-                    radius: 6,
-                    damage: 10,
-                    life: 3.5,
-                    color: b.color
-                });
+        // === BOSS 4: PHÁO ĐÀI DỊ GIỚI ===
+        else if (b.tier === 4) {
+            updateBoss4Fortress(b, dx, dy, nx, ny, dist, dt);
+        }
+        // === BOSS 5: NINJA – ẢNH SÁT ===
+        else if (b.tier === 5) {
+            updateBoss5Ninja(b, dx, dy, nx, ny, dt);
+        }
+        // Bắn đạn vòng tròn định kỳ (chỉ dành cho Boss 1-3)
+        if (b.tier <= 3) {
+            b.shootTimer -= dt;
+            if (b.shootTimer <= 0) {
+                b.shootTimer = 1.6;
+                const count = b.tier === 1 ? 8 : b.tier === 2 ? 10 : 12;
+                for (let k = 0; k < count; k++) {
+                    const ang = (Math.PI * 2 * k) / count + elapsedTime;
+                    enemyBullets.push({
+                        x: b.x,
+                        y: b.y,
+                        vx: Math.cos(ang) * 240,
+                        vy: Math.sin(ang) * 240,
+                        radius: 6,
+                        damage: 10,
+                        life: 3.5,
+                        color: b.color
+                    });
+                }
             }
         }
 
-        if (player.alive && dist <= b.radius + player.radius) {
-            damagePlayer(20);
+        const ninjaHidden = b.tier === 5 && ninjaCloneMode && ninjaCloneMode.active;
+        if (!ninjaHidden && player.alive && dist <= b.radius + player.radius) {
+            damagePlayer(b.tier >= 4 ? 30 : 20);
         }
     }
+
+    updateFortressAndNinjaEntities(dt);
 }
+
 
 let spawnTimer = 0;
 let weaknessSpawnTimer = 0;
@@ -5684,7 +6181,34 @@ function drawDetailedEnemy(e) {
 
 
 function drawDetailedBoss(b) {
+    if (b.tier === 5 && ninjaCloneMode && ninjaCloneMode.active) return;
+
+    if (b.tier === 4 && b.shockwaveWarn > 0) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, 280, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(56, 189, 248, 0.14)";
+        ctx.fill();
+        ctx.strokeStyle = "#38bdf8";
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        ctx.restore();
+    }
+
+    if (b.tier === 5 && b.shadowSlashWarn > 0) {
+        ctx.save();
+        ctx.strokeStyle = "rgba(192, 132, 252, 0.9)";
+        ctx.lineWidth = 5;
+        ctx.setLineDash([12, 8]);
+        ctx.beginPath();
+        ctx.moveTo(b.x, b.y);
+        ctx.lineTo(b.x + Math.cos(b.shadowSlashAngle) * 900, b.y + Math.sin(b.shadowSlashAngle) * 900);
+        ctx.stroke();
+        ctx.restore();
+    }
+
     if (b.tier === 1 && b.chargeTimer > 0) {
+
         ctx.save();
         ctx.strokeStyle = "rgba(239, 68, 68, 0.75)";
         ctx.lineWidth = 4;
@@ -5736,15 +6260,41 @@ function drawDetailedBoss(b) {
         ctx.lineWidth = 4;
         ctx.strokeStyle = "#f3e8ff";
         ctx.stroke();
-    } else {
-        // BOSS 3: Chúa Tể Phân Thân Xanh Băng Thoi 4 Cánh
+    } else if (b.tier === 3) {
         drawPolygon(4, b.radius * 1.18, Math.PI / 4);
         ctx.fillStyle = "#0284c7";
         ctx.fill();
         ctx.lineWidth = 4;
         ctx.strokeStyle = "#bae6fd";
         ctx.stroke();
+    } else if (b.tier === 4) {
+        ctx.save();
+        ctx.rotate(elapsedTime * 0.45);
+        drawPolygon(8, b.radius, Math.PI / 8);
+        ctx.fillStyle = "#0f172a";
+        ctx.fill();
+        ctx.lineWidth = 5;
+        ctx.strokeStyle = b.phase === 2 ? "#f97316" : "#38bdf8";
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.beginPath();
+        ctx.arc(0, 0, b.radius * 0.45, 0, Math.PI * 2);
+        ctx.fillStyle = b.phase === 2 ? "#ef4444" : "#0284c7";
+        ctx.fill();
+    } else {
+        ctx.beginPath();
+        ctx.arc(0, 0, b.radius, 0, Math.PI * 2);
+        ctx.fillStyle = "#090d16";
+        ctx.fill();
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = "#a855f7";
+        ctx.stroke();
+
+        ctx.fillStyle = "#dc2626";
+        ctx.fillRect(-b.radius * 0.85, -14, b.radius * 1.7, 9);
     }
+
 
     // Vương miện vàng nổi bật trên đỉnh
     ctx.fillStyle = "#facc15";
@@ -5776,7 +6326,84 @@ function drawDetailedBoss(b) {
     ctx.restore();
 }
 
+function drawFortressAndNinjaEntities() {
+    for (const tr of fortressTurrets) {
+        ctx.beginPath();
+        ctx.arc(tr.x, tr.y, tr.radius, 0, Math.PI * 2);
+        ctx.fillStyle = "#1e293b";
+        ctx.fill();
+        ctx.lineWidth = 3.5;
+        ctx.strokeStyle = "#f97316";
+        ctx.stroke();
+
+        const pct = Math.max(0, tr.hp / tr.maxHp);
+        ctx.fillStyle = "rgba(0,0,0,0.75)";
+        ctx.fillRect(tr.x - 24, tr.y - tr.radius - 11, 48, 5);
+        ctx.fillStyle = "#38bdf8";
+        ctx.fillRect(tr.x - 24, tr.y - tr.radius - 11, 48 * pct, 5);
+    }
+
+    for (const lz of fortressLasers) {
+        const endX = lz.x + Math.cos(lz.angle) * 1400;
+        const endY = lz.y + Math.sin(lz.angle) * 1400;
+        ctx.save();
+        if (lz.warnTimer > 0) {
+            ctx.strokeStyle = "rgba(251, 146, 60, 0.7)";
+            ctx.lineWidth = 3;
+            ctx.setLineDash([10, 10]);
+        } else {
+            ctx.strokeStyle = "#ef4444";
+            ctx.lineWidth = 24;
+            ctx.shadowColor = "#f97316";
+            ctx.shadowBlur = 18;
+        }
+        ctx.beginPath();
+        ctx.moveTo(lz.x, lz.y);
+        ctx.lineTo(endX, endY);
+        ctx.stroke();
+
+        if (lz.warnTimer <= 0) {
+            ctx.strokeStyle = "#fef08a";
+            ctx.lineWidth = 8;
+            ctx.beginPath();
+            ctx.moveTo(lz.x, lz.y);
+            ctx.lineTo(endX, endY);
+            ctx.stroke();
+        }
+        ctx.restore();
+    }
+
+    for (const lw of lightningWalls) {
+        ctx.save();
+        ctx.strokeStyle = lw.warnTimer > 0 ? "rgba(56, 189, 248, 0.45)" : "#38bdf8";
+        ctx.lineWidth = lw.warnTimer > 0 ? 3 : 8;
+        if (lw.warnTimer > 0) ctx.setLineDash([8, 8]);
+        ctx.beginPath();
+        ctx.moveTo(lw.x1, lw.y1);
+        ctx.lineTo(lw.x2, lw.y2);
+        ctx.stroke();
+        ctx.restore();
+    }
+
+    for (const cl of ninjaClones) {
+        ctx.save();
+        ctx.globalAlpha = 0.85;
+        ctx.beginPath();
+        ctx.arc(cl.x, cl.y, cl.radius, 0, Math.PI * 2);
+        ctx.fillStyle = "#1e1b4b";
+        ctx.fill();
+        ctx.lineWidth = 3.5;
+        ctx.strokeStyle = "#c084fc";
+        ctx.stroke();
+
+        ctx.fillStyle = "#dc2626";
+        ctx.fillRect(cl.x - cl.radius * 0.8, cl.y - 12, cl.radius * 1.6, 8);
+        ctx.restore();
+    }
+}
+
 function drawDetailedSans() {
+
     if (!sansBoss) return;
 
     // 1. Tia Laser Gaster Blaster / Laser chéo
@@ -6342,11 +6969,12 @@ function drawWorld() {
         drawDetailedEnemy(e);
     }
 
-    // Boss 1-3 & Boss Sans
     for (const b of bosses) {
         drawDetailedBoss(b);
     }
+    drawFortressAndNinjaEntities();
     drawDetailedSans();
+
 
     // Đồng đội Online & Người chơi chính
     for (const pid of Object.keys(remotePlayers)) {
@@ -6988,6 +7616,12 @@ function resetGame() {
     lightningFX.length = 0;
     witchMarks.length = 0;
     reaperSlashes.length = 0;
+    fortressTurrets.length = 0;
+    fortressLasers.length = 0;
+    lightningWalls.length = 0;
+    ninjaClones.length = 0;
+    ninjaCloneMode = null;
+
 
 
     freezeBot = null;
@@ -8035,7 +8669,7 @@ const MONSTER_CODEX_DATA = [
         speed: "0",
         dmg: "0",
         spawnAt: "Từ 3.100 điểm",
-        skills: "Tạo vùng bảo vệ bán kính 500px giúp mọi quái bên trong miễn nhiễm sát thương cho đến khi tháp bị phá hủy."
+          skills: "Tạo vùng bảo vệ bán kính 500px, chịu toàn bộ sát thương thay cho các quái bên trong (không chịu thay cho tháp phòng thủ khác; nếu đứng trong vùng nhiều tháp thì sát thương chia đều)."
     },
     {
         id: "wolf",
@@ -8129,7 +8763,7 @@ const MONSTER_CODEX_DATA = [
         id: "sans",
         category: "boss",
         tier: 4,
-        name: "SANS (Trùm Cuối)",
+        name: "SANS (Boss Đặc Biệt)",
         color: "#38bdf8",
         radius: 24,
         hp: "5000",
@@ -8137,8 +8771,35 @@ const MONSTER_CODEX_DATA = [
         dmg: "10",
         spawnAt: "Mốc 10.000 điểm",
         skills: "• Giữ người chơi trong đấu trường 4 cạnh và có khả năng né đạn (MISS).<br>• Tung 7 chiêu thức: Xương bay, Tường xương, Laser Gaster Blaster, Laser chéo, Blue Soul đổi trọng lực, Xoắn ốc tâm đấu trường & Combo cuối."
+    },
+    {
+        id: "boss4",
+        category: "boss",
+        tier: 5,
+        name: "Pháo Đài Dị Giới",
+        color: "#38bdf8",
+        radius: 28,
+        hp: "50.000 (2 Giai Đoạn)",
+        speed: "100",
+        dmg: "20 - 40 (Laser 30 / 0,1s)",
+        spawnAt: "Mốc 13.500 điểm",
+        skills: "• <b>Giai đoạn 1:</b> Trọng Trường Đảo Ngược hút người chơi lại gần; Càn Quét Liên Hoàn 30 phát/giây; Nổ Xung Kích diện rộng khi máu thấp.<br>• <b>Giai đoạn 2 (&lt;50% HP):</b> Triệu hồi 6 ụ pháo vệ tinh (200 HP) tự động bắn và đồng loạt khai hỏa tia Laser hủy diệt."
+    },
+    {
+        id: "boss5",
+        category: "boss",
+        tier: 6,
+        name: "Ninja – Ảnh Sát",
+        color: "#a855f7",
+        radius: 24,
+        hp: "60.000 (2 Giai Đoạn)",
+        speed: "160",
+        dmg: "30 - 40",
+        spawnAt: "Mốc 17.500 điểm",
+        skills: "• <b>Giai đoạn 1:</b> Bão Phi Tiêu xoáy ốc 360°; Vô Ảnh Trảm nhắm bắn 10 tia kiếm khí; Lôi Ngục Khóa Thế tạo lồng sét & lưới điện; Thế Thân Tỏa Bóng (3 bóng giả 150 HP).<br>• <b>Giai đoạn 2 (&lt;50% HP):</b> Ảnh Phân Thân Liên Hoàn tạo 5 bản thể — chỉ 1 bản thể thật!"
     }
 ];
+
 
 
 let killedMonsterRecords = JSON.parse(localStorage.getItem("ksvd_monster_codex") || "{}");
@@ -8215,9 +8876,50 @@ function renderCodexPreviewCanvas(canvasEl, item) {
         return;
     }
 
+    if (item.id === "boss4") {
+        const r = 24;
+        c.beginPath();
+        for (let i = 0; i < 8; i++) {
+            const a = Math.PI / 8 + (Math.PI * 2 * i) / 8;
+            if (i === 0) c.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+            else c.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+        }
+        c.closePath();
+        c.fillStyle = "#0f172a";
+        c.fill();
+        c.lineWidth = 3;
+        c.strokeStyle = "#38bdf8";
+        c.stroke();
+        c.beginPath();
+        c.arc(0, 0, 9, 0, Math.PI * 2);
+        c.fillStyle = "#ef4444";
+        c.fill();
+        c.restore();
+        return;
+    }
+
+    if (item.id === "boss5") {
+        const r = 20;
+        c.beginPath();
+        c.arc(0, 0, r, 0, Math.PI * 2);
+        c.fillStyle = "#090d16";
+        c.fill();
+        c.lineWidth = 3;
+        c.strokeStyle = "#a855f7";
+        c.stroke();
+        c.fillStyle = "#dc2626";
+        c.fillRect(-r * 0.85, -8, r * 1.7, 5);
+        c.fillStyle = "#f43f5e";
+        c.fillRect(-10, -1, 7, 3);
+        c.fillRect(3, -1, 7, 3);
+        c.restore();
+        return;
+    }
+
     if (item.category === "boss") {
         const r = item.radius;
         if (item.tier === 1) {
+
             c.fillStyle = "#991b1b";
             c.beginPath();
             c.moveTo(-14, -r + 5);
@@ -8579,8 +9281,7 @@ function initMonsterCodexUI() {
             </div>
             <div style="display:flex;gap:8px;padding:10px 16px;background:#0f172a;border-bottom:1px solid #1e293b;">
                 <button id="tabCodexMonster" style="flex:1;padding:9px;border:1px solid #38bdf8;border-radius:8px;font-weight:700;cursor:pointer;font-size:14px;">👾 QUÁI VẬT</button>
-                <button id="tabCodexBoss" style="flex:1;padding:9px;border:1px solid #ef4444;border-radius:8px;font-weight:700;cursor:pointer;font-size:14px;">👑 BOSS (4)</button>
-            </div>
+                <button id="tabCodexBoss" style="flex:1;padding:9px;border:1px solid #ef4444;border-radius:8px;font-weight:700;cursor:pointer;font-size:14px;">👑 BOSS (6)</button>
             <div id="monsterCodexList" style="padding:14px;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:12px;"></div>
         </div>
 
