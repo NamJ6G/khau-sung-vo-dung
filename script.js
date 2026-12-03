@@ -1421,6 +1421,8 @@ function updateSlots() {
 }
 
 function renderSkillChoices(excludeIds = []) {
+    if (activeEffects.curseSealTimer > 0) return false;
+
     const ownedPassives = getOwnedPassiveIds();
     const ownedActives = getOwnedActiveIds();
     const maxPassives = getMaxPassiveSlots();
@@ -1429,8 +1431,10 @@ function renderSkillChoices(excludeIds = []) {
     const pool = [];
 
     PASSIVE_SKILLS.forEach((s) => {
+        if (s.id === "devil_pact" && devilPactBlocked) return;
         const lvl = skillLevels[s.id] || 0;
-        if (lvl >= 3) return;
+        const maxLvl = s.maxLevel || 3;
+        if (lvl >= maxLvl) return;
         if (lvl === 0 && ownedPassives.length >= maxPassives) return;
         pool.push(s);
     });
@@ -1463,6 +1467,22 @@ function renderSkillChoices(excludeIds = []) {
             <div class="skill-name">${skill.name}</div>
             <div class="skill-desc">${skill.desc[nextLvl - 1]}</div>
         `;
+
+        if (skill.id === "devil_pact") {
+            const blockBtn = document.createElement("button");
+            blockBtn.className = "block-pact-btn";
+            blockBtn.textContent = "🚫 Chặn (Không bao giờ xuất hiện)";
+            blockBtn.onclick = (ev) => {
+                ev.stopPropagation();
+                devilPactBlocked = true;
+                showToast("Đã chặn vĩnh viễn Giao kèo với quỷ!", "#ef4444");
+                if (!renderSkillChoices(currentShownIds)) {
+                    closeSkillScreen();
+                }
+            };
+            card.appendChild(blockBtn);
+        }
+
         card.onclick = () => chooseSkill(skill);
         skillCardsEl.appendChild(card);
     });
@@ -1494,42 +1514,48 @@ function renderSkillChoices(excludeIds = []) {
 }
 
 function openSkillScreen() {
-    if (bosses.length > 0 || sansBoss) return;
+    if (bosses.length > 0 || sansBoss || activeEffects.curseSealTimer > 0) {
+        pendingSkillChoices += 1;
+        return;
+    }
     if (!renderSkillChoices([])) return;
 
     gamePaused = true;
     skillScreen.classList.remove("hidden");
 }
 
-
 function chooseSkill(skill) {
+    if (activeEffects.curseSealTimer > 0) return;
     sfx.skill();
     const prevLvl = skillLevels[skill.id] || 0;
-    const newLvl = Math.min(3, prevLvl + 1);
+    const maxLvl = skill.maxLevel || 3;
+    const newLvl = Math.min(maxLvl, prevLvl + 1);
     skillLevels[skill.id] = newLvl;
 
     if (skill.type === "Chủ động" && !activeStates[skill.id]) {
         activeStates[skill.id] = { cooldown: 0, maxCooldown: 10 };
     }
 
-    // Xử lý hiệu ứng tức thì khi nâng cấp kỹ năng
-    if (skill.id === "maxhp") {
-        if (newLvl === 1) {
-            player.maxHp += 30;
-            player.hp = player.maxHp;
-        }
+    if (skill.id === "maxhp" && newLvl === 1) {
+        player.maxHp += 30;
+        player.hp = player.maxHp;
     }
 
-    if (skill.id === "sacrifice") {
-        if (newLvl === 1) {
-            player.hp = Math.max(0.5, player.hp * 0.5);
-        } else if (newLvl === 2) {
-            player.maxHp = Math.max(1, Math.floor(player.maxHp * 0.5));
-            player.hp = Math.min(player.hp, player.maxHp);
-        } else if (newLvl === 3) {
-            player.maxHp = 1;
-            player.hp = 1;
-        }
+    if (skill.id === "devil_pact" && prevLvl === 0) {
+        const extraHp = player.maxHp;
+        player.maxHp += extraHp;
+        player.hp = Math.min(player.maxHp, player.hp + extraHp);
+
+        const extraEnergy = player.maxEnergy;
+        player.maxEnergy += extraEnergy;
+        player.energy = Math.min(player.maxEnergy, player.energy + extraEnergy);
+        showToast("Giao kèo với quỷ: x2 Máu, Tốc độ, Hồi máu, Năng lượng — Quái x2!", "#ef4444");
+    }
+
+    if (skill.id === "iron_body") {
+        const hpGain = newLvl === 3 ? 2 : 1;
+        player.maxHp += hpGain;
+        player.hp = Math.min(player.maxHp, player.hp + hpGain);
     }
 
     if (skill.id === "dash") {
@@ -1545,9 +1571,9 @@ function chooseSkill(skill) {
     }
 
     updateSlots();
-
     closeSkillScreen();
 }
+
 
 function resumeGameIfNoModals() {
     if (
@@ -1571,36 +1597,66 @@ function closeSkillScreen() {
 
 skipSkillBtn.addEventListener("click", closeSkillScreen);
 
+function getEffectiveSkillLevel(id) {
+    if (activeEffects.curseSealTimer > 0) return 0;
+    return skillLevels[id] || 0;
+}
+
+function getEffectiveArmor() {
+    const ironLvl = getEffectiveSkillLevel("iron_body");
+    const ironArmor = ironLvl === 1 ? 0.05 : ironLvl === 2 ? 0.10 : ironLvl >= 3 ? 0.25 : 0;
+    return Math.min(0.75, (trainingStats.armor || 0) + ironArmor);
+}
+
+function getEffectiveDodge(isMoving = false, isSprinting = false) {
+    const hakiLvl = getEffectiveSkillLevel("observation_haki");
+    let hakiDodge = 0;
+    if (hakiLvl >= 1) hakiDodge += 0.05;
+    if (hakiLvl >= 2 && (isMoving || isSprinting)) hakiDodge += 0.05;
+    if (hakiLvl >= 3 && isSprinting) hakiDodge += 0.10;
+    return Math.min(0.80, (trainingStats.dodge || 0) + hakiDodge);
+}
+
 function renderPlayerStatsDrawer() {
     if (!playerStatsContent) return;
 
-    let currentMoveSpeed = player.baseSpeed + (trainingStats.bonusSpeed || 0);
+    const pactMult = getEffectiveSkillLevel("devil_pact") > 0 ? 2 : 1;
+    let currentMoveSpeed = (player.baseSpeed + (trainingStats.bonusSpeed || 0)) * pactMult;
     currentMoveSpeed += countEffectiveEquip("common_boots") * 45;
-    if ((skillLevels.demon || 0) >= 2) currentMoveSpeed *= 1.15;
     if (activeEffects.juice > 0) currentMoveSpeed *= activeEffects.juiceMult;
 
     const baseDmg = computePlayerDamage(1);
-    const passiveRegen = (skillLevels.maxhp || 0) === 2 ? 0.25 : (skillLevels.maxhp || 0) >= 3 ? 0.5 : 0;
-    const totalRegen = (trainingStats.regenRate || 0) + passiveRegen;
+    const maxHpLvl = getEffectiveSkillLevel("maxhp");
+    const passiveRegen = maxHpLvl === 2 ? 0.25 : maxHpLvl >= 3 ? 0.5 : 0;
+    const totalRegen = ((trainingStats.regenRate || 0) + passiveRegen) * pactMult;
     const luckPct = (trainingStats.luckLevel || 0) * 2;
-    const armorPct = Math.round((trainingStats.armor || 0) * 100);
-    const dodgePct = ((trainingStats.dodge || 0) * 100).toFixed(1);
-    const barrelLvl = skillLevels.barrels || 0;
+    const armorPct = Math.round(getEffectiveArmor() * 100);
+    const dodgePct = (getEffectiveDodge(false, false) * 100).toFixed(1);
+    const barrelLvl = getEffectiveSkillLevel("barrels");
     const barrels = barrelLvl === 0 ? 1 : barrelLvl === 1 ? 2 : barrelLvl === 2 ? 3 : 6;
+
+    const vampLvl = getEffectiveSkillLevel("vampire");
+    const vampNeeded = vampLvl === 1 ? 10 : 7;
+    const vampCd = Math.max(0, combatState.vampireCooldown || 0);
+    const vampText = vampLvl === 0
+        ? "Chưa có (0%)"
+        : `+2,5 HP / ${vampNeeded} mạng (${combatState.vampireKills}/${vampNeeded}${vampCd > 0 ? ` • Hồi ${vampCd.toFixed(1)}s` : ""})`;
 
     playerStatsContent.innerHTML = `
         <div class="stats-row"><span>❤️ Máu hiện tại:</span><strong>${Math.round(player.hp * 100) / 100} / ${player.maxHp} HP</strong></div>
         <div class="stats-row"><span>🛡️ Khiên trang bị:</span><strong>+${combatState.equipShieldHp || 0} HP</strong></div>
         <div class="stats-row"><span>💚 Hồi phục:</span><strong>+${totalRegen.toFixed(2)} HP/s</strong></div>
+        <div class="stats-row"><span>🩸 Hút máu:</span><strong>${vampText}</strong></div>
         <div class="stats-row"><span>⚔️ Sát thương cơ bản:</span><strong>${baseDmg} dame</strong></div>
         <div class="stats-row"><span>🔫 Số nòng súng:</span><strong>${barrels} nòng</strong></div>
         <div class="stats-row"><span>👟 Tốc chạy:</span><strong>${Math.round(currentMoveSpeed)} px/s</strong></div>
         <div class="stats-row"><span>⚡ Năng lượng tối đa:</span><strong>${player.maxEnergy} NL</strong></div>
-        <div class="stats-row"><span>🛡️ Giáp giảm sát thương:</span><strong>${armorPct}% / 50%</strong></div>
-        <div class="stats-row"><span>💨 Tỉ lệ né tránh:</span><strong>${dodgePct}% / 60%</strong></div>
+        <div class="stats-row"><span>🛡️ Giáp giảm sát thương:</span><strong>${armorPct}%</strong></div>
+        <div class="stats-row"><span>💨 Tỉ lệ né tránh:</span><strong>${dodgePct}%</strong></div>
         <div class="stats-row"><span>🍀 May mắn mở rương:</span><strong>+${luckPct}%</strong></div>
     `;
 }
+
 
 function togglePlayerStatsDrawer(forceState = null) {
     if (!gameRunning || !playerStatsDrawer) return;
@@ -1898,20 +1954,19 @@ window.addEventListener("mouseup", (e) => {
 });
 
 function useClick() {
-    if ((skillLevels.click || 0) <= 0) return;
+    if (activeEffects.curseSealTimer > 0) return;
+    if (getEffectiveSkillLevel("click") <= 0) return;
     if (combatState.clickCooldown > 0) return;
 
     combatState.clickCooldown = 0.25;
     shootBullet(null);
 }
 
-
-
-
-
 function useDashSkill() {
-    const dashLvl = skillLevels.dash || 0;
+    if (activeEffects.curseSealTimer > 0) return;
+    const dashLvl = getEffectiveSkillLevel("dash");
     if (dashLvl <= 0) return;
+
     if (dashState.charges <= 0 || dashState.active > 0) return;
 
     // Hướng Dash dựa trên hướng di chuyển hiện tại của nhân vật, không dựa vào chuột
@@ -1947,8 +2002,10 @@ function useDashSkill() {
    KỸ NĂNG CHỦ ĐỘNG & TÍNH SÁT THƯƠNG TỔNG HỢP
 ======================= */
 function useActive(id) {
-    const lvl = skillLevels[id] || 0;
+    if (activeEffects.curseSealTimer > 0) return;
+    const lvl = getEffectiveSkillLevel(id);
     if (lvl <= 0) return;
+
 
     if (id === "dash") {
         useDashSkill();
@@ -2102,7 +2159,8 @@ function computePlayerDamage(baseDamage) {
     }
 
     // 4. Kỹ năng Chuỗi (dựa theo Chuỗi hiện tại killComboCount, mỗi mạng tăng 0.5% / 1% / 1.5%)
-    const streakLvl = skillLevels.streak || 0;
+    const streakLvl = getEffectiveSkillLevel("streak");
+
     const currentStreak = combatState.killComboTimer > 0 ? (combatState.killComboCount || 0) : 0;
     if (streakLvl > 0 && currentStreak >= 2) {
         const perKill = streakLvl === 1 ? 0.005 : streakLvl === 2 ? 0.01 : 0.015;
@@ -2125,7 +2183,8 @@ function addFloatingText(x, y, text, color = "#ffffff") {
    BẮN ĐẠN (TĂNG NÒNG 1/2/3/6 NÒNG) & GÂY SÁT THƯƠNG QUÁI
 ======================= */
 function getBarrelAngles() {
-    const lvl = skillLevels.barrels || 0;
+    const lvl = getEffectiveSkillLevel("barrels");
+
     const base = player.angle;
     if (lvl === 0) return [base];
     if (lvl === 1) return [base - 0.08, base + 0.08];
@@ -2141,7 +2200,8 @@ function shootGatlingPattern() {
     if (!player.alive) return;
     const lvl = activeEffects.gatlingLevel || 1;
     const baseAngles = getBarrelAngles();
-    const skillBounce = skillLevels.bounce || 0;
+    const skillBounce = getEffectiveSkillLevel("bounce");
+
     const hasInfiniteBounce = hasEffectiveEquip("myth_bounce");
     const hasPoison = hasEffectiveEquip("common_poison");
     const dmg = computePlayerDamage(1);
@@ -2204,7 +2264,8 @@ function shootGatlingPattern() {
 function shootBullet(customAngle = null, isAutoGun = false) {
     if (!player.alive) return;
     const angles = customAngle !== null ? [customAngle] : getBarrelAngles();
-    const skillBounce = skillLevels.bounce || 0;
+    const skillBounce = getEffectiveSkillLevel("bounce");
+
     const hasInfiniteBounce = hasEffectiveEquip("myth_bounce");
     const hasPoison = hasEffectiveEquip("common_poison");
     const dmg = computePlayerDamage(1);
@@ -2337,13 +2398,13 @@ function killEnemy(enemy) {
     combatState.killComboTimer = combatState.killComboMaxTime;
 
     // Cập nhật kỹ năng Chuỗi
-    if ((skillLevels.streak || 0) > 0) {
+    if (getEffectiveSkillLevel("streak") > 0) {
         combatState.streakCount += 1;
         combatState.streakTimer = 1.5;
     }
 
     // Cập nhật kỹ năng Ma cà rồng
-    const vampLvl = skillLevels.vampire || 0;
+    const vampLvl = getEffectiveSkillLevel("vampire");
     if (vampLvl > 0) {
         combatState.vampireKills += 1;
         const needed = vampLvl === 1 ? 10 : 7;
@@ -2356,11 +2417,11 @@ function killEnemy(enemy) {
         }
     }
 
-
     // Cộng điểm & Rơi rương theo kỹ năng Rương kho báu
     addScore(enemy.points || 1);
 
-    const chestLvl = skillLevels.chest || 0;
+    const chestLvl = getEffectiveSkillLevel("chest");
+
     const dropChance = chestLvl === 0 ? 0.015 : chestLvl === 1 ? 0.04 : chestLvl === 2 ? 0.07 : 0.11;
     if (Math.random() < dropChance) {
         const tier = chestLvl >= 3 && Math.random() < 0.18 ? 3 : chestLvl >= 2 && Math.random() < 0.30 ? 2 : 1;
@@ -2371,18 +2432,17 @@ function killEnemy(enemy) {
     const idx = enemies.indexOf(enemy);
     if (idx !== -1) enemies.splice(idx, 1);
 }
-
 function addScore(basePoints, rawDirect = false) {
     let gained = basePoints;
     if (!rawDirect) {
-        const scoreLvl = skillLevels.scoreboost || 0;
+        const scoreLvl = getEffectiveSkillLevel("scoreboost");
         if (scoreLvl === 1) gained *= 1.25;
         else if (scoreLvl === 2) gained *= 1.5;
         else if (scoreLvl === 3) gained *= 2.0;
     }
-        if (!isOnline && offlineDifficulty === "easy") {
-            gained *= 2.0;
-        }
+    if (!isOnline && offlineDifficulty === "easy") {
+        gained *= 2.0;
+    }
 
     score = Math.round((score + gained) * 100) / 100;
     scoreEl.textContent = Math.floor(score);
@@ -2392,38 +2452,27 @@ function addScore(basePoints, rawDirect = false) {
     }
 
     if (score > bestScore) {
-
         bestScore = Math.floor(score);
         bestEl.textContent = bestScore;
         localStorage.setItem("survival_best", bestScore);
     }
 
-    // Kiểm tra mốc chọn kỹ năng & +1 lượt đổi thẻ mỗi 40 điểm (dồn lại nếu đang đấu Boss)
+    // Kiểm tra mốc chọn kỹ năng & +1 lượt đổi thẻ mỗi 40 điểm
     while (score >= nextSkillScore && !sansBoss) {
         nextSkillScore += skillInterval;
         skillRerollCharges += 1;
         const isFightingBoss = bosses.length > 0 || Boolean(sansBoss);
-        if (!gamePaused && !isFightingBoss) {
+        if (!gamePaused && !isFightingBoss && activeEffects.curseSealTimer <= 0) {
             openSkillScreen();
         } else {
             pendingSkillChoices += 1;
         }
     }
 
-
-     // Kiểm tra xuất hiện Boss theo mốc điểm (bao gồm Sans ở 10.000 điểm)
+    // Kiểm tra xuất hiện Boss theo mốc điểm
     checkBossMilestones();
-
-    // Thắng game tại 20.000 điểm
-    if (score >= 20000 && !victoryAchieved) {
-        victoryAchieved = true;
-        if (isOnline && isRoomHost && socket) {
-            socket.emit("onlineVictory", { score });
-        }
-        showToast("CHÚC MỪNG! BẠN ĐÃ ĐẠT 20.000 ĐIỂM VÀ CHIẾN THẮNG!", "#22c55e");
-        endGame(true);
-    }
 }
+
 
 /* =======================
    HỆ THỐNG RƯƠNG KHO BÁU, ĐỘ HIẾM TRANG BỊ & PHẦN THƯỞNG BOSS
@@ -2567,8 +2616,11 @@ function damagePlayer(amount) {
         return;
     }
 
-    // Né tránh: miễn nhiễm hoàn toàn sát thương đợt đó (tối đa 60%)
-    if (trainingStats.dodge > 0 && Math.random() < trainingStats.dodge) {
+    // Né tránh (bao gồm Rèn luyện + Haki quan sát)
+    const isMoving = Boolean(keys["KeyW"] || keys["ArrowUp"] || keys["KeyS"] || keys["ArrowDown"] || keys["KeyA"] || keys["ArrowLeft"] || keys["KeyD"] || keys["ArrowRight"]);
+    const isSprinting = Boolean(mouse.right && !player.exhausted && player.energy > 0);
+    const totalDodge = getEffectiveDodge(isMoving, isSprinting);
+    if (totalDodge > 0 && Math.random() < totalDodge) {
         player.invuln = 0.45;
         addFloatingText(player.x, player.y - 22, "NÉ ĐÒN!", "#38bdf8");
         return;
@@ -2578,11 +2630,13 @@ function damagePlayer(amount) {
         amount *= 0.5;
     }
 
-    // Tăng giáp: giảm 2% mỗi cấp (tối đa 50%), quy chuẩn lấy bội số 0,75 dame
-    if (trainingStats.armor > 0) {
-        const reduced = amount * (1 - trainingStats.armor);
+    // Giáp giảm sát thương (bao gồm Rèn luyện + Mình đồng gia sắt)
+    const totalArmor = getEffectiveArmor();
+    if (totalArmor > 0) {
+        const reduced = amount * (1 - totalArmor);
         amount = Math.max(0.75, Math.round(reduced / 0.75) * 0.75);
     }
+
 
     if (player.weaknessTimer > 0) {
         amount = Math.max(amount, player.maxHp * 0.5);
@@ -3350,19 +3404,16 @@ function updatePlayer(dt) {
         }
     }
 
-    // Xử lý hiệu ứng Lời nguyền (xóa toàn bộ kỹ năng trong 5s rồi khôi phục lại)
+    // Xử lý hiệu ứng Khóa kỹ năng từ Lời nguyền (5s)
     if (activeEffects.curseSealTimer > 0) {
         activeEffects.curseSealTimer -= dt;
-        if (activeEffects.curseSealTimer <= 0 && activeEffects.curseSavedSkills) {
-            Object.assign(skillLevels, activeEffects.curseSavedSkills);
-            Object.assign(activeStates, activeEffects.curseSavedActiveSkills || {});
-            activeEffects.curseSavedSkills = null;
-            activeEffects.curseSavedActiveSkills = null;
-            updateSlots();
-            showToast("Đã giải trừ Lời nguyền kỹ năng!", "#a855f7");
+        if (activeEffects.curseSealTimer <= 0) {
+            activeEffects.curseSealTimer = 0;
+            showToast("Đã giải trừ Khóa kỹ năng!", "#a855f7");
         }
     }
 
+    const pactMult = getEffectiveSkillLevel("devil_pact") > 0 ? 2 : 1;
 
     // Màn 5000: cứ mỗi 10s xuất hiện 1 con Lời Nguyền
     if (score >= 5000 && !sansBoss && (!isOnline || isRoomHost)) {
@@ -3373,13 +3424,14 @@ function updatePlayer(dt) {
         }
     }
 
-    // Hồi máu từ Rèn luyện (2,5 HP mỗi giây, cộng dồn)
+    // Hồi máu từ Rèn luyện (nhân đôi nếu có Giao kèo với quỷ)
     if (trainingStats.regenRate > 0 && player.hp < player.maxHp) {
-        player.hp = Math.min(player.maxHp, player.hp + trainingStats.regenRate * dt);
+        const effectiveRegen = trainingStats.regenRate * pactMult;
+        player.hp = Math.min(player.maxHp, player.hp + effectiveRegen * dt);
         trainingStats.regenTimer += dt;
         if (trainingStats.regenTimer >= 1) {
             trainingStats.regenTimer = 0;
-            addFloatingText(player.x, player.y - 20, `+${trainingStats.regenRate} HP`, "#4ade80");
+            addFloatingText(player.x, player.y - 20, `+${effectiveRegen} HP`, "#4ade80");
         }
     }
 
@@ -3389,13 +3441,11 @@ function updatePlayer(dt) {
         player.hp = Math.min(player.maxHp, player.hp + activeEffects.buddhaHealRate * dt);
     }
 
-
-
     // Hồi máu nội tại Tăng máu (2 sao: 2.5 HP / 10s, 3 sao: 2.5 HP / 5s)
-    const maxHpLvl = skillLevels.maxhp || 0;
+    const maxHpLvl = getEffectiveSkillLevel("maxhp");
     if (maxHpLvl >= 2) {
         const interval = maxHpLvl === 2 ? 10 : 5;
-        combatState.maxHpRegenTimer += dt;
+        combatState.maxHpRegenTimer += dt * pactMult;
         if (combatState.maxHpRegenTimer >= interval) {
             combatState.maxHpRegenTimer = 0;
             if (player.hp < player.maxHp) {
@@ -3404,6 +3454,7 @@ function updatePlayer(dt) {
             }
         }
     }
+
 
 
     // Giảm thời gian các hiệu ứng chủ động
@@ -3435,7 +3486,7 @@ function updatePlayer(dt) {
     }
 
     // Nội tại Hộ vệ: triệu hồi Robot vàng mỗi 3s & hồi sinh Robot băng sau 10s
-    const guardLvl = skillLevels.guard || 0;
+    const guardLvl = getEffectiveSkillLevel("guard");
     if (guardLvl > 0) {
         combatState.guardSpawnTimer += dt;
         if (combatState.guardSpawnTimer >= 3.0) {
@@ -3457,7 +3508,6 @@ function updatePlayer(dt) {
         }
     }
 
-
     // Hết thời gian Nước tăng lực thì hoàn trả HP cộng thêm
     if (activeEffects.juice > 0) {
         activeEffects.juice -= dt;
@@ -3471,36 +3521,37 @@ function updatePlayer(dt) {
         }
     }
 
-    // Hồi chiêu các kỹ năng chủ động
-    for (const id of Object.keys(activeStates)) {
-        if (activeStates[id].cooldown > 0) {
-            activeStates[id].cooldown = Math.max(0, activeStates[id].cooldown - dt);
+    // Hồi chiêu các kỹ năng chủ động (tạm dừng khi bị khóa kỹ năng)
+    if (activeEffects.curseSealTimer <= 0) {
+        for (const id of Object.keys(activeStates)) {
+            if (activeStates[id].cooldown > 0) {
+                activeStates[id].cooldown = Math.max(0, activeStates[id].cooldown - dt);
+            }
         }
-    }
 
-    // Hồi tích trữ Dash & Thiên thạch
-    const dashLvl = skillLevels.dash || 0;
-    if (dashLvl > 0 && dashState.charges < dashState.maxCharges) {
-        dashState.recharge += dt;
-        if (dashState.recharge >= dashState.cooldown) {
-            dashState.recharge = 0;
-            dashState.charges += 1;
+        const dashLvl = getEffectiveSkillLevel("dash");
+        if (dashLvl > 0 && dashState.charges < dashState.maxCharges) {
+            dashState.recharge += dt;
+            if (dashState.recharge >= dashState.cooldown) {
+                dashState.recharge = 0;
+                dashState.charges += 1;
+            }
         }
-    }
-    if ((skillLevels.meteor || 0) > 0 && meteorState.charges < meteorState.maxCharges) {
-        meteorState.recharge += dt;
-        if (meteorState.recharge >= meteorState.cooldown) {
-            meteorState.recharge = 0;
-            meteorState.charges += 1;
+        if (getEffectiveSkillLevel("meteor") > 0 && meteorState.charges < meteorState.maxCharges) {
+            meteorState.recharge += dt;
+            if (meteorState.recharge >= meteorState.cooldown) {
+                meteorState.recharge = 0;
+                meteorState.charges += 1;
+            }
         }
     }
     updateActiveEntities(dt);
 
-    // Tính tốc độ di chuyển (+30 mỗi lần rèn luyện tốc chạy)
-    let moveSpeed = player.baseSpeed + trainingStats.bonusSpeed;
+    // Tính tốc độ di chuyển (nhân đôi nếu có Giao kèo với quỷ)
+    let moveSpeed = (player.baseSpeed + trainingStats.bonusSpeed) * pactMult;
     moveSpeed += countEffectiveEquip("common_boots") * 45;
-    if ((skillLevels.demon || 0) >= 2) moveSpeed *= 1.15;
     if (activeEffects.juice > 0) moveSpeed *= activeEffects.juiceMult;
+
 
     // Chạy nhanh chuột phải tiêu hao 20 năng lượng mỗi giây (tốc độ x1.5), hồi 20 NL/s
     let isSprinting = false;
@@ -3811,15 +3862,16 @@ function updateActiveEntities(dt) {
 
 function updateAlliesAndLightning(dt) {
     const overdriveMult = activeEffects.robotOverdrive > 0 ? 3.0 : 1.0;
+    const skillsLocked = activeEffects.curseSealTimer > 0;
 
-
-    // 1. Robot vàng (cố định, 1 máu, bắn đạn tự động)
+    // 1. Robot vàng
     for (let i = goldenRobots.length - 1; i >= 0; i--) {
         const bot = goldenRobots[i];
         if (bot.hp <= 0) {
             goldenRobots.splice(i, 1);
             continue;
         }
+        if (skillsLocked) continue;
         bot.shootTimer += dt * overdriveMult;
         if (bot.shootTimer >= 0.85) {
             const target = findNearestEnemy(bot.x, bot.y, 550);
@@ -3843,12 +3895,12 @@ function updateAlliesAndLightning(dt) {
         }
     }
 
-    // 2. Robot băng (cố định, 1 máu, giảm 50% tốc độ quái trong tầm, hồi sinh sau 10s)
+    // 2. Robot băng
     if (freezeBot) {
         if (freezeBot.hp <= 0) {
             freezeBot = null;
             combatState.freezeBotRespawnTimer = 10.0;
-        } else {
+        } else if (!skillsLocked) {
             freezeBot.shootTimer += dt * overdriveMult;
             if (freezeBot.shootTimer >= 0.85) {
                 const target = findNearestEnemy(freezeBot.x, freezeBot.y, 580);
@@ -3874,35 +3926,72 @@ function updateAlliesAndLightning(dt) {
         }
     }
 
-    // 3. Mini Drone (Hộ vệ 3 sao: bay xung quanh, bất tử, bắn hỗ trợ)
+    // 3. Mini Drone (Hộ vệ 3 sao) & Minidrone (extraDrones)
     if (drone) {
         const desiredX = player.x + Math.cos(elapsedTime * 2.6) * 44;
         const desiredY = player.y + Math.sin(elapsedTime * 2.6) * 44;
         drone.x += (desiredX - drone.x) * 8 * dt;
         drone.y += (desiredY - drone.y) * 8 * dt;
 
-        drone.shootTimer += dt * overdriveMult;
-        if (drone.shootTimer >= 0.6) {
-            const target = findNearestEnemy(drone.x, drone.y, 560);
-            if (target) {
-                drone.shootTimer = 0;
-                const ang = Math.atan2(target.y - drone.y, target.x - drone.x);
-                bullets.push({
-                    x: drone.x,
-                    y: drone.y,
-                    vx: Math.cos(ang) * 580,
-                    vy: Math.sin(ang) * 580,
-                    radius: 4,
-                    damage: computePlayerDamage(1),
-                    bouncesLeft: 0,
-                    infiniteBounce: false,
-                    poison: false,
-                    life: 1.6,
-                    hitIds: new Set()
-                });
+        if (!skillsLocked) {
+            drone.shootTimer += dt * overdriveMult;
+            if (drone.shootTimer >= 0.6) {
+                const target = findNearestEnemy(drone.x, drone.y, 560);
+                if (target) {
+                    drone.shootTimer = 0;
+                    const ang = Math.atan2(target.y - drone.y, target.x - drone.x);
+                    bullets.push({
+                        x: drone.x,
+                        y: drone.y,
+                        vx: Math.cos(ang) * 580,
+                        vy: Math.sin(ang) * 580,
+                        radius: 4,
+                        damage: computePlayerDamage(1),
+                        bouncesLeft: 0,
+                        infiniteBounce: false,
+                        poison: false,
+                        life: 1.6,
+                        hitIds: new Set()
+                    });
+                }
             }
         }
     }
+
+    if (extraDrones.length > 0) {
+        extraDrones.forEach((ed, idx) => {
+            const orbitAng = elapsedTime * 2.8 + (Math.PI * 2 * idx) / extraDrones.length;
+            const targetX = player.x + Math.cos(orbitAng) * 58;
+            const targetY = player.y + Math.sin(orbitAng) * 58;
+            ed.x += (targetX - ed.x) * 10 * dt;
+            ed.y += (targetY - ed.y) * 10 * dt;
+
+            if (!skillsLocked) {
+                ed.shootTimer = (ed.shootTimer || 0) + dt * overdriveMult;
+                if (ed.shootTimer >= 0.65) {
+                    const target = findNearestEnemy(ed.x, ed.y, 560);
+                    if (target) {
+                        ed.shootTimer = 0;
+                        const ang = Math.atan2(target.y - ed.y, target.x - ed.x);
+                        bullets.push({
+                            x: ed.x,
+                            y: ed.y,
+                            vx: Math.cos(ang) * 580,
+                            vy: Math.sin(ang) * 580,
+                            radius: 4,
+                            damage: computePlayerDamage(1),
+                            bouncesLeft: 0,
+                            infiniteBounce: false,
+                            poison: false,
+                            life: 1.6,
+                            hitIds: new Set()
+                        });
+                    }
+                }
+            }
+        });
+    }
+
 
     // 4. Robot Máu (20 HP, mỗi 3s hồi 1 HP nếu người chơi trong phạm vi)
     for (let i = bloodRobots.length - 1; i >= 0; i--) {
@@ -3930,7 +4019,8 @@ function updateAlliesAndLightning(dt) {
     }
 
     // 5. Kỹ năng Sét: tối đa 1 tia sét / 1 giây trên mỗi quái
-    const lightLvl = skillLevels.lightning || 0;
+    const lightLvl = getEffectiveSkillLevel("lightning");
+
     if (lightLvl > 0) {
         const interval = lightLvl >= 2 ? 1.0 : 3.0;
         combatState.lightningTimer += dt;
@@ -4428,23 +4518,20 @@ function updateEnemies(dt) {
             e.y += nyMove * spd * dt;
         }
 
-        // Lời nguyền: xóa toàn bộ kỹ năng người chơi ở bất cứ đâu trong 5s (hồi chiêu 10s)
+        // Lời nguyền: khóa toàn bộ kỹ năng người chơi trong 5s (kỹ năng vẫn giữ nguyên trên thanh)
         if (e.type === "curse" && player.alive) {
             e.shootTimer -= dt;
             if (e.shootTimer <= 0) {
                 e.shootTimer = 10.0;
-                if (!activeEffects.curseSavedSkills) {
-                    activeEffects.curseSavedSkills = { ...skillLevels };
-                    activeEffects.curseSavedActiveSkills = { ...activeStates };
-                    Object.keys(skillLevels).forEach((k) => { skillLevels[k] = 0; });
-                    for (const k of Object.keys(activeStates)) delete activeStates[k];
-                    updateSlots();
-                }
                 activeEffects.curseSealTimer = 5.0;
-                addFloatingText(player.x, player.y - 30, "BỊ NGUYỀN RỦA (MẤT KỸ NĂNG 5s)!", "#c084fc");
-                showToast("Lời nguyền đã xóa toàn bộ kỹ năng trong 5 giây!", "#a855f7");
+                activeEffects.gatling = 0;
+                activeEffects.god = 0;
+                activeEffects.shield = 0;
+                addFloatingText(player.x, player.y - 30, "🔒 KHÓA KỸ NĂNG (5s)!", "#c084fc");
+                showToast("Lời nguyền đã khóa toàn bộ kỹ năng trong 5 giây!", "#a855f7");
             }
         }
+
 
 
         // Quái bắn xa luôn nhắm về phía người chơi (không cố tình nhắm robot)
@@ -4825,12 +4912,12 @@ function updateSpawning(dt) {
             spawnChest(cx, cy, 1);
         }
     }
-
     const mult = getDifficultyMultiplier();
     const easyFactor = hasEffectiveEquip("uncommon_easy") ? 0.75 : 1.0;
-    // Gấp đôi tốc độ/số lượng quái sinh ra
+    const pactSpawnMult = getEffectiveSkillLevel("devil_pact") > 0 ? 2 : 1;
     const baseRate = Math.max(0.14, (1.15 - elapsedTime * 0.004) * 0.5);
-    const spawnInterval = baseRate / (mult * easyFactor);
+    const spawnInterval = baseRate / (mult * easyFactor * pactSpawnMult);
+
 
     spawnTimer += dt;
     if (spawnTimer < spawnInterval) return;
@@ -5195,7 +5282,31 @@ function drawDetailedAllies() {
         ctx.stroke();
     }
 
+    for (const ed of extraDrones) {
+        ctx.save();
+        ctx.translate(ed.x, ed.y);
+        ctx.rotate(elapsedTime * 12);
+        ctx.strokeStyle = "#94a3b8";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-12, 0);
+        ctx.lineTo(12, 0);
+        ctx.moveTo(0, -12);
+        ctx.lineTo(0, 12);
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.beginPath();
+        ctx.arc(ed.x, ed.y, 7, 0, Math.PI * 2);
+        ctx.fillStyle = "#38bdf8";
+        ctx.fill();
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+    }
+
     // 4. Robot Máu (20 HP + vòng hiệu ứng hồi máu bán kính 320px)
+
     for (const rb of bloodRobots) {
         const healR = 320;
         ctx.save();
@@ -6549,12 +6660,20 @@ function drawSkillBarHUD() {
             ctx.font = "bold 9px Arial";
             ctx.textAlign = "center";
             ctx.fillText(s.name.slice(0, 7), x + boxSize * 0.5, startPY + 20);
-
             ctx.fillStyle = "#facc15";
             ctx.font = "9px Arial";
             ctx.fillText("★".repeat(s.level), x + boxSize * 0.5, startPY + 35);
+
+            if (activeEffects.curseSealTimer > 0) {
+                ctx.fillStyle = "rgba(76, 29, 149, 0.75)";
+                ctx.fillRect(x, startPY, boxSize, boxSize);
+                ctx.fillStyle = "#f5d0fe";
+                ctx.font = "bold 14px Arial";
+                ctx.fillText("🔒", x + boxSize * 0.5, startPY + 28);
+            }
         }
     }
+
 
     // Hàng dưới: Kỹ năng Chủ động (5 ô cơ bản phím 1-5, 6 ô khi có Túi đồ)
     const totalAW = maxA * boxSize + (maxA - 1) * gap;
@@ -6621,7 +6740,16 @@ function drawSkillBarHUD() {
                 ctx.font = "bold 12px Arial";
                 ctx.fillText(Math.ceil(st.cooldown) + "s", x + boxSize * 0.5, startAY + 27);
             }
+
+            if (activeEffects.curseSealTimer > 0) {
+                ctx.fillStyle = "rgba(76, 29, 149, 0.75)";
+                ctx.fillRect(x, startAY, boxSize, boxSize);
+                ctx.fillStyle = "#f5d0fe";
+                ctx.font = "bold 14px Arial";
+                ctx.fillText("🔒", x + boxSize * 0.5, startAY + 28);
+            }
         } else {
+
 
             ctx.fillStyle = "rgba(255,255,255,0.25)";
             ctx.font = "9px Arial";
@@ -6701,22 +6829,17 @@ function update(dt) {
             sfx.skill();
         }
 
-        // Kết thúc hoạt cảnh ở 5.5s -> Nhận thưởng bình thường như Boss (thắng game tại 20.000 điểm)
+        // Kết thúc hoạt cảnh ở 5.5s -> Nhận thưởng bình thường như Boss
         if (t >= 5.5) {
             sansDeathCutscene = null;
             spawnChest(player.x + 35, player.y, 3);
             openBossRewardSelection();
             showToast("ĐÃ ĐÁNH BẠI SANS! NHẬN THƯỞNG TRANG BỊ!", "#facc15");
-            if (score >= 20000 && !victoryAchieved) {
-                victoryAchieved = true;
-                if (isOnline && isRoomHost && socket) socket.emit("onlineVictory", { score });
-                endGame(true);
-            }
         }
         return;
 
     }
-    // Cứ mỗi 90 giây xuất hiện 1 bảng rèn luyện (xếp hàng chờ nếu đang đấu Boss hoặc đang mở bảng khác)
+    // Cứ mỗi 90 giây xuất hiện 1 bảng rèn luyện
     while (elapsedTime >= nextTrainingTime && !sansBoss) {
         nextTrainingTime += 90;
         const isFightingBoss = bosses.length > 0 || Boolean(sansBoss);
@@ -6739,11 +6862,13 @@ function update(dt) {
         skillScreen.classList.contains("hidden") &&
         trainingScreen.classList.contains("hidden") &&
         bosses.length === 0 &&
-        !sansBoss
+        !sansBoss &&
+        activeEffects.curseSealTimer <= 0
     ) {
         pendingSkillChoices -= 1;
         openSkillScreen();
     }
+
 
     if (
         !gamePaused &&
@@ -6814,7 +6939,10 @@ function resetGame() {
     pendingSkillChoices = 0;
     pendingTrainingChoices = 0;
     skillRerollCharges = 0;
+    devilPactBlocked = false;
+    victoryAchieved = false;
     pendingBossTiers.length = 0;
+
 
     trainingStats.hpCount = 0;
     trainingStats.regenRate = 0;
@@ -6850,10 +6978,17 @@ function resetGame() {
     minions.length = 0;
     goldenRobots.length = 0;
     bloodRobots.length = 0;
+    extraDrones.length = 0;
+    clones.length = 0;
+    landmines.length = 0;
+    scarecrows.length = 0;
+    meteors.length = 0;
+    explosions.length = 0;
     floatingTexts.length = 0;
     lightningFX.length = 0;
     witchMarks.length = 0;
     reaperSlashes.length = 0;
+
 
     freezeBot = null;
     drone = null;
