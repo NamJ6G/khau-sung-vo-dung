@@ -9333,3 +9333,32 @@ function initMonsterCodexUI() {
     };
 }
 initMonsterCodexUI();
+/* === TEST MODE TẠM THỜI (XÓA ĐOẠN NÀY SAU KHI XEM BOSS XONG) === */
+(function enableBossPreviewTestMode() {
+    // 1. Vô hạn máu cho người chơi
+    const origDamagePlayer = damagePlayer;
+    damagePlayer = function () { return; };
+
+    // 2. Màn 1 (0 điểm) -> Pháo Đài Dị Giới | Màn 2 (40 điểm) -> Ninja - Ảnh Sát
+    const origCheckBoss = checkBossMilestones;
+    checkBossMilestones = function () {
+        if (score >= 0 && !bossSpawned.boss_13500) {
+            bossSpawned.boss_13500 = true;
+            if (bosses.length === 0 && !sansBoss) spawnBoss(4);
+            else pendingBossTiers.push(4);
+        }
+        if (score >= 40 && !bossSpawned.boss_17500) {
+            bossSpawned.boss_17500 = true;
+            if (bosses.length === 0 && !sansBoss) spawnBoss(5);
+            else pendingBossTiers.push(5);
+        }
+        origCheckBoss();
+    };
+
+    // 3. Tự gọi kiểm tra Boss ngay khi vào trận ở 0 điểm
+    const origResetGame = resetGame;
+    resetGame = function () {
+        origResetGame();
+        checkBossMilestones();
+    };
+})();
