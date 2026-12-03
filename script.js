@@ -9347,12 +9347,8 @@ initMonsterCodexUI();
     // 2. Màn 1 (0 điểm) -> Pháo Đài Dị Giới | Màn 2 (40 điểm) -> Ninja - Ảnh Sát
     const origCheckBoss = checkBossMilestones;
     checkBossMilestones = function () {
-        if (score >= 0 && !bossSpawned.boss_13500) {
-            bossSpawned.boss_13500 = true;
-            if (bosses.length === 0 && !sansBoss) spawnBoss(4);
-            else pendingBossTiers.push(4);
-        }
-        if (score >= 40 && !bossSpawned.boss_17500) {
+       
+     if (score >= 40 && !bossSpawned.boss_17500) {
             bossSpawned.boss_17500 = true;
             if (bosses.length === 0 && !sansBoss) spawnBoss(5);
             else pendingBossTiers.push(5);
