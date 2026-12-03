@@ -2006,10 +2006,13 @@ function useActive(id) {
         st.cooldown = 8;
     } else if (id === "scarecrow") {
         const hp = lvl === 1 ? 100 : lvl === 2 ? 500 : 1000;
-        scarecrows.push({ x: player.x, y: player.y, hp, maxHp: hp, radius: 18 });
+        const spawnX = player.x + Math.cos(player.angle) * 36;
+        const spawnY = player.y + Math.sin(player.angle) * 36;
+        scarecrows.push({ x: spawnX, y: spawnY, hp, maxHp: hp, radius: 18 });
         st.maxCooldown = 20;
         st.cooldown = 20;
     }
+
 
 
 
@@ -4560,8 +4563,29 @@ function updateEnemies(dt) {
             }
         }
 
+        // Va chạm phá hủy Bù nhìn (đẩy lùi quái & trừ máu bù nhìn)
+        for (let sIdx = scarecrows.length - 1; sIdx >= 0; sIdx--) {
+            const sc = scarecrows[sIdx];
+            const dSc = Math.hypot(e.x - sc.x, e.y - sc.y);
+            const minDS = e.radius + (sc.radius || 18);
+            if (dSc <= minDS) {
+                const pushAng = Math.atan2(e.y - sc.y, e.x - sc.x);
+                e.x = sc.x + Math.cos(pushAng) * (minDS + 2);
+                e.y = sc.y + Math.sin(pushAng) * (minDS + 2);
+                const dmgSc = e.damage || 10;
+                sc.hp -= dmgSc;
+                addFloatingText(sc.x, sc.y - 22, `-${dmgSc}`, "#facc15");
+                if (sc.hp <= 0) {
+                    scarecrows.splice(sIdx, 1);
+                    showToast("Bù nhìn đã bị quái phá hủy!", "#f59e0b");
+                }
+                break;
+            }
+        }
+
         // Va chạm phá hủy Robot vàng & Robot băng (đẩy lùi quái & trừ máu chuẩn)
         for (let bIdx = goldenRobots.length - 1; bIdx >= 0; bIdx--) {
+
             const bot = goldenRobots[bIdx];
             const dBot = Math.hypot(e.x - bot.x, e.y - bot.y);
             const minD = e.radius + (bot.radius || 14);
@@ -4764,9 +4788,23 @@ function updateBosses(dt) {
 }
 
 let spawnTimer = 0;
+let weaknessSpawnTimer = 0;
 function updateSpawning(dt) {
     if (sansBoss) return;
     if (isOnline && !isRoomHost) return;
+
+    // Kẻ tìm điểm yếu: tối đa 1 con trên bản đồ, 10s sau khi chết mới có con mới
+    if (score >= 4200) {
+        const hasWeakness = enemies.some((e) => !e.dead && e.type === "weakness_seeker");
+        if (!hasWeakness) {
+            weaknessSpawnTimer -= dt;
+            if (weaknessSpawnTimer <= 0) {
+                spawnEnemyOfType("weakness_seeker");
+                weaknessSpawnTimer = 10.0;
+            }
+        }
+    }
+
 
     // Rương tự xuất hiện độc lập mỗi 10 giây (20% rương 1 sao, 5% rương 2 sao)
     combatState.autoChestTimer += dt;
@@ -4826,10 +4864,10 @@ function updateSpawning(dt) {
     addPool("def_tower", 3100, 10);
     addPool("wolf", 3500, 18);
     addPool("absorb_tower", 3800, 12);
-    addPool("weakness_seeker", 4200, 12);
 
 
     let totalW = 0;
+
 
     for (let i = 0; i < weights.length; i++) {
         totalW += weights[i].w;
@@ -6591,9 +6629,14 @@ function drawSkillBarHUD() {
 
 
 function updateHUD() {
+    const hasWeaknessSeeker = gameRunning && (enemies.some((e) => !e.dead && e.type === "weakness_seeker") || (player.weaknessTimer || 0) > 0);
+    document.body.classList.toggle("weakness-screen", hasWeaknessSeeker);
+    document.body.classList.toggle("cursed-screen", gameRunning && activeEffects.curseSealTimer > 0);
+
     const mins = Math.floor(elapsedTime / 60);
     const secs = Math.floor(elapsedTime % 60);
     timeEl.textContent = `${mins}:${secs < 10 ? "0" : ""}${secs}`;
+
 
     energyFill.style.width = `${Math.max(0, Math.min(100, (player.energy / player.maxEnergy) * 100))}%`;
     healthFill.style.width = `${Math.max(0, Math.min(100, (player.hp / player.maxHp) * 100))}%`;
@@ -7790,11 +7833,72 @@ const MONSTER_CODEX_DATA = [
         color: "#dc2626",
         radius: 23,
         hp: "100",
-        speed: "85",
+        speed: "20",
         dmg: "10",
         spawnAt: "Từ 2.000 điểm",
-        skills: "Thân lục giác khổng lồ với 3 nòng pháo, mỗi 2,4 giây bắn loạt 6 viên đạn tỏa hình quạt."
+        skills: "Phi tiêu 7 cánh với 6 nòng pháo xoay tròn liên tục, bắn ra 6 viên đạn mỗi 0,5 giây."
     },
+    {
+        id: "enchanter",
+        category: "monster",
+        name: "Pháp Sư Cường Hóa",
+        color: "#e11d48",
+        radius: 17,
+        hp: "40",
+        speed: "75",
+        dmg: "10",
+        spawnAt: "Từ 2.300 điểm",
+        skills: "Cường hóa đồng minh xung quanh (viền đỏ rực), nhân đôi (x2) cả HP lẫn sát thương của chúng."
+    },
+    {
+        id: "atk_tower",
+        category: "monster",
+        name: "Tháp Tấn Công",
+        color: "#f97316",
+        radius: 22,
+        hp: "80",
+        speed: "0",
+        dmg: "10",
+        spawnAt: "Từ 2.500 điểm",
+        skills: "Pháo đài cố định không di chuyển, bắn liên thanh tốc độ cao mỗi 0,25 giây về phía người chơi."
+    },
+    {
+        id: "def_tower",
+        category: "monster",
+        name: "Tháp Phòng Thủ",
+        color: "#0284c7",
+        radius: 24,
+        hp: "1000",
+        speed: "0",
+        dmg: "0",
+        spawnAt: "Từ 3.100 điểm",
+        skills: "Tạo vùng bảo vệ bán kính 500px giúp mọi quái bên trong miễn nhiễm sát thương cho đến khi tháp bị phá hủy."
+    },
+    {
+        id: "absorb_tower",
+        category: "monster",
+        name: "Tháp Hấp Thụ",
+        color: "#7c3aed",
+        radius: 23,
+        hp: "120",
+        speed: "0",
+        dmg: "Phản 3x đạn",
+        spawnAt: "Từ 3.800 điểm",
+        skills: "Hút mọi viên đạn người chơi bay vào bán kính 500px và bắn trả lại đạn tím gây gấp 3 lần sát thương."
+    },
+    {
+        id: "weakness_seeker",
+        category: "monster",
+        name: "Kẻ Tìm Điểm Yếu",
+        color: "#f43f5e",
+        radius: 15,
+        hp: "45",
+        speed: "135",
+        dmg: "Yếu điểm (50% HP)",
+        spawnAt: "Từ 4.200 điểm",
+        skills: "Luôn chạy trốn khỏi người chơi (có mũi tên chỉ hướng), đặt bùa khiến người chơi mất tối thiểu 50% máu gốc mỗi đòn."
+    },
+
     {
         id: "tank",
         category: "monster",
@@ -8079,13 +8183,25 @@ function renderCodexPreviewCanvas(canvasEl, item) {
         c.fillRect(2, -10, r + 9, 4);
         c.fillRect(2, 6, r + 9, 4);
     } else if (item.id === "destroyer") {
-        [-8, 0, 8].forEach((oy) => {
-            c.fillStyle = "#1e293b";
-            c.fillRect(4, oy - 3, r + 13, 6);
-            c.fillStyle = "#ef4444";
-            c.fillRect(r + 12, oy - 3, 5, 6);
-        });
+        for (let k = 0; k < 6; k++) {
+            const a = (Math.PI * 2 * k) / 6;
+            c.save(); c.rotate(a);
+            c.fillStyle = "#0f172a"; c.fillRect(r * 0.35, -3, r * 0.85, 6);
+            c.fillStyle = "#ef4444"; c.fillRect(r * 1.05, -3, 5, 6);
+            c.restore();
+        }
+    } else if (item.id === "enchanter") {
+        c.fillStyle = "#fef08a";
+        c.beginPath(); c.moveTo(0, -r - 8); c.lineTo(-9, -r + 3); c.lineTo(9, -r + 3); c.closePath(); c.fill();
+    } else if (item.id === "atk_tower" || item.id === "def_tower" || item.id === "absorb_tower") {
+        c.fillStyle = "#1e293b"; c.fillRect(-r, -r, r * 2, r * 2);
+        c.strokeStyle = item.color; c.lineWidth = 3.5; c.strokeRect(-r, -r, r * 2, r * 2);
+        c.beginPath(); c.arc(0, 0, r * 0.5, 0, Math.PI * 2); c.fillStyle = item.color; c.fill();
+    } else if (item.id === "weakness_seeker") {
+        c.beginPath(); c.moveTo(0, -r * 1.15); c.lineTo(r * 1.15, 0); c.lineTo(0, r * 1.15); c.lineTo(-r * 1.15, 0); c.closePath();
+        c.fillStyle = "#f43f5e"; c.fill(); c.strokeStyle = "#ffe4e6"; c.lineWidth = 2; c.stroke();
     } else if (item.id === "reaper") {
+
         c.strokeStyle = "#94a3b8";
         c.lineWidth = 3;
         c.beginPath();
