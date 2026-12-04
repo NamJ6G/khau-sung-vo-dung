@@ -593,11 +593,14 @@ canvas {
 #bossRewardCards,
 #trainingCards {
     display: flex;
-    gap: 20px;
-    margin-bottom: 25px;
+    gap: 14px;
+    margin-bottom: 20px;
     flex-wrap: wrap;
     justify-content: center;
+    max-width: 96vw;
+    padding: 0 12px;
 }
+
 
 
 .skill-card {
@@ -1224,60 +1227,7 @@ body:has(#onlineMenu:not(.hidden)) #onlineTeammates {
     display: none !important;
 }
 
-/* =========================================================
-   BỔ SUNG HIỆU ỨNG THẺ & VIỀN HOA VĂN LỜI NGUYỀN (UPDATE)
-========================================================= */
-@keyframes cardPopIn {
-    0% {
-        opacity: 0;
-        transform: translateY(22px) scale(0.92);
-    }
-    70% {
-        opacity: 1;
-        transform: translateY(-4px) scale(1.02);
-    }
-    100% {
-        opacity: 1;
-        transform: translateY(0) scale(1);
-    }
-}
 
-@keyframes cardPulseGlow {
-    0%, 100% {
-        box-shadow: 0 8px 24px rgba(0, 210, 255, 0.25);
-    }
-    50% {
-        box-shadow: 0 12px 32px rgba(0, 210, 255, 0.55);
-    }
-}
-
-.skill-card,
-.inv-slot:not(.empty) {
-    animation: cardPopIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) backwards;
-    transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
-}
-
-.skill-card:nth-child(1) { animation-delay: 0.03s; }
-.skill-card:nth-child(2) { animation-delay: 0.09s; }
-.skill-card:nth-child(3) { animation-delay: 0.15s; }
-
-.skill-card:hover {
-    transform: translateY(-8px) scale(1.035);
-    border-color: #38bdf8;
-    background: #1c2436;
-    animation: cardPulseGlow 1.4s infinite ease-in-out;
-}
-
-.skill-card:active,
-.inv-slot:not(.empty):active {
-    transform: scale(0.95);
-    box-shadow: 0 0 28px rgba(250, 204, 21, 0.85);
-}
-
-.inv-slot:not(.empty):hover {
-    transform: translateY(-3px) scale(1.06);
-    box-shadow: 0 6px 16px rgba(56, 189, 248, 0.45);
-}
 
 /* Nút chặn thẻ Giao kèo với quỷ */
 .block-pact-btn {
@@ -1325,47 +1275,7 @@ body.cursed-screen::after {
     ) 18;
     animation: curseBorderPulse 1.1s infinite ease-in-out;
 }
-/* =========================================================
-   BỔ SUNG HIỆU ỨNG THẺ & VIỀN HOA VĂN LỜI NGUYỀN
-========================================================= */
-@keyframes cardPopIn {
-    0% { opacity: 0; transform: translateY(22px) scale(0.92); }
-    70% { opacity: 1; transform: translateY(-4px) scale(1.02); }
-    100% { opacity: 1; transform: translateY(0) scale(1); }
-}
 
-@keyframes cardPulseGlow {
-    0%, 100% { box-shadow: 0 8px 24px rgba(0, 210, 255, 0.25); }
-    50% { box-shadow: 0 12px 32px rgba(0, 210, 255, 0.55); }
-}
-
-.skill-card,
-.inv-slot:not(.empty) {
-    animation: cardPopIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) backwards;
-    transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
-}
-
-.skill-card:nth-child(1) { animation-delay: 0.03s; }
-.skill-card:nth-child(2) { animation-delay: 0.09s; }
-.skill-card:nth-child(3) { animation-delay: 0.15s; }
-
-.skill-card:hover {
-    transform: translateY(-8px) scale(1.035);
-    border-color: #38bdf8;
-    background: #1c2436;
-    animation: cardPulseGlow 1.4s infinite ease-in-out;
-}
-
-.skill-card:active,
-.inv-slot:not(.empty):active {
-    transform: scale(0.95);
-    box-shadow: 0 0 28px rgba(250, 204, 21, 0.85);
-}
-
-.inv-slot:not(.empty):hover {
-    transform: translateY(-3px) scale(1.06);
-    box-shadow: 0 6px 16px rgba(56, 189, 248, 0.45);
-}
 
 .block-pact-btn {
     margin-top: 12px;
@@ -1425,5 +1335,68 @@ body.weakness-screen::after {
     border-image: repeating-linear-gradient(45deg, #f97316 0px, #fdba74 12px, #7c2d12 24px, #fb923c 36px) 18;
     animation: orangeWeaknessPulse 1.0s infinite ease-in-out;
 }
+/* =========================================================
+   HIỆU ỨNG RÚT THẺ 1S & HOVER MƯỢT MÀ (UPDATE 2.0)
+   ========================================================= */
+@keyframes cardDraw1s {
+    0% {
+        opacity: 0;
+        transform: translateY(65px) scale(0.55) rotateY(180deg);
+    }
+    55% {
+        opacity: 1;
+        transform: translateY(-10px) scale(1.04) rotateY(15deg);
+    }
+    80% {
+        transform: translateY(3px) scale(0.99) rotateY(-4deg);
+    }
+    100% {
+        opacity: 1;
+        transform: translateY(0) scale(1) rotateY(0deg);
+    }
+}
 
+@keyframes cardPulseGlow {
+    0%, 100% { box-shadow: 0 10px 26px rgba(0, 210, 255, 0.32); }
+    50% { box-shadow: 0 14px 34px rgba(0, 210, 255, 0.65); }
+}
 
+.skill-card {
+    animation: cardDraw1s 1s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    transition:
+        transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+        border-color 0.28s ease,
+        box-shadow 0.28s ease,
+        background 0.28s ease;
+    transform: translateY(0) scale(1);
+    will-change: transform, box-shadow;
+}
+
+.skill-card:nth-child(1) { animation-delay: 0.00s; }
+.skill-card:nth-child(2) { animation-delay: 0.08s; }
+.skill-card:nth-child(3) { animation-delay: 0.16s; }
+.skill-card:nth-child(4) { animation-delay: 0.24s; }
+.skill-card:nth-child(5) { animation-delay: 0.32s; }
+
+.skill-card:hover {
+    transform: translateY(-10px) scale(1.045);
+    border-color: #38bdf8;
+    background: #1c2436;
+    animation: cardPulseGlow 1.4s infinite ease-in-out;
+}
+
+.skill-card:active,
+.inv-slot:not(.empty):active {
+    transform: scale(0.95);
+    box-shadow: 0 0 28px rgba(250, 204, 21, 0.85);
+}
+
+.inv-slot:not(.empty) {
+    transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease, background 0.25s ease;
+    transform: translateY(0) scale(1);
+}
+
+.inv-slot:not(.empty):hover {
+    transform: translateY(-3px) scale(1.06);
+    box-shadow: 0 6px 16px rgba(56, 189, 248, 0.45);
+}
