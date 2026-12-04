@@ -406,8 +406,14 @@ io.on("connection", (socket) => {
             enemyBullets: worldData.enemyBullets || [],
             chests: worldData.chests || [],
             sansBoss: worldData.sansBoss || null,
-            sansArena: worldData.sansArena || null
+            sansArena: worldData.sansArena || null,
+            babyDragons: worldData.babyDragons || [],
+            dragonPortals: worldData.dragonPortals || [],
+            dragonEffects: worldData.dragonEffects || [],
+            dragonDeathCutscene: worldData.dragonDeathCutscene || null
         });
+
+
     });
 
     socket.on("clientDamageEnemy", (data) => {
