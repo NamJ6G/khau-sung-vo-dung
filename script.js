@@ -369,7 +369,16 @@ const lightningWalls = [];
 const ninjaClones = [];
 let ninjaCloneMode = null;
 
+// Thực thể Boss 6: Long Thần Hủy Diệt - APOCALYPSE
+const babyDragons = [];
+const dragonPortals = [];
+const dragonEffects = [];
+let dragonDeathCutscene = null;
+let screenShakeTimer = 0;
+let screenShakeIntensity = 0;
+
 // Thực thể Update 2.0
+
 const shurikens = [];
 const energyOrbs = [];
 const soulAllies = [];
@@ -3158,18 +3167,30 @@ function checkBossMilestones() {
             pendingBossTiers.push(5);
         }
     }
+
+    // Boss 6: Long Thần Hủy Diệt - APOCALYPSE xuất hiện tại mốc 20.000 điểm
+    if (score >= 20000 && !bossSpawned.boss_20000) {
+        bossSpawned.boss_20000 = true;
+        if (bosses.length === 0 && !sansBoss) {
+            spawnBoss(6);
+        } else {
+            pendingBossTiers.push(6);
+        }
+    }
 }
+
 
 function spawnBoss(tier) {
     const offlineHpMult = !isOnline ? (offlineDifficulty === "easy" ? 0.5 : offlineDifficulty === "hard" ? 2.0 : 1.0) : 1.0;
     const offlineSpdMult = !isOnline && offlineDifficulty === "hard" ? 1.5 : 1.0;
-    const mult = getDifficultyMultiplier() * offlineHpMult;
-    const names = ["BẠO CHÚA ĐỎ", "PHÁP SƯ HẮC ÁM", "CHÚA TỂ PHÂN THÂN", "PHÁO ĐÀI DỊ GIỚI", "NINJA – ẢNH SÁT"];
-    const baseHp = tier === 1 ? 1000 : tier === 2 ? 1500 : tier === 3 ? 5000 : tier === 4 ? 25000 : 60000;
+    const mult = tier === 6 ? offlineHpMult : getDifficultyMultiplier() * offlineHpMult;
+    const names = ["BẠO CHÚA ĐỎ", "PHÁP SƯ HẮC ÁM", "CHÚA TỂ PHÂN THÂN", "PHÁO ĐÀI DỊ GIỚI", "NINJA – ẢNH SÁT", "LONG THẦN HỦY DIỆT - APOCALYPSE"];
+    const baseHp = tier === 1 ? 1000 : tier === 2 ? 1500 : tier === 3 ? 5000 : tier === 4 ? 25000 : tier === 5 ? 60000 : 50000;
 
-    const baseSpd = tier === 4 ? 100 : tier === 5 ? 160 : (90 + tier * 10);
-    const radius = tier === 4 ? 56 : tier === 5 ? 40 : 36;
-    const color = tier === 1 ? "#dc2626" : tier === 2 ? "#9333ea" : tier === 3 ? "#0284c7" : tier === 4 ? "#38bdf8" : "#a855f7";
+    const baseSpd = tier === 4 ? 100 : tier === 5 ? 160 : tier === 6 ? 200 : (90 + tier * 10);
+    const radius = tier === 4 ? 56 : tier === 5 ? 40 : tier === 6 ? 70 : 36;
+    const color = tier === 1 ? "#dc2626" : tier === 2 ? "#9333ea" : tier === 3 ? "#0284c7" : tier === 4 ? "#38bdf8" : tier === 5 ? "#a855f7" : "#991b1b";
+
 
     sfx.bossSpawn();
     showToast(`CẢNH BÁO: ${names[tier - 1] || "BOSS"} ĐÃ XUẤT HIỆN! (${Math.round(baseHp * mult).toLocaleString()} HP)`, "#ef4444");
@@ -3213,6 +3234,17 @@ function spawnBoss(tier) {
         lightningPrisonTimer: 11.0,
         cloneSkillTimer: 9.0,
         phase2CloneTimer: 14.0,
+        // Biến riêng Long Thần Hủy Diệt - APOCALYPSE (tier 6)
+        flightState: "ground",
+        flightTimer: 8.5,
+        offscreenDuration: 0,
+        landingTargetX: 0,
+        landingTargetY: 0,
+        skillCooldown: 2.2,
+        summonCooldown: 6.5,
+        activeSkill: null,
+        wingAnim: 0,
+        facingAngle: Math.PI,
         stunTimer: 0,
         isClone: false
     });
@@ -3220,7 +3252,13 @@ function spawnBoss(tier) {
 
 function applyDamageToBoss(boss, damage) {
     if (!boss) return;
+    if (boss.tier === 6) {
+        if (boss.flightState === "offscreen") return;
+        damage = Math.min(damage, 50);
+    }
+
     if (boss.tier === 4) {
+
         if (boss.offscreen) return;
         if (boss.hasShield) {
             addFloatingText(boss.x - 70, boss.y, "🛡️ KHIÊN BẢO VỆ!", "#38bdf8");
@@ -3241,6 +3279,21 @@ function applyDamageToBoss(boss, damage) {
 
     if (boss.hp <= 0) {
         recordMonsterKill("boss" + boss.tier);
+        if (boss.tier === 6) {
+            const idx = bosses.indexOf(boss);
+            if (idx !== -1) bosses.splice(idx, 1);
+            babyDragons.forEach((bd) => {
+                bd.fleeing = true;
+                bd.fleeTimer = 1.6;
+            });
+            dragonPortals.length = 0;
+            dragonEffects.length = 0;
+            sfx.bossSpawn();
+            screenShakeTimer = 2.2;
+            screenShakeIntensity = 12;
+            dragonDeathCutscene = { x: boss.x, y: boss.y, timer: 0, duration: 2.3 };
+            return;
+        }
         if (boss.tier === 4) {
             fortressTurrets.length = 0;
             fortressLasers.length = 0;
@@ -3251,6 +3304,7 @@ function applyDamageToBoss(boss, damage) {
         }
         const idx = bosses.indexOf(boss);
         if (idx !== -1) bosses.splice(idx, 1);
+
 
 
 
@@ -3971,10 +4025,438 @@ function updateFortressAndNinjaEntities(dt) {
     }
 }
 
+function triggerApocalypseSkill(b, target) {
+    const skills = ["flamethrower", "tail_sweep", "fireballs", "lightning", "wing_gust", "claw_slash", "cataclysm"];
+    const chosen = skills[Math.floor(Math.random() * skills.length)];
+    const aim = Math.atan2(target.y - b.y, target.x - b.x);
+    b.facingAngle = aim;
+
+    if (chosen === "flamethrower") {
+        sfx.bossSpawn();
+        b.activeSkill = { type: "flamethrower", charge: 0.55, duration: 1.5, angle: aim, tick: 0 };
+    } else if (chosen === "tail_sweep") {
+        sfx.clickSlash();
+        b.activeSkill = { type: "tail_sweep", charge: 0.45, duration: 0.25, angle: aim, hitDone: false };
+    } else if (chosen === "fireballs") {
+        sfx.shoot();
+        b.activeSkill = { type: "fireballs", charge: 0.4, shotsLeft: 5, shotTimer: 0, angle: aim };
+    } else if (chosen === "lightning") {
+        sfx.lightning();
+        const strikes = [];
+        for (let i = 0; i < 4; i++) {
+            const offAng = Math.random() * Math.PI * 2;
+            const offR = i === 0 ? 0 : 75 + Math.random() * 145;
+            strikes.push({
+                x: target.x + Math.cos(offAng) * offR,
+                y: target.y + Math.sin(offAng) * offR,
+                radius: 58,
+                warn: 0.85,
+                flash: 0
+            });
+        }
+        dragonEffects.push({ type: "lightning_zone", strikes });
+        b.skillCooldown = 2.4;
+    } else if (chosen === "wing_gust") {
+        sfx.dash();
+        b.activeSkill = { type: "wing_gust", charge: 0.5, duration: 0.35, angle: aim, hitDone: false };
+    } else if (chosen === "claw_slash") {
+        sfx.clickSlash();
+        b.activeSkill = { type: "claw_slash", charge: 0.4, duration: 0.25, angle: aim, hitDone: false };
+    } else if (chosen === "cataclysm") {
+        sfx.bossSpawn();
+        screenShakeTimer = 1.6;
+        screenShakeIntensity = 5;
+        b.activeSkill = { type: "cataclysm", charge: 1.5, x: target.x, y: target.y, radius: 260 };
+    }
+}
+
+function triggerApocalypseSummon(b) {
+    const aliveCount = babyDragons.filter((bd) => !bd.fleeing && bd.hp > 0).length;
+    if (aliveCount >= 10) return;
+
+    const hpPct = b.hp / b.maxHp;
+    const desiredCount = hpPct > 0.75 ? 3 : hpPct > 0.50 ? 4 : hpPct > 0.25 ? 5 : 10;
+    const toSpawn = Math.min(desiredCount, 10 - aliveCount);
+    if (toSpawn <= 0) return;
+
+    const portalCount = Math.min(3, Math.max(1, Math.min(toSpawn, 1 + Math.floor(Math.random() * 3))));
+    const createdPortals = [];
+    for (let p = 0; p < portalCount; p++) {
+        const ang = (Math.PI * 2 * p) / portalCount + Math.random() * 0.6;
+        const dist = 175 + Math.random() * 145;
+        const portal = {
+            id: Date.now() + Math.random() + p,
+            x: b.x + Math.cos(ang) * dist,
+            y: b.y + Math.sin(ang) * dist,
+            life: toSpawn * 0.55 + 1.2,
+            scale: 1
+        };
+        dragonPortals.push(portal);
+        createdPortals.push(portal);
+    }
+
+    for (let i = 0; i < toSpawn; i++) {
+        const portal = createdPortals[i % createdPortals.length];
+        babyDragons.push({
+            id: Date.now() + Math.random() + i,
+            x: portal.x,
+            y: portal.y,
+            hp: 100,
+            maxHp: 100,
+            speed: 145,
+            radius: 17,
+            spawnDelay: i * 0.45,
+            awakeningTimer: 1.4,
+            mode: "air",
+            modeTimer: 6 + Math.random() * 3,
+            attackCooldown: 1.5,
+            flameTimer: 0,
+            flameAngle: 0,
+            flameTick: 0,
+            fleeing: false,
+            fleeTimer: 0,
+            fallingDead: false,
+            fallTimer: 0
+        });
+    }
+    showToast(`🌀 LONG THẦN MỞ CỔNG TRIỆU HỒI ${toSpawn} RỒNG CON!`, "#c084fc");
+}
+
+function updateBoss6Apocalypse(b, dx, dy, nx, ny, dt) {
+    b.stunTimer = 0;
+    b.slowTimer = 0;
+    b.wingAnim = (b.wingAnim || 0) + dt * (b.flightState === "ground" ? 4.2 : 9.5);
+    const target = { x: player.x, y: player.y };
+
+    if (b.flightState === "offscreen") {
+        b.offscreenDuration -= dt;
+        b.x = player.x;
+        b.y = player.y - 1800;
+        if (b.offscreenDuration <= 0) {
+            b.flightState = "landing";
+            b.landingTargetX = target.x;
+            b.landingTargetY = target.y;
+            b.flightTimer = 0.95;
+        }
+        return;
+    }
+
+    if (b.flightState === "landing") {
+        b.flightTimer -= dt;
+        b.x = b.landingTargetX;
+        b.y = b.landingTargetY - Math.max(0, b.flightTimer) * 780;
+        if (b.flightTimer <= 0) {
+            b.flightState = "ground";
+            b.flightTimer = 9 + Math.random() * 5;
+            b.x = b.landingTargetX;
+            b.y = b.landingTargetY;
+            screenShakeTimer = 0.45;
+            screenShakeIntensity = 9;
+            sfx.bossSpawn();
+            dragonEffects.push({ type: "landing_shockwave", x: b.x, y: b.y, radius: 195, life: 0.45 });
+            if (player.alive && Math.hypot(player.x - b.x, player.y - b.y) <= 195 + player.radius) {
+                damagePlayer(5, b, false);
+                const pushAng = Math.atan2(player.y - b.y, player.x - b.x);
+                player.x += Math.cos(pushAng) * 115;
+                player.y += Math.sin(pushAng) * 115;
+            }
+        }
+        return;
+    }
+
+    if (b.activeSkill) {
+        const sk = b.activeSkill;
+        if (sk.charge > 0) {
+            sk.charge -= dt;
+            if (sk.type === "cataclysm" && sk.charge <= 0) {
+                screenShakeTimer = 0.7;
+                screenShakeIntensity = 14;
+                sfx.bossSpawn();
+                dragonEffects.push({ type: "cataclysm_boom", x: sk.x, y: sk.y, radius: sk.radius, life: 0.65 });
+                if (player.alive && Math.hypot(player.x - sk.x, player.y - sk.y) <= sk.radius + player.radius) {
+                    damagePlayer(50, b, false);
+                }
+                b.activeSkill = null;
+                b.skillCooldown = 3.0;
+            }
+            return;
+        }
+
+        if (sk.type === "flamethrower") {
+            sk.duration -= dt;
+            sk.tick -= dt;
+            const desiredAim = Math.atan2(target.y - b.y, target.x - b.x);
+            const diff = Math.atan2(Math.sin(desiredAim - sk.angle), Math.cos(desiredAim - sk.angle));
+            sk.angle += diff * Math.min(1, 1.8 * dt);
+            b.facingAngle = sk.angle;
+            if (sk.tick <= 0 && player.alive) {
+                sk.tick = 0.35;
+                const endX = b.x + Math.cos(sk.angle) * 350;
+                const endY = b.y + Math.sin(sk.angle) * 350;
+                if (distanceToSegment(player.x, player.y, b.x, b.y, endX, endY) <= 46 + player.radius) {
+                    damagePlayer(30, b, true);
+                }
+            }
+            if (sk.duration <= 0) { b.activeSkill = null; b.skillCooldown = 2.4; }
+        } else if (sk.type === "tail_sweep") {
+            if (!sk.hitDone) {
+                sk.hitDone = true;
+                dragonEffects.push({ type: "tail_arc", x: b.x, y: b.y, angle: sk.angle, radius: 170, life: 0.35 });
+                if (player.alive && Math.hypot(player.x - b.x, player.y - b.y) <= 170 + player.radius) {
+                    damagePlayer(25, b, false);
+                    player.x += Math.cos(sk.angle) * 120;
+                    player.y += Math.sin(sk.angle) * 120;
+                }
+            }
+            sk.duration -= dt;
+            if (sk.duration <= 0) { b.activeSkill = null; b.skillCooldown = 2.0; }
+        } else if (sk.type === "fireballs") {
+            sk.shotTimer -= dt;
+            if (sk.shotTimer <= 0 && sk.shotsLeft > 0) {
+                sk.shotTimer = 0.16;
+                sk.shotsLeft -= 1;
+                const spread = (Math.random() - 0.5) * 0.32;
+                const ang = Math.atan2(target.y - b.y, target.x - b.x) + spread;
+                enemyBullets.push({
+                    x: b.x + Math.cos(ang) * (b.radius + 10),
+                    y: b.y + Math.sin(ang) * (b.radius + 10),
+                    vx: Math.cos(ang) * 375,
+                    vy: Math.sin(ang) * 375,
+                    radius: 10,
+                    damage: 20,
+                    life: 3.4,
+                    color: "#f97316",
+                    isDragonFireball: true
+                });
+            }
+            if (sk.shotsLeft <= 0) { b.activeSkill = null; b.skillCooldown = 2.2; }
+        } else if (sk.type === "wing_gust") {
+            if (!sk.hitDone) {
+                sk.hitDone = true;
+                dragonEffects.push({ type: "wing_wind", x: b.x, y: b.y, angle: sk.angle, length: 295, life: 0.45 });
+                const endX = b.x + Math.cos(sk.angle) * 295;
+                const endY = b.y + Math.sin(sk.angle) * 295;
+                if (player.alive && distanceToSegment(player.x, player.y, b.x, b.y, endX, endY) <= 78 + player.radius) {
+                    damagePlayer(15, b, false);
+                    player.x += Math.cos(sk.angle) * 145;
+                    player.y += Math.sin(sk.angle) * 145;
+                }
+            }
+            sk.duration -= dt;
+            if (sk.duration <= 0) { b.activeSkill = null; b.skillCooldown = 2.1; }
+        } else if (sk.type === "claw_slash") {
+            if (!sk.hitDone) {
+                sk.hitDone = true;
+                dragonEffects.push({ type: "claw_marks", x: b.x, y: b.y, angle: sk.angle, radius: 150, life: 0.35 });
+                const endX = b.x + Math.cos(sk.angle) * 150;
+                const endY = b.y + Math.sin(sk.angle) * 150;
+                if (player.alive && distanceToSegment(player.x, player.y, b.x, b.y, endX, endY) <= 58 + player.radius) {
+                    damagePlayer(25, b, false);
+                }
+            }
+            sk.duration -= dt;
+            if (sk.duration <= 0) { b.activeSkill = null; b.skillCooldown = 2.0; }
+        }
+        return;
+    }
+
+    b.facingAngle = Math.atan2(dy, dx);
+    const moveSpd = b.flightState === "airborne" ? b.speed * 1.25 : b.speed;
+    b.x += nx * moveSpd * dt;
+    b.y += ny * moveSpd * dt;
+
+    b.flightTimer -= dt;
+    if (b.flightTimer <= 0) {
+        if (b.flightState === "ground") {
+            b.flightState = "airborne";
+            b.flightTimer = 5 + Math.random() * 3;
+            sfx.dash();
+        } else if (b.flightState === "airborne") {
+            b.flightState = "offscreen";
+            b.offscreenDuration = 5 + Math.random() * 3;
+            sfx.dash();
+            showToast("🐉 LONG THẦN BAY VÚT LÊN BẦU TRỜI!", "#f97316");
+            return;
+        }
+    }
+
+    b.summonCooldown -= dt;
+    if (b.summonCooldown <= 0) {
+        b.summonCooldown = 15 + Math.random() * 5;
+        triggerApocalypseSummon(b);
+        b.skillCooldown = Math.max(b.skillCooldown, 1.2);
+        return;
+    }
+    b.skillCooldown -= dt;
+    if (b.skillCooldown <= 0 && player.alive) {
+        triggerApocalypseSkill(b, target);
+    }
+}
+
+function updateDragonEntities(dt) {
+    if (screenShakeTimer > 0) screenShakeTimer = Math.max(0, screenShakeTimer - dt);
+
+    for (let i = dragonPortals.length - 1; i >= 0; i--) {
+        const p = dragonPortals[i];
+        p.life -= dt;
+        if (p.life < 0.4) p.scale = Math.max(0, p.life / 0.4);
+        if (p.life <= 0) dragonPortals.splice(i, 1);
+    }
+
+    for (let i = dragonEffects.length - 1; i >= 0; i--) {
+        const ef = dragonEffects[i];
+        if (ef.type === "lightning_zone") {
+            let anyActive = false;
+            ef.strikes.forEach((st) => {
+                if (st.warn > 0) {
+                    st.warn -= dt;
+                    anyActive = true;
+                    if (st.warn <= 0) {
+                        st.flash = 0.28;
+                        sfx.lightning();
+                        if (player.alive && Math.hypot(player.x - st.x, player.y - st.y) <= st.radius + player.radius) {
+                            damagePlayer(30, null, true);
+                        }
+                    }
+                } else if (st.flash > 0) {
+                    st.flash -= dt;
+                    anyActive = true;
+                }
+            });
+            if (!anyActive) dragonEffects.splice(i, 1);
+        } else {
+            ef.life -= dt;
+            if (ef.life <= 0) dragonEffects.splice(i, 1);
+        }
+    }
+
+    const dragonBoss = bosses.find((b) => b.tier === 6);
+    for (let i = babyDragons.length - 1; i >= 0; i--) {
+        const bd = babyDragons[i];
+        if (bd.fleeing) {
+            bd.fleeTimer -= dt;
+            bd.y -= 330 * dt;
+            bd.x += 150 * dt;
+            if (bd.fleeTimer <= 0) babyDragons.splice(i, 1);
+            continue;
+        }
+        if (bd.fallingDead) {
+            bd.fallTimer -= dt;
+            bd.y += 180 * dt;
+            if (bd.fallTimer <= 0) {
+                sfx.kill();
+                explosions.push({ x: bd.x, y: bd.y, radius: 42, timer: 0.35, maxTimer: 0.35, type: "bomb" });
+                babyDragons.splice(i, 1);
+            }
+            continue;
+        }
+        if (bd.spawnDelay > 0) { bd.spawnDelay -= dt; continue; }
+        if (bd.awakeningTimer > 0) { bd.awakeningTimer -= dt; continue; }
+        if (activeEffects.timestop > 0 || bd.stunTimer > 0) {
+            if (bd.stunTimer > 0) bd.stunTimer -= dt;
+            continue;
+        }
+
+        let targetX = null, targetY = null, bestD = Infinity;
+        if (player.alive) {
+            bestD = Math.hypot(player.x - bd.x, player.y - bd.y);
+            targetX = player.x; targetY = player.y;
+        }
+        for (const cl of clones) {
+            if (cl.hp <= 0) continue;
+            const d = Math.hypot(cl.x - bd.x, cl.y - bd.y);
+            if (d < bestD) { bestD = d; targetX = cl.x; targetY = cl.y; }
+        }
+        for (const sa of soulAllies) {
+            if (sa.hp <= 0) continue;
+            const d = Math.hypot(sa.x - bd.x, sa.y - bd.y);
+            if (d < bestD) { bestD = d; targetX = sa.x; targetY = sa.y; }
+        }
+        for (const bot of goldenRobots) {
+
+            const d = Math.hypot(bot.x - bd.x, bot.y - bd.y);
+            if (d < bestD) { bestD = d; targetX = bot.x; targetY = bot.y; }
+        }
+        for (const sc of scarecrows) {
+            const d = Math.hypot(sc.x - bd.x, sc.y - bd.y);
+            if (d < bestD) { bestD = d; targetX = sc.x; targetY = sc.y; }
+        }
+
+        if (targetX === null) {
+            if (dragonBoss) {
+                const orbitAng = elapsedTime * 2 + i;
+                const ox = dragonBoss.x + Math.cos(orbitAng) * 140;
+                const oy = dragonBoss.y + Math.sin(orbitAng) * 140;
+                const a = Math.atan2(oy - bd.y, ox - bd.x);
+                bd.x += Math.cos(a) * bd.speed * dt;
+                bd.y += Math.sin(a) * bd.speed * dt;
+            }
+            continue;
+        }
+
+        const inVision = Math.hypot(targetX - player.x, targetY - player.y) <= Math.max(canvas.width, canvas.height) * 0.75;
+        if (bd.mode === "air") {
+            bd.modeTimer -= dt;
+            if (bd.flameTimer > 0) {
+                bd.flameTimer -= dt;
+                bd.flameTick -= dt;
+                if (bd.flameTick <= 0 && player.alive) {
+                    bd.flameTick = 0.25;
+                    const endX = bd.x + Math.cos(bd.flameAngle) * 190;
+                    const endY = bd.y + Math.sin(bd.flameAngle) * 190;
+                    if (distanceToSegment(player.x, player.y, bd.x, bd.y, endX, endY) <= 24 + player.radius) {
+                        damagePlayer(3.75, null, true);
+                    }
+                }
+            } else {
+                const a = Math.atan2(targetY - bd.y, targetX - bd.x);
+                if (bestD > 150) {
+                    bd.x += Math.cos(a) * bd.speed * dt;
+                    bd.y += Math.sin(a) * bd.speed * dt;
+                }
+                for (const other of babyDragons) {
+                    if (other === bd || other.fleeing || other.fallingDead) continue;
+                    const dOther = Math.hypot(bd.x - other.x, bd.y - other.y);
+                    if (dOther > 0 && dOther < bd.radius * 2) {
+                        const push = Math.atan2(bd.y - other.y, bd.x - other.x);
+                        bd.x += Math.cos(push) * 60 * dt;
+                        bd.y += Math.sin(push) * 60 * dt;
+                    }
+                }
+                bd.attackCooldown -= dt;
+                if (bd.attackCooldown <= 0 && bestD <= 230 && inVision) {
+                    bd.attackCooldown = 2.0;
+                    bd.flameTimer = 1.0;
+                    bd.flameAngle = a;
+                    bd.flameTick = 0.1;
+                }
+            }
+            if (bd.modeTimer <= 0 && bestD <= 320) {
+                bd.mode = "ground";
+                bd.modeTimer = 5 + Math.random() * 3;
+                bd.attackCooldown = 1.0;
+            }
+        } else {
+            bd.modeTimer -= dt;
+            bd.attackCooldown -= dt;
+            if (bd.attackCooldown <= 0 && bestD <= 450 && inVision) {
+                bd.attackCooldown = 1.0;
+                const aim = Math.atan2(targetY - bd.y, targetX - bd.x);
+                enemyBullets.push({
+                    x: bd.x, y: bd.y,
+                    vx: Math.cos(aim) * 320, vy: Math.sin(aim) * 320,
+                    radius: 6, damage: 10, life: 2.8, color: "#fb923c"
+                });
+            }
+            if (bd.modeTimer <= 0 || bestD > 480) {
+                bd.mode = "air";
+                bd.modeTimer = 6 + Math.random() * 3;
+            }
+        }
+    }
+}
+
 function updateSansBoss(dt) {
-
-
-
 
     if (!sansBoss || !sansArena) return;
 
@@ -4782,8 +5264,43 @@ function updateActiveEntities(dt) {
         cl.shootTimer -= dt;
         if (cl.shootTimer <= 0 && target) {
             cl.shootTimer = 0.5;
-            bullets.push({ x: cl.x, y: cl.y, vx: Math.cos(cl.angle) * 620, vy: Math.sin(cl.angle) * 620, radius: 5, damage: computePlayerDamage(1), bouncesLeft: 0, infiniteBounce: false, poison: false, life: 1.8, hitIds: new Set() });
+            const skillBounce = getEffectiveSkillLevel("bounce");
+            const hasInfiniteBounce = hasEffectiveEquip("myth_bounce");
+            const hasPoison = hasEffectiveEquip("common_poison");
+            const dmg = computePlayerDamage(1);
+            const barrelLvl = getEffectiveSkillLevel("barrels");
+
+            let fireAngles = [cl.angle];
+            if (barrelLvl === 1) {
+                fireAngles = [cl.angle - 0.08, cl.angle + 0.08];
+            } else if (barrelLvl === 2) {
+                fireAngles = [cl.angle - 0.16, cl.angle, cl.angle + 0.16];
+            } else if (barrelLvl >= 3) {
+                fireAngles = [];
+                for (let k = 0; k < 6; k++) fireAngles.push(cl.angle + (Math.PI * 2 * k) / 6);
+            }
+
+
+            fireAngles.forEach((ang) => {
+                bullets.push({
+                    x: cl.x + Math.cos(ang) * 20,
+                    y: cl.y + Math.sin(ang) * 20,
+                    vx: Math.cos(ang) * 640,
+                    vy: Math.sin(ang) * 640,
+                    radius: 5,
+                    damage: dmg,
+                    bouncesLeft: hasInfiniteBounce ? 999 : skillBounce,
+                    infiniteBounce: hasInfiniteBounce,
+                    poison: hasPoison,
+                    isCloneBullet: true,
+                    life: hasInfiniteBounce ? 3.2 : 2.0,
+                    hitIds: new Set(),
+                    color: hasInfiniteBounce ? "#ff4757" : hasPoison ? "#22c55e" : "#00f0ff"
+                });
+            });
+
         }
+
         cl.skillTimer -= dt;
         if (cl.skillTimer <= 0 && target) {
             cl.skillTimer = 5.0;
@@ -5074,6 +5591,11 @@ function updateBullets(dt) {
               if (Math.hypot(b.x - e.x, b.y - e.y) <= b.radius + e.radius) {
                 if (b.freeze) e.slowTimer = 2.5;
                 applyDamageToEnemy(e, b.damage, b.poison);
+                if (b.isCloneBullet && getEffectiveSkillLevel("vampire") > 0) {
+                    const heal = Math.max(0.5, Math.round(b.damage * 0.05 * 10) / 10);
+                    player.hp = Math.min(player.maxHp, player.hp + heal);
+                }
+
                 const expLvl = getEffectiveSkillLevel("explosive_bullet");
                 if (expLvl > 0) {
                     const expR = expLvl === 1 ? 55 : expLvl === 2 ? 95 : 145;
@@ -5133,9 +5655,38 @@ function updateBullets(dt) {
             }
         }
 
+        // 1d. Va chạm Rồng Con (bay giảm 50% sát thương, chết trên không rơi xuống đất mới nổ)
+        if (!hitSomething) {
+            for (let dIdx = babyDragons.length - 1; dIdx >= 0; dIdx--) {
+                const bd = babyDragons[dIdx];
+                if (bd.spawnDelay > 0 || bd.fleeing || bd.fallingDead) continue;
+                if (!b.infiniteBounce && b.hitIds.has(bd.id)) continue;
+                if (Math.hypot(b.x - bd.x, b.y - bd.y) <= b.radius + bd.radius) {
+                    const actualDmg = bd.mode === "air" ? b.damage * 0.5 : b.damage;
+                    bd.hp -= actualDmg;
+                    sfx.hit();
+                    addFloatingText(bd.x, bd.y - 18, `-${Math.round(actualDmg * 10) / 10}`, "#fb923c");
+                    if (bd.hp <= 0) {
+                        if (bd.mode === "air") {
+                            bd.fallingDead = true;
+                            bd.fallTimer = 0.45;
+                        } else {
+                            sfx.kill();
+                            explosions.push({ x: bd.x, y: bd.y, radius: 42, timer: 0.35, maxTimer: 0.35, type: "bomb" });
+                            babyDragons.splice(dIdx, 1);
+                        }
+                    }
+                    b.hitIds.add(bd.id);
+                    hitSomething = true;
+                    break;
+                }
+            }
+        }
+
         // 2. Va chạm Boss thường
         if (!hitSomething) {
             for (let j = bosses.length - 1; j >= 0; j--) {
+
 
                 const boss = bosses[j];
                 if (!b.infiniteBounce && b.hitIds.has(boss.id)) continue;
@@ -5250,8 +5801,36 @@ function updateEnemyBullets(dt) {
             }
         }
 
+        let hitAlly = false;
+        for (let cIdx = clones.length - 1; cIdx >= 0; cIdx--) {
+            const cl = clones[cIdx];
+            if (Math.hypot(eb.x - cl.x, eb.y - cl.y) <= (eb.radius || 5) + (cl.radius || 15)) {
+                cl.hp -= eb.damage || 10;
+                addFloatingText(cl.x, cl.y - 18, `-${eb.damage || 10}`, "#38bdf8");
+                if (cl.hp <= 0) clones.splice(cIdx, 1);
+                enemyBullets.splice(i, 1);
+                hitAlly = true;
+                break;
+            }
+        }
+        if (hitAlly) continue;
+
+        for (let saIdx = soulAllies.length - 1; saIdx >= 0; saIdx--) {
+            const sa = soulAllies[saIdx];
+            if (Math.hypot(eb.x - sa.x, eb.y - sa.y) <= (eb.radius || 5) + (sa.radius || 16)) {
+                sa.hp -= eb.damage || 10;
+                addFloatingText(sa.x, sa.y - 18, `-${eb.damage || 10}`, "#c084fc");
+                if (sa.hp <= 0) soulAllies.splice(saIdx, 1);
+                enemyBullets.splice(i, 1);
+                hitAlly = true;
+                break;
+            }
+        }
+        if (hitAlly) continue;
+
         let hitBot = false;
         for (let bIdx = goldenRobots.length - 1; bIdx >= 0; bIdx--) {
+
             const bot = goldenRobots[bIdx];
             if (Math.hypot(eb.x - bot.x, eb.y - bot.y) <= (eb.radius || 5) + (bot.radius || 14)) {
                 bot.hp -= eb.damage || 1;
@@ -5332,9 +5911,26 @@ function findEnemyMoveTarget(e) {
         return { x: nearestScarecrow.x, y: nearestScarecrow.y };
     }
 
-    // Quái ưu tiên lao vào phá Robot vàng hoặc Robot băng nếu chúng gần quái hơn người chơi
+    // Quái ưu tiên lao vào đánh Phân thân, Linh hồn, Robot vàng hoặc Robot băng nếu gần hơn người chơi
+    for (const cl of clones) {
+        if (cl.hp <= 0) continue;
+        const d = Math.hypot(cl.x - e.x, cl.y - e.y);
+        if (d < bestDist) {
+            bestDist = d;
+            targetX = cl.x;
+            targetY = cl.y;
+        }
+    }
+    for (const sa of soulAllies) {
+        if (sa.hp <= 0) continue;
+        const d = Math.hypot(sa.x - e.x, sa.y - e.y);
+        if (d < bestDist) {
+            bestDist = d;
+            targetX = sa.x;
+            targetY = sa.y;
+        }
+    }
     for (const bot of goldenRobots) {
-
         const d = Math.hypot(bot.x - e.x, bot.y - e.y);
         if (d < bestDist) {
             bestDist = d;
@@ -5639,8 +6235,49 @@ function updateEnemies(dt) {
             }
         }
 
+        // Va chạm tấn công Phân thân
+        for (let cIdx = clones.length - 1; cIdx >= 0; cIdx--) {
+            const cl = clones[cIdx];
+            const dCl = Math.hypot(e.x - cl.x, e.y - cl.y);
+            const minDC = e.radius + (cl.radius || 15);
+            if (dCl <= minDC) {
+                const pushAng = Math.atan2(e.y - cl.y, e.x - cl.x);
+                e.x = cl.x + Math.cos(pushAng) * (minDC + 2);
+                e.y = cl.y + Math.sin(pushAng) * (minDC + 2);
+                const dmgCl = e.damage || 10;
+                cl.hp -= dmgCl;
+                addFloatingText(cl.x, cl.y - 20, `-${dmgCl}`, "#38bdf8");
+                if (cl.hp <= 0) {
+                    clones.splice(cIdx, 1);
+                    showToast("Phân thân đã bị tiêu diệt!", "#f59e0b");
+                }
+                break;
+            }
+        }
+
+        // Va chạm tấn công Linh hồn hắc ám (Thu phục linh hồn)
+        for (let saIdx = soulAllies.length - 1; saIdx >= 0; saIdx--) {
+            const sa = soulAllies[saIdx];
+            const dSa = Math.hypot(e.x - sa.x, e.y - sa.y);
+            const minDSa = e.radius + (sa.radius || 16);
+            if (dSa <= minDSa) {
+                const pushAng = Math.atan2(e.y - sa.y, e.x - sa.x);
+                e.x = sa.x + Math.cos(pushAng) * (minDSa + 2);
+                e.y = sa.y + Math.sin(pushAng) * (minDSa + 2);
+                const dmgSa = e.damage || 10;
+                sa.hp -= dmgSa;
+                addFloatingText(sa.x, sa.y - 20, `-${dmgSa}`, "#c084fc");
+                if (sa.hp <= 0) {
+                    soulAllies.splice(saIdx, 1);
+                    showToast("Linh hồn hắc ám đã tan biến!", "#a855f7");
+                }
+                break;
+            }
+        }
+
         // Va chạm phá hủy Bù nhìn (đẩy lùi quái & trừ máu bù nhìn)
         for (let sIdx = scarecrows.length - 1; sIdx >= 0; sIdx--) {
+
             const sc = scarecrows[sIdx];
             const dSc = Math.hypot(e.x - sc.x, e.y - sc.y);
             const minDS = e.radius + (sc.radius || 18);
@@ -5849,6 +6486,11 @@ function updateBosses(dt) {
         else if (b.tier === 5) {
             updateBoss5Ninja(b, dx, dy, nx, ny, dt);
         }
+        // === BOSS 6: LONG THẦN HỦY DIỆT - APOCALYPSE ===
+        else if (b.tier === 6) {
+            updateBoss6Apocalypse(b, dx, dy, nx, ny, dt);
+        }
+
         // Bắn đạn vòng tròn định kỳ (chỉ dành cho Boss 1-3)
         if (b.tier <= 3) {
             b.shootTimer -= dt;
@@ -5872,20 +6514,26 @@ function updateBosses(dt) {
         }
 
         const ninjaHidden = b.tier === 5 && ninjaCloneMode && ninjaCloneMode.active;
-        if (!ninjaHidden && player.alive && dist <= b.radius + player.radius) {
+        const dragonOffscreen = b.tier === 6 && b.flightState === "offscreen";
+        if (!ninjaHidden && !dragonOffscreen && player.alive && dist <= b.radius + player.radius) {
             damagePlayer(b.tier >= 4 ? 30 : 20);
         }
     }
 
     updateFortressAndNinjaEntities(dt);
+    updateDragonEntities(dt);
 }
+
 
 
 let spawnTimer = 0;
 let weaknessSpawnTimer = 0;
 function updateSpawning(dt) {
     if (sansBoss) return;
+    if (bosses.some((b) => b.tier === 6)) return;
+    if (bossSpawned.boss_20000 && enemies.length > 0) return;
     if (isOnline && !isRoomHost) return;
+
 
     // Kẻ tìm điểm yếu: tối đa 1 con trên bản đồ, 10s sau khi chết mới có con mới
     if (score >= 4200) {
@@ -6875,12 +7523,157 @@ function drawDetailedBoss(b) {
             ctx.stroke();
             ctx.shadowBlur = 0;
         }
+    } else if (b.tier === 6) {
+        if (b.flightState === "offscreen") {
+            ctx.restore();
+            return;
+        }
+        const r = b.radius;
+        const flap = Math.sin(b.wingAnim || 0) * 0.35;
+
+        // Đuôi rồng uốn lượn
+        ctx.save();
+        ctx.rotate((b.facingAngle || 0) + Math.PI + Math.sin(elapsedTime * 5) * 0.25);
+        ctx.fillStyle = "#1c1917";
+        ctx.strokeStyle = "#dc2626";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(20, -16);
+        ctx.quadraticCurveTo(85, -35, 138, 0);
+        ctx.quadraticCurveTo(85, 35, 20, 16);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+
+        // Đôi cánh hủy diệt vỗ theo nhịp
+        [-1, 1].forEach((side) => {
+            ctx.save();
+            ctx.scale(1, side);
+            ctx.rotate(flap);
+            const wingGrad = ctx.createLinearGradient(0, 0, -35, 150);
+            wingGrad.addColorStop(0, "#18181b");
+            wingGrad.addColorStop(0.55, "#7f1d1d");
+            wingGrad.addColorStop(1, "#ef4444");
+            ctx.fillStyle = wingGrad;
+            ctx.strokeStyle = "#fca5a5";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(-10, 15);
+            ctx.lineTo(-68, 135);
+            ctx.lineTo(-15, 112);
+            ctx.lineTo(15, 148);
+            ctx.lineTo(35, 95);
+            ctx.lineTo(25, 20);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+        });
+
+        // Thân giáp cổ đại đen sẫm + vân năng lượng đỏ
+        ctx.shadowColor = "#ef4444";
+        ctx.shadowBlur = 24;
+        ctx.fillStyle = "#18181b";
+        ctx.strokeStyle = "#ef4444";
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+
+        ctx.strokeStyle = "#f97316";
+        ctx.lineWidth = 2.5;
+        for (let i = 0; i < 6; i++) {
+            const ang = (Math.PI * 2 * i) / 6 + elapsedTime * 0.4;
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(ang) * 18, Math.sin(ang) * 18);
+            ctx.lineTo(Math.cos(ang) * (r - 8), Math.sin(ang) * (r - 8));
+            ctx.stroke();
+        }
+
+        // Đầu rồng, sừng và đôi mắt đỏ cam rực cháy
+        ctx.save();
+        ctx.rotate(b.facingAngle || 0);
+        ctx.fillStyle = "#09090b";
+        ctx.beginPath();
+        ctx.moveTo(r + 22, 0);
+        ctx.lineTo(r - 18, -26);
+        ctx.lineTo(r - 18, 26);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.strokeStyle = "#dc2626";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(r - 12, -16);
+        ctx.lineTo(r - 42, -38);
+        ctx.moveTo(r - 12, 16);
+        ctx.lineTo(r - 42, 38);
+        ctx.stroke();
+
+        ctx.fillStyle = "#facc15";
+        ctx.beginPath();
+        ctx.arc(r + 2, -9, 4.5, 0, Math.PI * 2);
+        ctx.arc(r + 2, 9, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        ctx.restore();
+
+        // Vẽ bóng rồng khi đáp đất & luồng lửa Hỏa Long Thổ Tức / Diệt Thế
+        if (b.flightState === "landing") {
+            ctx.save();
+            ctx.fillStyle = "rgba(0, 0, 0, 0.55)";
+            ctx.beginPath();
+            ctx.ellipse(b.landingTargetX, b.landingTargetY, 130, 75, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = "#ef4444";
+            ctx.lineWidth = 3;
+            ctx.stroke();
+            ctx.restore();
+        }
+        if (b.activeSkill) {
+            const sk = b.activeSkill;
+            ctx.save();
+            if (sk.type === "flamethrower" && sk.charge <= 0) {
+                ctx.translate(b.x, b.y);
+                ctx.rotate(sk.angle);
+                const flameGrad = ctx.createLinearGradient(0, 0, 350, 0);
+                flameGrad.addColorStop(0, "rgba(254, 240, 138, 0.95)");
+                flameGrad.addColorStop(0.5, "rgba(249, 115, 22, 0.85)");
+                flameGrad.addColorStop(1, "rgba(220, 38, 38, 0)");
+                ctx.fillStyle = flameGrad;
+                ctx.beginPath();
+                ctx.moveTo(40, -14);
+                ctx.lineTo(350, -52);
+                ctx.lineTo(350, 52);
+                ctx.lineTo(40, 14);
+                ctx.closePath();
+                ctx.fill();
+            } else if (sk.type === "cataclysm") {
+                ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+                ctx.fillRect(player.x - canvas.width, player.y - canvas.height, canvas.width * 2, canvas.height * 2);
+                ctx.strokeStyle = "#ef4444";
+                ctx.lineWidth = 4;
+                ctx.fillStyle = "rgba(220, 38, 38, 0.22)";
+                ctx.beginPath();
+                ctx.arc(sk.x, sk.y, sk.radius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+            }
+            ctx.restore();
+        }
+        return;
     } else {
 
         ctx.beginPath();
         ctx.arc(0, 0, b.radius, 0, Math.PI * 2);
         ctx.fillStyle = "#090d16";
         ctx.fill();
+
         ctx.lineWidth = 4;
         ctx.strokeStyle = "#a855f7";
         ctx.stroke();
@@ -7375,8 +8168,11 @@ function drawWorld() {
     const camY = player.y - viewH * 0.5;
 
     ctx.save();
+    const shakeX = screenShakeTimer > 0 ? (Math.random() - 0.5) * screenShakeIntensity : 0;
+    const shakeY = screenShakeTimer > 0 ? (Math.random() - 0.5) * screenShakeIntensity : 0;
     ctx.scale(zoom, zoom);
-    ctx.translate(-camX, -camY);
+    ctx.translate(-camX + shakeX, -camY + shakeY);
+
 
     // Lưới nền bản đồ
     const gridSize = 60;
@@ -7646,7 +8442,109 @@ function drawWorld() {
         drawDetailedBoss(b);
     }
     drawFortressAndNinjaEntities();
+    dragonPortals.forEach((p) => {
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.scale(p.scale, p.scale);
+        ctx.rotate(elapsedTime * 3);
+        ctx.fillStyle = "rgba(30, 10, 60, 0.85)";
+        ctx.strokeStyle = "#a855f7";
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, 36, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+    });
+    dragonEffects.forEach((ef) => {
+        ctx.save();
+        if (ef.type === "lightning_zone") {
+            ef.strikes.forEach((st) => {
+                if (st.warn > 0) {
+                    ctx.fillStyle = "rgba(147, 51, 234, 0.25)";
+                    ctx.strokeStyle = "#38bdf8";
+                    ctx.lineWidth = 2.5;
+                    ctx.beginPath();
+                    ctx.arc(st.x, st.y, st.radius, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.stroke();
+                } else if (st.flash > 0) {
+                    ctx.fillStyle = "rgba(192, 132, 252, 0.75)";
+                    ctx.beginPath();
+                    ctx.arc(st.x, st.y, st.radius, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            });
+        } else if (ef.type === "tail_arc") {
+            ctx.strokeStyle = "#f97316";
+            ctx.lineWidth = 14;
+            ctx.beginPath();
+            ctx.arc(ef.x, ef.y, ef.radius, ef.angle - 0.9, ef.angle + 0.9);
+            ctx.stroke();
+        } else if (ef.type === "wing_wind") {
+            ctx.translate(ef.x, ef.y);
+            ctx.rotate(ef.angle);
+            ctx.fillStyle = "rgba(239, 68, 68, 0.32)";
+            ctx.fillRect(0, -65, ef.length, 130);
+        } else if (ef.type === "claw_marks") {
+            ctx.translate(ef.x, ef.y);
+            ctx.rotate(ef.angle);
+            ctx.strokeStyle = "#ef4444";
+            ctx.lineWidth = 5;
+            [-22, 0, 22].forEach((offsetY) => {
+                ctx.beginPath();
+                ctx.moveTo(20, offsetY);
+                ctx.lineTo(ef.radius, offsetY);
+                ctx.stroke();
+            });
+        } else if (ef.type === "cataclysm_boom" || ef.type === "landing_shockwave") {
+            ctx.fillStyle = "rgba(239, 68, 68, 0.35)";
+            ctx.strokeStyle = "#facc15";
+            ctx.lineWidth = 5;
+            ctx.beginPath();
+            ctx.arc(ef.x, ef.y, ef.radius, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+        }
+        ctx.restore();
+    });
+    babyDragons.forEach((bd) => {
+        if (bd.spawnDelay > 0) return;
+        ctx.save();
+        ctx.translate(bd.x, bd.y);
+        const sc = bd.mode === "air" ? 1.1 : 0.92;
+        ctx.scale(sc, sc);
+        const flap = Math.sin(elapsedTime * 14) * 10;
+        ctx.fillStyle = "#7f1d1d";
+        ctx.beginPath();
+        ctx.moveTo(-6, 0);
+        ctx.lineTo(-26, -18 + flap);
+        ctx.lineTo(-12, 8);
+        ctx.moveTo(6, 0);
+        ctx.lineTo(26, -18 + flap);
+        ctx.lineTo(12, 8);
+        ctx.fill();
+        ctx.fillStyle = bd.mode === "air" ? "#dc2626" : "#991b1b";
+        ctx.strokeStyle = "#fca5a5";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, bd.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        if (bd.flameTimer > 0) {
+            ctx.rotate(bd.flameAngle);
+            ctx.fillStyle = "rgba(251, 146, 60, 0.7)";
+            ctx.beginPath();
+            ctx.moveTo(12, -6);
+            ctx.lineTo(190, -24);
+            ctx.lineTo(190, 24);
+            ctx.lineTo(12, 6);
+            ctx.fill();
+        }
+        ctx.restore();
+    });
     drawDetailedSans();
+
 
 
     // Đồng đội Online & Người chơi chính
@@ -8080,7 +8978,32 @@ function updateHUD() {
 
 function update(dt) {
     elapsedTime += dt;
+    if (dragonDeathCutscene) {
+        dragonDeathCutscene.timer += dt;
+        if (Math.random() < 0.25) {
+            explosions.push({
+                x: dragonDeathCutscene.x + (Math.random() - 0.5) * 130,
+                y: dragonDeathCutscene.y + (Math.random() - 0.5) * 130,
+                radius: 75,
+                timer: 0.4,
+                maxTimer: 0.4,
+                type: "meteor"
+            });
+            sfx.bossSpawn();
+        }
+        if (dragonDeathCutscene.timer >= dragonDeathCutscene.duration) {
+            dragonDeathCutscene = null;
+            addScore(5000, true);
+            if (isOnline && isRoomHost && socket) {
+                socket.emit("onlineVictory", { score });
+            }
+            showToast("🏆 CHIẾN THẮNG! BẠN ĐÃ HẠ GỤC LONG THẦN HỦY DIỆT - APOCALYPSE!", "#facc15");
+            endGame(true);
+        }
+        return;
+    }
     if (sansDeathCutscene) {
+
         sansDeathCutscene.timer += dt;
         const t = sansDeathCutscene.timer;
 
@@ -8294,6 +9217,12 @@ function resetGame() {
     lightningWalls.length = 0;
     ninjaClones.length = 0;
     ninjaCloneMode = null;
+    babyDragons.length = 0;
+    dragonPortals.length = 0;
+    dragonEffects.length = 0;
+    dragonDeathCutscene = null;
+    screenShakeTimer = 0;
+
     shurikens.length = 0;
     energyOrbs.length = 0;
     soulAllies.length = 0;
@@ -8387,7 +9316,7 @@ combatState.killComboTimer = 0;
 function endGame(victory = false) {
     gameRunning = false;
     gamePaused = false;
-    gameOverTitle.textContent = victory ? "CHIẾN THẮNG! ĐÃ HẠ GỤC SANS" : "GAME OVER";
+    gameOverTitle.textContent = victory ? "CHIẾN THẮNG! ĐÃ HẠ GỤC LONG THẦN APOCALYPSE" : "GAME OVER";
     gameOverTitle.style.color = victory ? "#22c55e" : "#ff4757";
     finalScoreEl.textContent = Math.floor(score);
     restartBtn.style.display = isOnline ? "none" : "inline-block";
@@ -8541,8 +9470,12 @@ function updateOnlineSync(dt) {
 
             chests,
             sansBoss,
-            sansArena
+            sansArena,
+            babyDragons,
+            dragonPortals,
+            dragonEffects
         });
+
     }
 
     renderOnlineTeammatesHUD();
@@ -8793,8 +9726,14 @@ if (socket) {
         chests.length = 0;
         (worldData.chests || []).forEach((c) => chests.push(c));
 
-               sansBoss = worldData.sansBoss || null;
+             sansBoss = worldData.sansBoss || null;
         sansArena = worldData.sansArena || (sansBoss ? { cx: 0, cy: 0, halfW: 340, halfH: 230 } : null);
+        babyDragons.length = 0;
+        (worldData.babyDragons || []).forEach((bd) => babyDragons.push(bd));
+        dragonPortals.length = 0;
+        (worldData.dragonPortals || []).forEach((dp) => dragonPortals.push(dp));
+        dragonEffects.length = 0;
+        (worldData.dragonEffects || []).forEach((de) => dragonEffects.push(de));
     });
 
 
@@ -9468,8 +10407,22 @@ const MONSTER_CODEX_DATA = [
         dmg: "30 - 40",
         spawnAt: "Mốc 17.500 điểm",
         skills: "• <b>Giai đoạn 1:</b> Bão Phi Tiêu xoáy ốc 360°; Vô Ảnh Trảm nhắm bắn 10 tia kiếm khí; Lôi Ngục Khóa Thế tạo lồng sét & lưới điện; Thế Thân Tỏa Bóng (3 bóng giả 150 HP).<br>• <b>Giai đoạn 2 (&lt;50% HP):</b> Ảnh Phân Thân Liên Hoàn tạo 5 bản thể — chỉ 1 bản thể thật!"
+    },
+    {
+        id: "boss6",
+        category: "boss",
+        tier: 7,
+        name: "Long Thần Hủy Diệt - APOCALYPSE",
+        color: "#dc2626",
+        radius: 30,
+        hp: "50.000 (Miễn nhiễm khống chế)",
+        speed: "200 (Nhanh + Bay)",
+        dmg: "15 - 50",
+        spawnAt: "Mốc 20.000 điểm (Boss Cuối)",
+        skills: "• <b>7 Kỹ Năng Hủy Diệt:</b> Hỏa Long Thổ Tức (30), Long Vĩ (25 + đẩy lùi), Thiên Hỏa (20/quả), Lôi Long (30), Long Dực (15 + đẩy lùi), Long Trảo (25), Diệt Thế (50 diện rộng).<br>• <b>Cơ chế Bay:</b> Bay khỏi màn hình bất tử 5-8s và lao xuống tạo sóng xung kích.<br>• <b>Triệu hồi Rồng Con:</b> Mở cổng tím đen triệu hồi Rồng Con (100 HP). Hạ gục Long Thần sẽ giành chiến thắng chung cuộc!"
     }
 ];
+
 
 
 
@@ -9976,7 +10929,7 @@ function initMonsterCodexUI() {
             </div>
             <div style="display:flex;gap:8px;padding:10px 16px;background:#0f172a;border-bottom:1px solid #1e293b;flex-shrink:0;">
                 <button id="tabCodexMonster" style="flex:1;padding:9px;border:1px solid #38bdf8;border-radius:8px;font-weight:700;cursor:pointer;font-size:14px;">👾 QUÁI VẬT</button>
-                <button id="tabCodexBoss" style="flex:1;padding:9px;border:1px solid #ef4444;border-radius:8px;font-weight:700;cursor:pointer;font-size:14px;">👑 BOSS (6)</button>
+                <button id="tabCodexBoss" style="flex:1;padding:9px;border:1px solid #ef4444;border-radius:8px;font-weight:700;cursor:pointer;font-size:14px;">👑 BOSS </button>
             </div>
             <div id="monsterCodexList" style="flex:1;min-height:0;padding:14px;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:12px;"></div>
         </div>
