@@ -2727,19 +2727,18 @@ function addScore(basePoints, rawDirect = false) {
    HỆ THỐNG RƯƠNG KHO BÁU, ĐỘ HIẾM TRANG BỊ & PHẦN THƯỞNG BOSS
 ======================= */
 function rollNormalEquipment() {
-    // Mỗi cấp May Mắn (+2%) dịch chuyển tỉ lệ để dễ ra trang bị xịn hơn
-    const luckShift = Math.min(40, trainingStats.luckLevel * 2);
-    const r = Math.min(99.9, Math.random() * 100 + luckShift);
+    const r = Math.random() * 100;
     let rarity = "common";
-    if (r < 50) rarity = "common";
-    else if (r < 75) rarity = "uncommon";
-    else if (r < 94) rarity = "rare";
-    else if (r < 99) rarity = "legendary";
-    else rarity = "mythical";
+    if (r < 50) rarity = "common";          // 50%
+    else if (r < 75) rarity = "uncommon"; // 25% (50 -> 75)
+    else if (r < 94) rarity = "rare";     // 19% (75 -> 94)
+    else if (r < 99) rarity = "legendary";// 5%  (94 -> 99)
+    else rarity = "mythical";             // 1%  (99 -> 100)
 
     const candidates = EQUIPMENT_DB.filter((item) => item.rarity === rarity);
     return candidates[Math.floor(Math.random() * candidates.length)];
 }
+
 
 
 function rollBossEquipment() {
@@ -2769,14 +2768,22 @@ function openChest(chest) {
 
     sfx.chest();
     const chestLvl = skillLevels.chest || 0;
-    const bonusPoints = chest.tier === 2 ? 15 : 8 + chestLvl * 4;
+    const bonusPoints = chest.tier === 3 ? 30 : chest.tier === 2 ? 15 : 8 + chestLvl * 4;
     addScore(bonusPoints);
 
     const idx = chests.indexOf(chest);
     if (idx !== -1) chests.splice(idx, 1);
 
-    openChestEquipmentSelection(bonusPoints);
+    const baseDropRate = chest.tier === 3 ? 1.0 : chest.tier === 2 ? 0.20 : 0.05;
+    const finalDropRate = Math.min(1.0, baseDropRate + (chest.tier < 3 ? trainingStats.luckLevel * 0.02 : 0));
+
+    if (Math.random() < finalDropRate) {
+        openChestEquipmentSelection(bonusPoints);
+    } else {
+        showToast(`Mở rương ${chest.tier || 1}★: +${bonusPoints} điểm thưởng!`, "#38bdf8");
+    }
 }
+
 
 function openChestEquipmentSelection(bonusPoints = 0) {
     gamePaused = true;
@@ -3157,9 +3164,9 @@ function spawnBoss(tier) {
     const offlineHpMult = !isOnline ? (offlineDifficulty === "easy" ? 0.5 : offlineDifficulty === "hard" ? 2.0 : 1.0) : 1.0;
     const offlineSpdMult = !isOnline && offlineDifficulty === "hard" ? 1.5 : 1.0;
     const mult = getDifficultyMultiplier() * offlineHpMult;
-
     const names = ["BẠO CHÚA ĐỎ", "PHÁP SƯ HẮC ÁM", "CHÚA TỂ PHÂN THÂN", "PHÁO ĐÀI DỊ GIỚI", "NINJA – ẢNH SÁT"];
-    const baseHp = tier === 1 ? 1000 : tier === 2 ? 1500 : tier === 3 ? 5000 : tier === 4 ? 50000 : 60000;
+    const baseHp = tier === 1 ? 1000 : tier === 2 ? 1500 : tier === 3 ? 5000 : tier === 4 ? 25000 : 60000;
+
     const baseSpd = tier === 4 ? 100 : tier === 5 ? 160 : (90 + tier * 10);
     const radius = tier === 4 ? 56 : tier === 5 ? 40 : 36;
     const color = tier === 1 ? "#dc2626" : tier === 2 ? "#9333ea" : tier === 3 ? "#0284c7" : tier === 4 ? "#38bdf8" : "#a855f7";
@@ -4576,7 +4583,7 @@ function updateActiveEntities(dt) {
         }
     }
 
-    // Nội tại Phi tiêu (tam giác xuyên quái, 50 dame)
+    // Nội tại Phi tiêu (bắn tỏa đều xung quanh 360 độ, xuyên quái)
     const shurikenLvl = getEffectiveSkillLevel("shuriken");
     if (shurikenLvl > 0 && player.alive) {
         const cd = shurikenLvl === 3 ? 1.5 : 3.0;
@@ -4584,9 +4591,8 @@ function updateActiveEntities(dt) {
         combatState.shurikenTimer = (combatState.shurikenTimer || 0) + dt;
         if (combatState.shurikenTimer >= cd) {
             combatState.shurikenTimer = 0;
-            const spread = 0.55;
             for (let k = 0; k < count; k++) {
-                const ang = count === 1 ? player.angle : player.angle - spread * 0.5 + (spread * k) / (count - 1);
+                const ang = player.angle + (Math.PI * 2 * k) / count;
                 shurikens.push({
                     x: player.x, y: player.y,
                     vx: Math.cos(ang) * 560, vy: Math.sin(ang) * 560,
@@ -4595,6 +4601,7 @@ function updateActiveEntities(dt) {
             }
         }
     }
+
 
     for (let i = shurikens.length - 1; i >= 0; i--) {
         const sh = shurikens[i];
@@ -9440,14 +9447,15 @@ const MONSTER_CODEX_DATA = [
         category: "boss",
         tier: 5,
         name: "Pháo Đài Dị Giới",
-        color: "#38bdf8",
+        color: "#a855f7",
         radius: 28,
-        hp: "50.000 (2 Giai Đoạn)",
-        speed: "100",
-        dmg: "20 - 40 (Laser 30 / 0,1s)",
+        hp: "25.000 (3 Giai Đoạn)",
+        speed: "Cố định mép phải",
+        dmg: "20 (Đạn quạt) / 50 (Thiên thạch)",
         spawnAt: "Mốc 13.500 điểm",
-        skills: "• <b>Giai đoạn 1:</b> Trọng Trường Đảo Ngược hút người chơi lại gần; Càn Quét Liên Hoàn 30 phát/giây; Nổ Xung Kích diện rộng khi máu thấp.<br>• <b>Giai đoạn 2 (&lt;50% HP):</b> Triệu hồi 6 ụ pháo vệ tinh (200 HP) tự động bắn và đồng loạt khai hỏa tia Laser hủy diệt."
+        skills: "• <b>Giai đoạn 1 (10s):</b> Bật khiên bảo vệ chặn toàn bộ sát thương và bắn 10 viên đạn hình quạt (viên giữa luôn nhắm thẳng người chơi).<br>• <b>Giai đoạn 2 (10s):</b> Mất lớp khiên bảo vệ và liên tục triệu hồi quái ngẫu nhiên.<br>• <b>Giai đoạn 3 (&lt;50% HP, 10s):</b> Rời khỏi bản đồ (miễn nhiễm sát thương) và thả 20 thiên thạch (50 dame + triệu hồi 5 quái ngẫu nhiên mỗi thiên thạch)."
     },
+
     {
         id: "boss5",
         category: "boss",
@@ -9538,28 +9546,52 @@ function renderCodexPreviewCanvas(canvasEl, item) {
         c.restore();
         return;
     }
-
     if (item.id === "boss4") {
-        const r = 24;
+        const r = 22;
+        c.strokeStyle = "#09090b";
+        c.lineWidth = 2.5;
+        c.setLineDash([4, 3]);
         c.beginPath();
-        for (let i = 0; i < 8; i++) {
-            const a = Math.PI / 8 + (Math.PI * 2 * i) / 8;
-            if (i === 0) c.moveTo(Math.cos(a) * r, Math.sin(a) * r);
-            else c.lineTo(Math.cos(a) * r, Math.sin(a) * r);
-        }
-        c.closePath();
-        c.fillStyle = "#0f172a";
-        c.fill();
-        c.lineWidth = 3;
-        c.strokeStyle = "#38bdf8";
+        c.arc(0, 0, r * 1.15, 0, Math.PI * 2);
         c.stroke();
+        c.setLineDash([]);
+
+        c.fillStyle = "#27272a";
+        c.strokeStyle = "#09090b";
+        c.lineWidth = 2;
         c.beginPath();
-        c.arc(0, 0, 9, 0, Math.PI * 2);
-        c.fillStyle = "#ef4444";
+        c.moveTo(0, -r * 1.35);
+        c.lineTo(r * 0.45, -r * 0.58);
+        c.lineTo(r * 1.0, 0);
+        c.lineTo(r * 0.45, r * 0.58);
+        c.lineTo(0, r * 1.35);
+        c.lineTo(-r * 0.45, r * 0.58);
+        c.lineTo(-r * 1.0, 0);
+        c.lineTo(-r * 0.45, -r * 0.58);
+        c.closePath();
+        c.fill();
+        c.stroke();
+
+        c.beginPath();
+        c.arc(0, 0, r * 0.55, 0, Math.PI * 2);
+        c.fillStyle = "#090d16";
+        c.fill();
+        c.lineWidth = 2;
+        c.strokeStyle = "#a855f7";
+        c.stroke();
+
+        const coreGrad = c.createRadialGradient(0, 0, 2, 0, 0, r * 0.46);
+        coreGrad.addColorStop(0, "#ffffff");
+        coreGrad.addColorStop(0.45, "#f0abfc");
+        coreGrad.addColorStop(1, "#9333ea");
+        c.fillStyle = coreGrad;
+        c.beginPath();
+        c.arc(0, 0, r * 0.46, 0, Math.PI * 2);
         c.fill();
         c.restore();
         return;
     }
+
 
     if (item.id === "boss5") {
         const r = 20;
