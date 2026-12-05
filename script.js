@@ -358,6 +358,13 @@ let skillRerollCharges = 0;
 let devilPactBlocked = false;
 let victoryAchieved = false;
 
+let playerCoins = 0;
+let nextSupportShopScore = 2000;
+let pendingSupportShop = 0;
+const ownedSupportCards = {};
+const groundCoins = [];
+
+
 
 const keys = {};
 const mouse = { x: 0, y: 0, worldX: 0, worldY: 0, right: false };
@@ -2415,8 +2422,20 @@ function computePlayerDamage(baseDamage) {
         dmg *= 1 + currentStreak * perKill;
     }
 
+    // 5. Chỉ số từ 200 Thẻ Hỗ Trợ (Sát thương, Hào quang đồng đội & Chí mạng)
+    const sc = typeof getSupportCardStats === "function" ? getSupportCardStats() : {};
+    let totalBonus = sc.dmgBonus || 0;
+    if ((sc.allyNearbyDmgBonus || 0) > 0 && typeof hasNearbyAlly === "function" && hasNearbyAlly(220)) {
+        totalBonus += sc.allyNearbyDmgBonus;
+    }
+    if (totalBonus > 0) dmg *= 1 + totalBonus;
+    if ((sc.critChance || 0) > 0 && Math.random() < sc.critChance) {
+        dmg *= 1.5 + (sc.critDmgBonus || 0);
+    }
+
     return Math.max(0.25, Math.round(dmg * 100) / 100);
 }
+
 
 function addFloatingText(x, y, text, color = "#ffffff") {
     floatingTexts.push({
@@ -2640,8 +2659,23 @@ function applyDamageToEnemy(enemy, damage, applyPoison = false) {
 function killEnemy(enemy) {
     if (!enemy || enemy.dead) return;
     enemy.dead = true;
-     recordMonsterKill(enemy.type);
+    recordMonsterKill(enemy.type);
     sfx.kill();
+
+    const scDrop = typeof getSupportCardStats === "function" ? getSupportCardStats() : {};
+    if (Math.random() < 0.25 + (scDrop.coinDropBonus || 0)) {
+        const count = Math.random() < 0.5 ? 1 : 2;
+        for (let i = 0; i < count; i++) {
+            groundCoins.push({
+                x: enemy.x + (Math.random() - 0.5) * 20,
+                y: enemy.y + (Math.random() - 0.5) * 20,
+                value: 1,
+                spin: Math.random() * Math.PI * 2,
+                life: 35
+            });
+        }
+    }
+
 
     // Slime khi chết bắn 10 viên đạn theo hình tròn, mỗi viên 10 sát thương
     if (enemy.type === "slime") {
@@ -2765,6 +2799,16 @@ function addScore(basePoints, rawDirect = false) {
             pendingSkillChoices += 1;
         }
     }
+    while (score >= nextSupportShopScore && !sansBoss) {
+        nextSupportShopScore += 2000;
+        const isFightingBoss = bosses.length > 0 || Boolean(sansBoss);
+        if (!gamePaused && !isFightingBoss && !window.supportShopOpen && typeof openSupportShopModal === "function") {
+            openSupportShopModal();
+        } else {
+            pendingSupportShop += 1;
+        }
+    }
+
 
     // Kiểm tra xuất hiện Boss theo mốc điểm
     checkBossMilestones();
@@ -2962,12 +3006,22 @@ function damagePlayer(amount, sourceEnemy = null, isProjectile = false) {
         amount *= 0.5;
     }
 
-    // Giáp giảm sát thương (bao gồm Rèn luyện + Mình đồng gia sắt)
-    const totalArmor = getEffectiveArmor();
+    // Giáp giảm sát thương (bao gồm Rèn luyện + Mình đồng gia sắt + 200 Thẻ Hỗ Trợ)
+    const scDmg = typeof getSupportCardStats === "function" ? getSupportCardStats() : {};
+    let elemRes = 0;
+    if (sourceEnemy) {
+        if (sourceEnemy.type === "witch") elemRes = scDmg.electricResist || 0;
+        else if (sourceEnemy.type === "poison_zombie") elemRes = scDmg.poisonResist || 0;
+        else if (sourceEnemy.tier === 6) elemRes = scDmg.fireResist || 0;
+    }
+    const allyRes = (scDmg.allyNearbyDmgReduce || 0) > 0 && typeof hasNearbyAlly === "function" && hasNearbyAlly(220)
+        ? scDmg.allyNearbyDmgReduce : 0;
+    const totalArmor = Math.min(0.85, getEffectiveArmor() + elemRes + allyRes);
     if (totalArmor > 0) {
         const reduced = amount * (1 - totalArmor);
         amount = Math.max(0.75, Math.round(reduced / 0.75) * 0.75);
     }
+
 
 
     if (player.weaknessTimer > 0) {
@@ -4922,20 +4976,23 @@ function updatePlayer(dt) {
     if (activeEffects.robotOverdrive > 0) {
         activeEffects.robotOverdrive = Math.max(0, activeEffects.robotOverdrive - dt);
     }
+    const scPlayer = typeof getSupportCardStats === "function" ? getSupportCardStats() : {};
+    const fireRateMult = 1 + (scPlayer.fireRateBonus || 0);
     if (activeEffects.gatling > 0) {
         activeEffects.gatling -= dt;
-        combatState.gatlingShotTimer = (combatState.gatlingShotTimer || 0) + dt;
+        combatState.gatlingShotTimer = (combatState.gatlingShotTimer || 0) + dt * fireRateMult;
         if (combatState.gatlingShotTimer >= 0.09) {
             combatState.gatlingShotTimer = 0;
             shootGatlingPattern();
         }
     } else {
-        combatState.autoShootTimer = (combatState.autoShootTimer || 0) + dt;
+        combatState.autoShootTimer = (combatState.autoShootTimer || 0) + dt * fireRateMult;
         if (combatState.autoShootTimer >= 0.5) {
             combatState.autoShootTimer = 0;
             shootBullet();
         }
     }
+
     if (activeEffects.god > 0) activeEffects.god -= dt;
     if (activeEffects.timestop > 0) activeEffects.timestop -= dt;
     if (activeEffects.shield > 0) {
@@ -5004,11 +5061,14 @@ function updatePlayer(dt) {
         }
     }
     updateActiveEntities(dt);
-
-    // Tính tốc độ di chuyển (nhân đôi nếu có Giao kèo với quỷ)
-    let moveSpeed = (player.baseSpeed + trainingStats.bonusSpeed) * pactMult;
+    // Tính tốc độ di chuyển (nhân đôi nếu có Giao kèo với quỷ + 200 Thẻ Hỗ Trợ)
+    let moveSpeed = (player.baseSpeed + trainingStats.bonusSpeed) * pactMult * (1 + (scPlayer.moveSpeedBonus || 0));
     moveSpeed += countEffectiveEquip("common_boots") * 45;
     if (activeEffects.juice > 0) moveSpeed *= activeEffects.juiceMult;
+    if (player.cageTimer > 0 && (scPlayer.slowResist || 0) > 0) {
+        player.cageTimer = Math.max(0, player.cageTimer - dt * scPlayer.slowResist);
+    }
+
 
 
     // Chạy nhanh chuột phải tiêu hao 20 năng lượng mỗi giây (tốc độ x1.5), hồi 20 NL/s
@@ -5108,8 +5168,37 @@ function updatePlayer(dt) {
         }
     }
 
+    // Cập nhật & Nhặt đồng xu rơi trên mặt đất
+    const scPick = typeof getSupportCardStats === "function" ? getSupportCardStats() : {};
+    const pickupRadius = 45 * (1 + (scPick.pickupRadiusBonus || 0));
+    const maxCoinCap = Math.round(1000 * (1 + (scPick.maxCoinCapBonus || 0)));
+    for (let i = groundCoins.length - 1; i >= 0; i--) {
+        const coin = groundCoins[i];
+        coin.life -= dt;
+        coin.spin += 6 * dt;
+        if (coin.life <= 0) {
+            groundCoins.splice(i, 1);
+            continue;
+        }
+        const dist = Math.hypot(player.x - coin.x, player.y - coin.y);
+        if (dist <= pickupRadius + 55) {
+            const ang = Math.atan2(player.y - coin.y, player.x - coin.x);
+            coin.x += Math.cos(ang) * 320 * dt;
+            coin.y += Math.sin(ang) * 320 * dt;
+        }
+        if (dist <= player.radius + 14) {
+            if (playerCoins < maxCoinCap) {
+                playerCoins = Math.min(maxCoinCap, playerCoins + coin.value);
+                addFloatingText(coin.x, coin.y - 10, `+${coin.value} Xu`, "#facc15");
+                if (typeof updateCoinHudUI === "function") updateCoinHudUI();
+            }
+            groundCoins.splice(i, 1);
+        }
+    }
+
     // Nhặt rương khi chạm vào
     for (let i = chests.length - 1; i >= 0; i--) {
+
         const c = chests[i];
         c.life -= dt;
         if (c.life <= 0) {
@@ -8361,8 +8450,25 @@ function drawWorld() {
         );
     }
 
+    // Đồng xu vàng rơi trên mặt đất
+    for (const coin of groundCoins) {
+        ctx.save();
+        ctx.translate(coin.x, coin.y);
+        const scaleX = Math.max(0.25, Math.abs(Math.cos(coin.spin)));
+        ctx.scale(scaleX, 1);
+        ctx.beginPath();
+        ctx.arc(0, 0, 7, 0, Math.PI * 2);
+        ctx.fillStyle = "#facc15";
+        ctx.fill();
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = "#fef08a";
+        ctx.stroke();
+        ctx.restore();
+    }
+
     // Rương kho báu (2 sao viền xanh dương, 3 sao viền đỏ)
     for (const c of chests) {
+
         ctx.fillStyle = c.tier === 3 ? "#b91c1c" : c.tier === 2 ? "#0284c7" : "#eab308";
         ctx.fillRect(c.x - c.radius, c.y - c.radius * 0.8, c.radius * 2, c.radius * 1.6);
         ctx.strokeStyle = c.tier === 3 ? "#ef4444" : c.tier === 2 ? "#38bdf8" : "#ffffff";
@@ -9315,6 +9421,13 @@ function resetGame() {
     score = 0;
     nextSkillScore = 40;
     nextTrainingTime = 90;
+    playerCoins = 0;
+    nextSupportShopScore = 2000;
+    pendingSupportShop = 0;
+    groundCoins.length = 0;
+    for (const k of Object.keys(ownedSupportCards)) delete ownedSupportCards[k];
+    if (typeof updateCoinHudUI === "function") updateCoinHudUI();
+
 
     pendingSkillChoices = 0;
     pendingTrainingChoices = 0;
@@ -11143,3 +11256,362 @@ function initMonsterCodexUI() {
     };
 }
 initMonsterCodexUI();
+
+// ==========================================
+// HỆ THỐNG 200 THẺ HỖ TRỢ (PHẦN LÕI & HUD)
+// ==========================================
+window.supportShopOpen = false;
+const SUPPORT_CARDS_DB = [];
+
+function getSupportCardStats() {
+    const s = {
+        dmgBonus: 0, fireRateBonus: 0, moveSpeedBonus: 0, maxHpBonus: 0,
+        critChance: 0, critDmgBonus: 0, pickupRadiusBonus: 0, maxCoinCapBonus: 0,
+        coinDropBonus: 0, shopDiscount: 0, fireResist: 0, electricResist: 0,
+        poisonResist: 0, iceResist: 0, slowResist: 0, stunResist: 0,
+        allyNearbyDmgBonus: 0, allyNearbyDmgReduce: 0
+    };
+    for (const [id, count] of Object.entries(ownedSupportCards)) {
+        const card = SUPPORT_CARDS_DB.find(c => c.id === id);
+        if (!card || count <= 0 || !card.stats) continue;
+        for (const [k, v] of Object.entries(card.stats)) {
+            if (typeof s[k] === "number") s[k] += v * count;
+        }
+    }
+    return s;
+}
+
+function updateCoinHudUI() {
+    let badge = document.getElementById("supportCoinHudBadge");
+    if (!badge) {
+        badge = document.createElement("div");
+        badge.id = "supportCoinHudBadge";
+        badge.style.cssText = "position:fixed;top:12px;right:12px;z-index:900;background:rgba(15,23,42,0.88);border:1.5px solid #facc15;color:#fef08a;padding:6px 12px;border-radius:10px;font-weight:700;font-size:14px;cursor:pointer;";
+        badge.onclick = () => { if (typeof openSupportShopModal === "function") openSupportShopModal(true); };
+        document.body.appendChild(badge);
+    }
+    const totalCards = Object.values(ownedSupportCards).reduce((a, b) => a + b, 0);
+    badge.innerHTML = `🪙 ${playerCoins} Xu &nbsp;|&nbsp; 🃏 ${totalCards} Thẻ`;
+}
+updateCoinHudUI();
+
+function openSupportShopModal(viewOnly = false) {
+    window.supportShopOpen = true;
+    gamePaused = true;
+    let modal = document.getElementById("supportShopModal");
+    if (!modal) {
+        modal = document.createElement("div");
+        modal.id = "supportShopModal";
+        modal.style.cssText = "position:fixed;inset:0;z-index:9999;background:rgba(2,6,23,0.88);display:flex;align-items:center;justify-content:center;padding:12px;";
+        document.body.appendChild(modal);
+    }
+    const maxRank = score >= 14000 ? 5 : score >= 12000 ? 4 : score >= 8000 ? 3 : score >= 4000 ? 2 : 1;
+    const pool = SUPPORT_CARDS_DB.filter(c => c.rank <= maxRank && (ownedSupportCards[c.id] || 0) < (c.maxStacks || 99));
+    const choices = [...pool].sort(() => Math.random() - 0.5).slice(0, 4);
+    const colors = { 1: "#94a3b8", 2: "#22c55e", 3: "#3b82f6", 4: "#eab308", 5: "#ef4444" };
+    const names = { 1: "Common", 2: "Uncommon", 3: "Rare", 4: "Legendary", 5: "Mythical" };
+    const sc = getSupportCardStats();
+
+    modal.style.display = "flex";
+    modal.innerHTML = `
+      <div style="background:#0f172a;border:2px solid #facc15;border-radius:14px;max-width:780px;width:100%;padding:16px;color:#f8fafc;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+          <h3 style="margin:0;color:#facc15;">🛒 CỬA HÀNG THẺ HỖ TRỢ (${viewOnly ? "XEM TÚI" : "MỐC 2.000 ĐIỂM"})</h3>
+          <span style="font-weight:700;color:#fef08a;">🪙 ${playerCoins} Xu</span>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;">
+          ${viewOnly ? `<p style="grid-column:1/-1;color:#cbd5e1;">Đang sở hữu: <b>${Object.values(ownedSupportCards).reduce((a,b)=>a+b,0)}</b> thẻ hỗ trợ.</p>` : choices.map(c => {
+            const finalCost = Math.max(10, Math.round(c.cost * (1 - Math.min(0.5, sc.shopDiscount || 0))));
+            const canBuy = playerCoins >= finalCost;
+            return `<div style="background:#1e293b;border:2px solid ${colors[c.rank]};border-radius:10px;padding:10px;opacity:${canBuy?1:0.55};">
+              <div style="font-size:11px;color:${colors[c.rank]};font-weight:700;">${names[c.rank]}</div>
+              <div style="font-weight:700;margin:4px 0;">${c.name}</div>
+              <div style="font-size:12px;color:#cbd5e1;min-height:36px;">${c.desc}</div>
+              <button ${canBuy ? "" : "disabled"} onclick="buySupportCard('${c.id}', ${finalCost})" style="margin-top:8px;width:100%;padding:6px;border:none;border-radius:6px;background:${canBuy?"#facc15":"#475569"};color:#0f172a;font-weight:700;cursor:${canBuy?"pointer":"not-allowed"};">Mua (${finalCost} Xu)</button>
+            </div>`;
+          }).join("")}
+        </div>
+        <button onclick="closeSupportShopModal()" style="margin-top:14px;width:100%;padding:8px;border:none;border-radius:8px;background:#334155;color:#fff;font-weight:700;cursor:pointer;">Đóng / Tiếp Tục Chiến Đấu</button>
+      </div>`;
+}
+
+function hasNearbyAlly(radius = 220) {
+    for (const rp of Object.values(remotePlayers)) {
+        if (rp && rp.alive && Math.hypot(rp.x - player.x, rp.y - player.y) <= radius) return true;
+    }
+    return clones.some(c => c.hp > 0 && Math.hypot(c.x - player.x, c.y - player.y) <= radius)
+        || soulAllies.some(s => s.hp > 0 && Math.hypot(s.x - player.x, s.y - player.y) <= radius)
+        || goldenRobots.some(g => Math.hypot(g.x - player.x, g.y - player.y) <= radius);
+}
+
+function buySupportCard(id, cost) {
+    if (playerCoins < cost) return;
+    const prevMaxHpBonus = (getSupportCardStats().maxHpBonus || 0);
+    playerCoins -= cost;
+    ownedSupportCards[id] = (ownedSupportCards[id] || 0) + 1;
+    const newMaxHpBonus = (getSupportCardStats().maxHpBonus || 0);
+    if (newMaxHpBonus > prevMaxHpBonus) {
+        const gain = Math.max(1, Math.round(player.maxHp * (newMaxHpBonus - prevMaxHpBonus)));
+        player.maxHp += gain;
+        player.hp = Math.min(player.maxHp, player.hp + gain);
+    }
+    updateCoinHudUI();
+    closeSupportShopModal();
+}
+
+
+function closeSupportShopModal() {
+    window.supportShopOpen = false;
+    const modal = document.getElementById("supportShopModal");
+    if (modal) modal.style.display = "none";
+    if (pendingSupportShop > 0) {
+        pendingSupportShop--;
+        openSupportShopModal(false);
+        return;
+    }
+    gamePaused = false;
+}
+
+function addSupportCardBatch(rank, items) {
+    items.forEach(([id, name, cost, desc, stats, maxStacks]) => {
+        SUPPORT_CARDS_DB.push({ id, rank, name, cost, desc, stats: stats || {}, maxStacks: maxStacks || 99 });
+    });
+}
+
+// 1. COMMON (48 - 90 xu) - Nhóm 1 (1 -> 50)
+addSupportCardBatch(1, [
+    ["com_1", "Mũi Tên Sắc", 50, "+3% Sát thương đạn", { dmgBonus: 0.03 }],
+    ["com_2", "Cò Súng Nhạy", 52, "+3% Tốc độ bắn", { fireRateBonus: 0.03 }],
+    ["com_3", "Giày Vải Nhẹ", 48, "+3% Tốc độ di chuyển", { moveSpeedBonus: 0.03 }],
+    ["com_4", "Áo Giáp Da", 55, "+4% Máu tối đa", { maxHpBonus: 0.04 }],
+    ["com_5", "Mắt Ưng", 58, "+2% Tỷ lệ chí mạng", { critChance: 0.02 }],
+    ["com_6", "Đòn Hiểm", 60, "+6% Sát thương chí mạng", { critDmgBonus: 0.06 }],
+    ["com_7", "Nam Châm Nhẹ", 50, "+12% Bán kính nhặt xu", { pickupRadiusBonus: 0.12 }],
+    ["com_8", "Túi Rộng", 54, "+5% Giới hạn xu tối đa trong ván", { maxCoinCapBonus: 0.05 }],
+    ["com_9", "Kẻ Tham Lam", 65, "+3% Tỷ lệ rơi xu khi hạ quái", { coinDropBonus: 0.03 }],
+    ["com_10", "Mặc Cả", 62, "Giảm 3% giá mua thẻ tại cửa hàng", { shopDiscount: 0.03 }],
+    ["com_11", "Kháng Lửa Nhẹ", 52, "Giảm 5% sát thương lửa", { fireResist: 0.05 }],
+    ["com_12", "Kháng Điện Nhẹ", 52, "Giảm 5% sát thương điện", { electricResist: 0.05 }],
+    ["com_13", "Kháng Độc Nhẹ", 52, "Giảm 5% sát thương độc", { poisonResist: 0.05 }],
+    ["com_14", "Kháng Băng Nhẹ", 52, "Giảm 5% sát thương băng", { iceResist: 0.05 }],
+    ["com_15", "Bình Tĩnh", 55, "Giảm 6% thời gian bị làm chậm", { slowResist: 0.06 }],
+    ["com_16", "Tỉnh Táo", 58, "Giảm 6% thời gian bị choáng", { stunResist: 0.06 }],
+    ["com_17", "Tinh Thần Đồng Đội", 64, "+4% Sát thương khi đứng gần đồng đội", { allyNearbyDmgBonus: 0.04 }],
+    ["com_18", "Lá Chắn Nhóm", 64, "Giảm 4% sát thương nhận khi gần đồng đội", { allyNearbyDmgReduce: 0.04 }],
+    ["com_19", "Đạn Nặng", 68, "+4% Sát thương đạn", { dmgBonus: 0.04 }],
+    ["com_20", "Lò Xo Cứng", 68, "+4% Tốc độ bắn", { fireRateBonus: 0.04 }],
+    ["com_21", "Bước Chạy Gió", 66, "+4% Tốc độ di chuyển", { moveSpeedBonus: 0.04 }],
+    ["com_22", "Thể Lực Bền", 70, "+5% Máu tối đa", { maxHpBonus: 0.05 }],
+    ["com_23", "Ngắm Chuẩn", 72, "+2.5% Tỷ lệ chí mạng", { critChance: 0.025 }],
+    ["com_24", "Cú Đánh Mạnh", 74, "+8% Sát thương chí mạng", { critDmgBonus: 0.08 }],
+    ["com_25", "Hút Xu Nhanh", 60, "+15% Bán kính nhặt xu", { pickupRadiusBonus: 0.15 }],
+    ["com_26", "Ví Da Bền", 62, "+5% Giới hạn xu tối đa trong ván", { maxCoinCapBonus: 0.05 }],
+    ["com_27", "Thợ Săn Xu", 75, "+4% Tỷ lệ rơi xu khi hạ quái", { coinDropBonus: 0.04 }],
+    ["com_28", "Khách Quen", 76, "Giảm 4% giá mua thẻ tại cửa hàng", { shopDiscount: 0.04 }],
+    ["com_29", "Áo Chống Cháy", 65, "Giảm 7% sát thương lửa", { fireResist: 0.07 }],
+    ["com_30", "Đế Cao Su", 65, "Giảm 7% sát thương điện", { electricResist: 0.07 }],
+    ["com_31", "Mặt Nạ Lọc", 65, "Giảm 7% sát thương độc", { poisonResist: 0.07 }],
+    ["com_32", "Áo Ấm", 65, "Giảm 7% sát thương băng", { iceResist: 0.07 }],
+    ["com_33", "Vững Bước", 68, "Giảm 8% thời gian bị làm chậm", { slowResist: 0.08 }],
+    ["com_34", "Ý Chí Thép", 70, "Giảm 8% thời gian bị choáng", { stunResist: 0.08 }],
+    ["com_35", "Hiệp Lực", 75, "+5% Sát thương khi đứng gần đồng đội", { allyNearbyDmgBonus: 0.05 }],
+    ["com_36", "Che Chở", 75, "Giảm 5% sát thương nhận khi gần đồng đội", { allyNearbyDmgReduce: 0.05 }],
+    ["com_37", "Nòng Súng Dài", 80, "+5% Sát thương đạn", { dmgBonus: 0.05 }],
+    ["com_38", "Băng Đạn Trơn", 80, "+5% Tốc độ bắn", { fireRateBonus: 0.05 }],
+    ["com_39", "Giày Đinh", 78, "+5% Tốc độ di chuyển", { moveSpeedBonus: 0.05 }],
+    ["com_40", "Giáp Sắt Mỏng", 82, "+6% Máu tối đa", { maxHpBonus: 0.06 }],
+    ["com_41", "Tập Trung Cao", 84, "+3% Tỷ lệ chí mạng", { critChance: 0.03 }],
+    ["com_42", "Xuyên Giáp Nhẹ", 85, "+10% Sát thương chí mạng", { critDmgBonus: 0.10 }],
+    ["com_43", "Từ Trường Nhỏ", 72, "+18% Bán kính nhặt xu", { pickupRadiusBonus: 0.18 }],
+    ["com_44", "Bao Tiền Lớn", 74, "+5% Giới hạn xu tối đa trong ván", { maxCoinCapBonus: 0.05 }],
+    ["com_45", "Săn Thưởng", 80, "+5% Tỷ lệ rơi xu khi hạ quái", { coinDropBonus: 0.05 }],
+    ["com_46", "Thẻ Thành Viên", 85, "Giảm 5% giá mua thẻ tại cửa hàng", { shopDiscount: 0.05 }],
+    ["com_47", "Tập Luyện Cơ Bản", 86, "+3% Sát thương & +3% Tốc độ bắn", { dmgBonus: 0.03, fireRateBonus: 0.03 }],
+    ["com_48", "Sinh Tồn Cơ Bản", 86, "+4% Máu tối đa & +3% Tốc độ chạy", { maxHpBonus: 0.04, moveSpeedBonus: 0.03 }],
+    ["com_49", "Chiến Binh Nhập Môn", 88, "+4% Sát thương & +2% Chí mạng", { dmgBonus: 0.04, critChance: 0.02 }],
+    ["com_50", "Hộ Vệ Tập Sự", 90, "+5% Máu tối đa & Giảm 5% sát thương nguyên tố", { maxHpBonus: 0.05, fireResist: 0.05, electricResist: 0.05, poisonResist: 0.05, iceResist: 0.05 }]
+]);
+
+// 1. COMMON - Nhóm 2 (51 -> 92)
+addSupportCardBatch(1, [
+    ["com_51", "Đạn Đồng", 49, "+3% Sát thương đạn", { dmgBonus: 0.03 }],
+    ["com_52", "Tay Cầm Chắc", 51, "+3% Tốc độ bắn", { fireRateBonus: 0.03 }],
+    ["com_53", "Bước Nhẹ", 50, "+3% Tốc độ di chuyển", { moveSpeedBonus: 0.03 }],
+    ["com_54", "Áo Lót Bền", 53, "+4% Máu tối đa", { maxHpBonus: 0.04 }],
+    ["com_55", "Thị Lực Tốt", 56, "+2% Tỷ lệ chí mạng", { critChance: 0.02 }],
+    ["com_56", "Đầu Đạn Nhọn", 59, "+6% Sát thương chí mạng", { critDmgBonus: 0.06 }],
+    ["com_57", "Lực Hút Nhỏ", 48, "+12% Bán kính nhặt xu", { pickupRadiusBonus: 0.12 }],
+    ["com_58", "Ngăn Phụ", 52, "+5% Giới hạn xu tối đa trong ván", { maxCoinCapBonus: 0.05 }],
+    ["com_59", "May Mắn Nhỏ", 63, "+3% Tỷ lệ rơi xu khi hạ quái", { coinDropBonus: 0.03 }],
+    ["com_60", "Trả Giá", 60, "Giảm 3% giá mua thẻ tại cửa hàng", { shopDiscount: 0.03 }],
+    ["com_61", "Găng Chịu Nhiệt", 54, "Giảm 5% sát thương lửa", { fireResist: 0.05 }],
+    ["com_62", "Dây Tiếp Đất", 54, "Giảm 5% sát thương điện", { electricResist: 0.05 }],
+    ["com_63", "Thuốc Giải Nhẹ", 54, "Giảm 5% sát thương độc", { poisonResist: 0.05 }],
+    ["com_64", "Khăn Choàng", 54, "Giảm 5% sát thương băng", { iceResist: 0.05 }],
+    ["com_65", "Thăng Bằng", 57, "Giảm 6% thời gian bị làm chậm", { slowResist: 0.06 }],
+    ["com_66", "Đầu Óc Minh Mẫn", 59, "Giảm 6% thời gian bị choáng", { stunResist: 0.06 }],
+    ["com_67", "Sát Cánh", 66, "+4% Sát thương khi đứng gần đồng đội", { allyNearbyDmgBonus: 0.04 }],
+    ["com_68", "Yểm Trợ", 66, "Giảm 4% sát thương nhận khi gần đồng đội", { allyNearbyDmgReduce: 0.04 }],
+    ["com_69", "Thuốc Súng Tốt", 69, "+4% Sát thương đạn", { dmgBonus: 0.04 }],
+    ["com_70", "Kim Hỏa Nhanh", 69, "+4% Tốc độ bắn", { fireRateBonus: 0.04 }],
+    ["com_71", "Đôi Chân Nhanh", 67, "+4% Tốc độ di chuyển", { moveSpeedBonus: 0.04 }],
+    ["com_72", "Sức Bền Tốt", 71, "+5% Máu tối đa", { maxHpBonus: 0.05 }],
+    ["com_73", "Điểm Yếu", 73, "+2.5% Tỷ lệ chí mạng", { critChance: 0.025 }],
+    ["com_74", "Phá Giáp", 75, "+8% Sát thương chí mạng", { critDmgBonus: 0.08 }],
+    ["com_75", "Nam Châm Bỏ Túi", 61, "+15% Bán kính nhặt xu", { pickupRadiusBonus: 0.15 }],
+    ["com_76", "Túi Vải Dày", 64, "+5% Giới hạn xu tối đa trong ván", { maxCoinCapBonus: 0.05 }],
+    ["com_77", "Vận May", 76, "+4% Tỷ lệ rơi xu khi hạ quái", { coinDropBonus: 0.04 }],
+    ["com_78", "Ưu Đãi Nhỏ", 77, "Giảm 4% giá mua thẻ tại cửa hàng", { shopDiscount: 0.04 }],
+    ["com_79", "Lớp Cách Nhiệt", 67, "Giảm 7% sát thương lửa", { fireResist: 0.07 }],
+    ["com_80", "Vỏ Cách Điện", 67, "Giảm 7% sát thương điện", { electricResist: 0.07 }],
+    ["com_81", "Kháng Thể Nhẹ", 67, "Giảm 7% sát thương độc", { poisonResist: 0.07 }],
+    ["com_82", "Giữ Nhiệt", 67, "Giảm 7% sát thương băng", { iceResist: 0.07 }],
+    ["com_83", "Vượt Địa Hình", 69, "Giảm 8% thời gian bị làm chậm", { slowResist: 0.08 }],
+    ["com_84", "Kiên Định", 71, "Giảm 8% thời gian bị choáng", { stunResist: 0.08 }],
+    ["com_85", "Đội Hình Chặt", 77, "+5% Sát thương khi đứng gần đồng đội", { allyNearbyDmgBonus: 0.05 }],
+    ["com_86", "Tựa Lưng", 77, "Giảm 5% sát thương nhận khi gần đồng đội", { allyNearbyDmgReduce: 0.05 }],
+    ["com_87", "Đạn Cải Tiến", 82, "+5% Sát thương đạn", { dmgBonus: 0.05 }],
+    ["com_88", "Cò Bắn Tự Động", 82, "+5% Tốc độ bắn", { fireRateBonus: 0.05 }],
+    ["com_89", "Chạy Nước Rút", 80, "+5% Tốc độ di chuyển", { moveSpeedBonus: 0.05 }],
+    ["com_90", "Cơ Thể Khỏe", 84, "+6% Máu tối đa", { maxHpBonus: 0.06 }],
+    ["com_91", "Xạ Thủ Tập Sự", 87, "+3% Sát thương & +2% Chí mạng", { dmgBonus: 0.03, critChance: 0.02 }],
+    ["com_92", "Người Gom Xu", 89, "+15% Bán kính nhặt & +4% Rơi xu", { pickupRadiusBonus: 0.15, coinDropBonus: 0.04 }]
+]);
+
+// 2. UNCOMMON (108 - 180 xu) - Nhóm 1 (1 -> 8)
+addSupportCardBatch(2, [
+    ["unc_1", "Đạn Xuyên Phá", 110, "+8% Sát thương đạn", { dmgBonus: 0.08 }],
+    ["unc_2", "Nòng Xoay Nhanh", 112, "+8% Tốc độ bắn", { fireRateBonus: 0.08 }],
+    ["unc_3", "Giày Chiến Thuật", 108, "+8% Tốc độ di chuyển", { moveSpeedBonus: 0.08 }],
+    ["unc_4", "Giáp Thép Nhẹ", 115, "+10% Máu tối đa", { maxHpBonus: 0.10 }],
+    ["unc_5", "Con Mắt Săn Mồi", 120, "+5% Tỷ lệ chí mạng", { critChance: 0.05 }],
+    ["unc_6", "Sát Thương Hiểm", 125, "+15% Sát thương chí mạng", { critDmgBonus: 0.15 }],
+    ["unc_7", "Nam Châm Mạnh", 114, "+28% Bán kính nhặt xu", { pickupRadiusBonus: 0.28 }],
+    ["unc_8", "Kho Báu Nhỏ", 130, "+7% Tỷ lệ rơi xu khi hạ quái", { coinDropBonus: 0.07 }]
+]);
+
+// 2. UNCOMMON - Nhóm 2 (9 -> 46)
+addSupportCardBatch(2, [
+    ["unc_9", "Thẻ VIP Bạc", 128, "Giảm 7% giá mua thẻ tại cửa hàng", { shopDiscount: 0.07 }],
+    ["unc_10", "Kháng Lửa Trung Cấp", 118, "Giảm 12% sát thương lửa", { fireResist: 0.12 }],
+    ["unc_11", "Kháng Điện Trung Cấp", 118, "Giảm 12% sát thương điện", { electricResist: 0.12 }],
+    ["unc_12", "Kháng Độc Trung Cấp", 118, "Giảm 12% sát thương độc", { poisonResist: 0.12 }],
+    ["unc_13", "Kháng Băng Trung Cấp", 118, "Giảm 12% sát thương băng", { iceResist: 0.12 }],
+    ["unc_14", "Bước Chân Tự Do", 122, "Giảm 14% thời gian bị làm chậm", { slowResist: 0.14 }],
+    ["unc_15", "Tinh Thần Bất Khuất", 126, "Giảm 14% thời gian bị choáng", { stunResist: 0.14 }],
+    ["unc_16", "Đồng Tâm Hiệp Lực", 135, "+9% Sát thương khi gần đồng đội", { allyNearbyDmgBonus: 0.09 }],
+    ["unc_17", "Phòng Tuyến Chung", 135, "Giảm 9% sát thương nhận khi gần đồng đội", { allyNearbyDmgReduce: 0.09 }],
+    ["unc_18", "Đạn Nổ", 142, "+10% Sát thương đạn", { dmgBonus: 0.10 }],
+    ["unc_19", "Cơ Khí Tinh Xảo", 144, "+10% Tốc độ bắn", { fireRateBonus: 0.10 }],
+    ["unc_20", "Gió Lốc", 140, "+10% Tốc độ di chuyển", { moveSpeedBonus: 0.10 }],
+    ["unc_21", "Giáp Hợp Kim", 148, "+12% Máu tối đa", { maxHpBonus: 0.12 }],
+    ["unc_22", "Xạ Thủ Tinh Nhuệ", 152, "+6% Tỷ lệ chí mạng", { critChance: 0.06 }],
+    ["unc_23", "Bậc Thầy Năng Lượng", 160, "+6% Sát thương & +6% Tốc độ bắn", { dmgBonus: 0.06, fireRateBonus: 0.06 }],
+    ["unc_24", "Đòn Chí Tử", 155, "+18% Sát thương chí mạng", { critDmgBonus: 0.18 }],
+    ["unc_25", "Lực Hút Từ Trường", 138, "+35% Bán kính nhặt xu", { pickupRadiusBonus: 0.35 }],
+    ["unc_26", "Rương Chứa Lớn", 132, "+10% Giới hạn xu tối đa trong ván", { maxCoinCapBonus: 0.10 }],
+    ["unc_27", "Bàn Tay Vàng", 158, "+9% Tỷ lệ rơi xu khi hạ quái", { coinDropBonus: 0.09 }],
+    ["unc_28", "Thương Nhân Khéo", 154, "Giảm 9% giá mua thẻ tại cửa hàng", { shopDiscount: 0.09 }],
+    ["unc_29", "Giáp Chịu Nhiệt", 145, "Giảm 15% sát thương lửa", { fireResist: 0.15 }],
+    ["unc_30", "Lõi Chống Sét", 145, "Giảm 15% sát thương điện", { electricResist: 0.15 }],
+    ["unc_31", "Huyết Thanh Kháng Độc", 145, "Giảm 15% sát thương độc", { poisonResist: 0.15 }],
+    ["unc_32", "Lò Sưởi Di Động", 145, "Giảm 15% sát thương băng", { iceResist: 0.15 }],
+    ["unc_33", "Thân Pháp Linh Hoạt", 150, "Giảm 16% thời gian bị làm chậm", { slowResist: 0.16 }],
+    ["unc_34", "Đầu Óc Thép", 152, "Giảm 16% thời gian bị choáng", { stunResist: 0.16 }],
+    ["unc_35", "Chỉ Huy Tiền Tuyến", 164, "+11% Sát thương khi gần đồng đội", { allyNearbyDmgBonus: 0.11 }],
+    ["unc_36", "Tường Thành Đồng Đội", 164, "Giảm 11% sát thương nhận khi gần đồng đội", { allyNearbyDmgReduce: 0.11 }],
+    ["unc_37", "Nòng Pháo Hạng Trung", 168, "+11% Sát thương đạn", { dmgBonus: 0.11 }],
+    ["unc_38", "Tốc Xạ", 168, "+11% Tốc độ bắn", { fireRateBonus: 0.11 }],
+    ["unc_39", "Lướt Gió", 162, "+11% Tốc độ di chuyển", { moveSpeedBonus: 0.11 }],
+    ["unc_40", "Thể Chất Chiến Binh", 170, "+14% Máu tối đa", { maxHpBonus: 0.14 }],
+    ["unc_41", "Bách Phát Bách Trúng", 174, "+7% Tỷ lệ chí mạng", { critChance: 0.07 }],
+    ["unc_42", "Nghiền Nát", 176, "+22% Sát thương chí mạng", { critDmgBonus: 0.22 }],
+    ["unc_43", "Thu Gom", 166, "+40% Bán kính nhặt & +8% Giới hạn xu", { pickupRadiusBonus: 0.40, maxCoinCapBonus: 0.08 }],
+    ["unc_44", "Tích Lũy", 172, "+7% Sát thương & +8% Máu tối đa", { dmgBonus: 0.07, maxHpBonus: 0.08 }, 5],
+    ["unc_45", "Chiến Thuật Gia", 178, "+6% Tốc độ bắn & +6% Tốc độ chạy", { fireRateBonus: 0.06, moveSpeedBonus: 0.06 }],
+    ["unc_46", "Hộ Vệ Nguyên Tố", 180, "Giảm 10% mọi sát thương nguyên tố", { fireResist: 0.10, electricResist: 0.10, poisonResist: 0.10, iceResist: 0.10 }]
+]);
+
+// 3. RARE (228 - 360 xu) - Nhóm 1 (1 -> 12)
+addSupportCardBatch(3, [
+    ["rare_1", "Đạn Năng Lượng Cao", 230, "+15% Sát thương đạn", { dmgBonus: 0.15 }],
+    ["rare_2", "Siêu Tốc Độ Bắn", 235, "+15% Tốc độ bắn", { fireRateBonus: 0.15 }],
+    ["rare_3", "Đôi Giày Thần Tốc", 228, "+15% Tốc độ di chuyển", { moveSpeedBonus: 0.15 }],
+    ["rare_4", "Giáp Titan", 240, "+18% Máu tối đa", { maxHpBonus: 0.18 }],
+    ["rare_5", "Con Mắt Tử Thần", 248, "+10% Tỷ lệ chí mạng", { critChance: 0.10 }],
+    ["rare_6", "Bạo Kích Hủy Diệt", 255, "+32% Sát thương chí mạng", { critDmgBonus: 0.32 }],
+    ["rare_7", "Hố Đen Hút Xu", 236, "+55% Bán kính nhặt xu", { pickupRadiusBonus: 0.55 }],
+    ["rare_8", "Kho Vàng", 260, "+12% Tỷ lệ rơi xu khi hạ quái", { coinDropBonus: 0.12 }],
+    ["rare_9", "Thẻ Bạch Kim", 258, "Giảm 12% giá mua thẻ tại cửa hàng", { shopDiscount: 0.12 }],
+    ["rare_10", "Kháng Lửa Cao Cấp", 242, "Giảm 22% sát thương lửa", { fireResist: 0.22 }],
+    ["rare_11", "Kháng Điện Cao Cấp", 242, "Giảm 22% sát thương điện", { electricResist: 0.22 }],
+    ["rare_12", "Kháng Độc Cao Cấp", 242, "Giảm 22% sát thương độc", { poisonResist: 0.22 }]
+]);
+
+// 3. RARE - Nhóm 2 (13 -> 35)
+addSupportCardBatch(3, [
+    ["rare_13", "Kháng Băng Cao Cấp", 242, "Giảm 22% sát thương băng", { iceResist: 0.22 }],
+    ["rare_14", "Tự Do Tuyệt Đối", 246, "Giảm 24% thời gian bị làm chậm", { slowResist: 0.24 }],
+    ["rare_15", "Ý Chí Bất Diệt", 250, "Giảm 24% thời gian bị choáng", { stunResist: 0.24 }],
+    ["rare_16", "Hào Quang Chỉ Huy", 268, "+15% Sát thương khi gần đồng đội", { allyNearbyDmgBonus: 0.15 }],
+    ["rare_17", "Pháo Đài Đồng Đội", 268, "Giảm 15% sát thương nhận khi gần đồng đội", { allyNearbyDmgReduce: 0.15 }],
+    ["rare_18", "Bậc Thầy Năng Lượng", 310, "+12% Sát thương & +12% Tốc độ bắn", { dmgBonus: 0.12, fireRateBonus: 0.12 }],
+    ["rare_19", "Đạn Xuyên Giáp Hạng Nặng", 285, "+18% Sát thương đạn", { dmgBonus: 0.18 }],
+    ["rare_20", "Liên Thanh Siêu Cấp", 288, "+18% Tốc độ bắn", { fireRateBonus: 0.18 }],
+    ["rare_21", "Bước Nhảy Không Gian", 278, "+18% Tốc độ di chuyển", { moveSpeedBonus: 0.18 }],
+    ["rare_22", "Trái Tim Khổng Lồ", 295, "+22% Máu tối đa", { maxHpBonus: 0.22 }],
+    ["rare_23", "Sát Thủ Bóng Đêm", 305, "+12% Tỷ lệ chí mạng", { critChance: 0.12 }],
+    ["rare_24", "Đòn Hủy Diệt", 315, "+40% Sát thương chí mạng", { critDmgBonus: 0.40 }],
+    ["rare_25", "Trường Hút Vô Cực", 280, "+70% Bán kính nhặt xu", { pickupRadiusBonus: 0.70 }],
+    ["rare_26", "Ngân Khố Hoàng Gia", 275, "+18% Giới hạn xu tối đa trong ván", { maxCoinCapBonus: 0.18 }],
+    ["rare_27", "Mưa Tiền Vàng", 320, "+15% Tỷ lệ rơi xu khi hạ quái", { coinDropBonus: 0.15 }],
+    ["rare_28", "Ông Trùm Giao Dịch", 318, "Giảm 15% giá mua thẻ tại cửa hàng", { shopDiscount: 0.15 }],
+    ["rare_29", "Tích Lũy Sức Mạnh", 330, "+12% Sát thương & +14% Máu tối đa", { dmgBonus: 0.12, maxHpBonus: 0.14 }, 4],
+    ["rare_30", "Cuồng Phong Xạ Thủ", 335, "+11% Tốc độ bắn & +11% Tốc độ chạy", { fireRateBonus: 0.11, moveSpeedBonus: 0.11 }],
+    ["rare_31", "Hộ Giáp Nguyên Tố Cao Cấp", 325, "Giảm 18% mọi sát thương nguyên tố", { fireResist: 0.18, electricResist: 0.18, poisonResist: 0.18, iceResist: 0.18 }],
+    ["rare_32", "Tâm Trí Vững Vàng", 312, "Giảm 20% thời gian làm chậm & choáng", { slowResist: 0.20, stunResist: 0.20 }],
+    ["rare_33", "Thủ Lĩnh Chiến Trường", 342, "+13% Sát thương & Giảm 13% sát thương nhận gần đồng đội", { allyNearbyDmgBonus: 0.13, allyNearbyDmgReduce: 0.13 }],
+    ["rare_34", "Sát Thủ Chí Mạng", 350, "+9% Tỷ lệ chí mạng & +25% Sát thương chí mạng", { critChance: 0.09, critDmgBonus: 0.25 }],
+    ["rare_35", "Chiến Thần Toàn Diện", 360, "+10% Sát thương, +10% Tốc độ bắn & +12% Máu tối đa", { dmgBonus: 0.10, fireRateBonus: 0.10, maxHpBonus: 0.12 }]
+]);
+
+// 4. LEGENDARY (450 - 678 xu) - 20 Thẻ
+addSupportCardBatch(4, [
+    ["leg_1", "Pháo Đài Hủy Diệt", 455, "+26% Sát thương đạn", { dmgBonus: 0.26 }],
+    ["leg_2", "Bão Đạn Vô Tận", 460, "+26% Tốc độ bắn", { fireRateBonus: 0.26 }],
+    ["leg_3", "Tốc Độ Ánh Sáng", 450, "+25% Tốc độ di chuyển", { moveSpeedBonus: 0.25 }],
+    ["leg_4", "Bất Hoại Chi Thân", 475, "+32% Máu tối đa", { maxHpBonus: 0.32 }],
+    ["leg_5", "Con Mắt Thần Linh", 485, "+18% Tỷ lệ chí mạng", { critChance: 0.18 }],
+    ["leg_6", "Trảm Thần Kích", 495, "+60% Sát thương chí mạng", { critDmgBonus: 0.60 }],
+    ["leg_7", "Vũ Trụ Hút Xu", 465, "+100% Bán kính nhặt & +25% Giới hạn xu", { pickupRadiusBonus: 1.00, maxCoinCapBonus: 0.25 }],
+    ["leg_8", "Kho Báu Huyền Thoại", 510, "+20% Tỷ lệ rơi xu khi hạ quái", { coinDropBonus: 0.20 }],
+    ["leg_9", "Thẻ Kim Cương Đen", 505, "Giảm 20% giá mua thẻ tại cửa hàng", { shopDiscount: 0.20 }],
+    ["leg_10", "Thánh Giáp Nguyên Tố", 520, "Giảm 28% mọi sát thương nguyên tố", { fireResist: 0.28, electricResist: 0.28, poisonResist: 0.28, iceResist: 0.28 }],
+    ["leg_11", "Bất Khả Xâm Phạm", 515, "Giảm 32% thời gian làm chậm & choáng", { slowResist: 0.32, stunResist: 0.32 }],
+    ["leg_12", "Hào Quang Đế Vương", 540, "+22% Sát thương & Giảm 22% sát thương nhận gần đồng đội", { allyNearbyDmgBonus: 0.22, allyNearbyDmgReduce: 0.22 }],
+    ["leg_13", "Tích Tụ Sức Mạnh", 555, "+18% Sát thương & +20% Máu tối đa", { dmgBonus: 0.18, maxHpBonus: 0.20 }, 3],
+    ["leg_14", "Thợ Săn Bất Diệt", 570, "+15% Sát thương, +15% Tốc độ bắn & +18% Máu tối đa", { dmgBonus: 0.15, fireRateBonus: 0.15, maxHpBonus: 0.18 }, 3],
+    ["leg_15", "Sát Thủ Hoàn Hảo", 590, "+15% Tỷ lệ chí mạng & +45% Sát thương chí mạng", { critChance: 0.15, critDmgBonus: 0.45 }],
+    ["leg_16", "Cơn Lốc Chiến Trường", 605, "+20% Tốc độ bắn & +20% Tốc độ chạy", { fireRateBonus: 0.20, moveSpeedBonus: 0.20 }],
+    ["leg_17", "Bất Tử Tạm Thời", 625, "+35% Máu tối đa & Giảm 20% sát thương nguyên tố", { maxHpBonus: 0.35, fireResist: 0.20, electricResist: 0.20, poisonResist: 0.20, iceResist: 0.20 }, 2],
+    ["leg_18", "Đế Chế Vàng Son", 640, "+18% Rơi xu, Giảm 15% giá thẻ & +20% Giới hạn xu", { coinDropBonus: 0.18, shopDiscount: 0.15, maxCoinCapBonus: 0.20 }],
+    ["leg_19", "Hủy Diệt Hàng Loạt", 660, "+22% Sát thương & +12% Tỷ lệ chí mạng", { dmgBonus: 0.22, critChance: 0.12 }],
+    ["leg_20", "Chiến Thần Huyền Thoại", 678, "+20% Sát thương, +20% Tốc độ bắn, +20% Tốc độ chạy & +25% Máu", { dmgBonus: 0.20, fireRateBonus: 0.20, moveSpeedBonus: 0.20, maxHpBonus: 0.25 }]
+]);
+
+// 5. MYTHICAL (810 - 1170 xu) - 7 Thẻ
+addSupportCardBatch(5, [
+    ["myt_1", "Quyền Năng Tối Thượng", 820, "+42% Sát thương đạn & +20% Tỷ lệ chí mạng", { dmgBonus: 0.42, critChance: 0.20 }],
+    ["myt_2", "Vũ Điệu Vô Tận", 860, "+40% Tốc độ bắn & +35% Tốc độ di chuyển", { fireRateBonus: 0.40, moveSpeedBonus: 0.35 }],
+    ["myt_3", "Thời Khắc Bất Tử", 920, "+55% Máu tối đa & Giảm 40% mọi sát thương nguyên tố", { maxHpBonus: 0.55, fireResist: 0.40, electricResist: 0.40, poisonResist: 0.40, iceResist: 0.40 }, 1],
+    ["myt_4", "Sức Mạnh Tích Lũy", 980, "+30% Sát thương, +30% Tốc độ bắn & +35% Máu tối đa", { dmgBonus: 0.30, fireRateBonus: 0.30, maxHpBonus: 0.35 }, 2],
+    ["myt_5", "Thần Tài Giáng Thế", 1040, "+35% Rơi xu, +150% Bán kính nhặt, +50% Giới hạn xu & Giảm 25% giá thẻ", { coinDropBonus: 0.35, pickupRadiusBonus: 1.50, maxCoinCapBonus: 0.50, shopDiscount: 0.25 }],
+    ["myt_6", "Phán Quyết Thần Linh", 1100, "+25% Tỷ lệ chí mạng & +90% Sát thương chí mạng", { critChance: 0.25, critDmgBonus: 0.90 }],
+    ["myt_7", "Chúa Tể Chiến Trường", 1170, "+35% Sát thương, +35% Tốc độ bắn, +30% Tốc độ chạy, +45% Máu & Giảm 35% khống chế", { dmgBonus: 0.35, fireRateBonus: 0.35, moveSpeedBonus: 0.30, maxHpBonus: 0.45, slowResist: 0.35, stunResist: 0.35 }]
+]);
+
+
+
+
+
+
