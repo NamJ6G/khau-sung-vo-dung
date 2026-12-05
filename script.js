@@ -2661,10 +2661,10 @@ function killEnemy(enemy) {
     enemy.dead = true;
     recordMonsterKill(enemy.type);
     sfx.kill();
-
     const scDrop = typeof getSupportCardStats === "function" ? getSupportCardStats() : {};
-    if (Math.random() < 0.25 + (scDrop.coinDropBonus || 0)) {
+    if (Math.random() < 1 + (scDrop.coinDropBonus || 0)) {
         const count = Math.random() < 0.5 ? 1 : 2;
+
         for (let i = 0; i < count; i++) {
             groundCoins.push({
                 x: enemy.x + (Math.random() - 0.5) * 20,
