@@ -1395,8 +1395,262 @@ body.weakness-screen::after {
     transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease, background 0.25s ease;
     transform: translateY(0) scale(1);
 }
-
 .inv-slot:not(.empty):hover {
     transform: translateY(-3px) scale(1.06);
     box-shadow: 0 6px 16px rgba(56, 189, 248, 0.45);
 }
+
+/* =========================================================
+   HỆ THỐNG THẺ HỖ TRỢ & TIỀN XU (UPDATE 4.0)
+   ========================================================= */
+#coinHudBadge {
+    position: absolute;
+    top: 175px;
+    left: 20px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: rgba(15, 23, 42, 0.9);
+    border: 1.5px solid #facc15;
+    border-radius: 10px;
+    padding: 7px 14px;
+    z-index: 20;
+    box-shadow: 0 4px 16px rgba(250, 204, 21, 0.22);
+}
+
+#coinHudBadge .coin-icon {
+    font-size: 18px;
+}
+
+#coinHudBadge strong {
+    color: #fde047;
+    font-size: 16px;
+}
+
+#openOwnedCardsBtn {
+    background: rgba(250, 204, 21, 0.16);
+    border: 1px solid #facc15;
+    color: #fef08a;
+    border-radius: 7px;
+    padding: 4px 9px;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: 0.18s;
+}
+
+#openOwnedCardsBtn:hover {
+    background: #facc15;
+    color: #0f172a;
+}
+
+body.in-menu #coinHudBadge {
+    display: none !important;
+}
+
+#supportShopScreen,
+#ownedSupportModal {
+    position: fixed;
+    inset: 0;
+    background: rgba(5, 9, 18, 0.92);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 14px;
+    z-index: 70;
+    backdrop-filter: blur(6px);
+}
+
+.support-shop-box {
+    width: 100%;
+    max-width: 980px;
+    max-height: 92vh;
+    background: linear-gradient(165deg, #111827, #090d16);
+    border: 2px solid #facc15;
+    border-radius: 18px;
+    padding: 20px 22px;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.85), 0 0 32px rgba(250, 204, 21, 0.2);
+}
+
+.support-shop-header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    padding-bottom: 12px;
+    margin-bottom: 14px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.support-shop-title {
+    font-size: 24px;
+    font-weight: 900;
+    color: #fde047;
+    letter-spacing: 1px;
+}
+
+.support-shop-stats {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.shop-pill {
+    background: rgba(30, 41, 59, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 999px;
+    padding: 6px 14px;
+    font-size: 13px;
+    font-weight: 700;
+    color: #e2e8f0;
+}
+
+.shop-pill.coins {
+    border-color: #facc15;
+    color: #fde047;
+}
+
+.support-cards-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 14px;
+    margin-bottom: 16px;
+}
+
+.support-card {
+    background: #161e2e;
+    border: 2.5px solid #9ca3af;
+    border-radius: 14px;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 10px;
+    transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+    position: relative;
+}
+
+.support-card:hover:not(.purchased):not(.unaffordable) {
+    transform: translateY(-5px);
+}
+
+.support-card.rarity-common { border-color: #9ca3af; box-shadow: 0 0 12px rgba(156, 163, 175, 0.25); }
+.support-card.rarity-uncommon { border-color: #22c55e; box-shadow: 0 0 14px rgba(34, 197, 94, 0.3); }
+.support-card.rarity-rare { border-color: #3b82f6; box-shadow: 0 0 16px rgba(59, 130, 246, 0.35); }
+.support-card.rarity-legendary { border-color: #ec4899; box-shadow: 0 0 18px rgba(236, 72, 153, 0.45); }
+.support-card.rarity-mythical { border-color: #ef4444; box-shadow: 0 0 22px rgba(239, 68, 68, 0.55); }
+
+.support-card-rarity {
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 1.2px;
+    text-transform: uppercase;
+}
+
+.rarity-common .support-card-rarity { color: #d1d5db; }
+.rarity-uncommon .support-card-rarity { color: #4ade80; }
+.rarity-rare .support-card-rarity { color: #60a5fa; }
+.rarity-legendary .support-card-rarity { color: #f472b6; }
+.rarity-mythical .support-card-rarity { color: #f87171; }
+
+.support-card-name {
+    font-size: 17px;
+    font-weight: 800;
+    color: #ffffff;
+}
+
+.support-card-stack {
+    font-size: 11px;
+    color: #38bdf8;
+    font-weight: 700;
+}
+
+.support-card-desc {
+    font-size: 13px;
+    color: #cbd5e1;
+    line-height: 1.45;
+    flex: 1;
+}
+
+.support-buy-btn {
+    width: 100%;
+    padding: 9px 12px;
+    border: none;
+    border-radius: 9px;
+    font-size: 13px;
+    font-weight: 800;
+    cursor: pointer;
+    background: linear-gradient(135deg, #facc15, #eab308);
+    color: #1c1917;
+    transition: 0.18s;
+}
+
+.support-buy-btn:hover:not(:disabled) {
+    filter: brightness(1.1);
+    transform: scale(1.02);
+}
+
+.support-buy-btn:disabled {
+    background: #334155;
+    color: #94a3b8;
+    cursor: not-allowed;
+}
+
+.support-card.unaffordable {
+    opacity: 0.68;
+}
+
+.support-card.purchased {
+    border-color: #22c55e !important;
+    background: rgba(20, 83, 45, 0.35);
+}
+
+.support-shop-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.support-skip-btn {
+    padding: 11px 24px;
+    border-radius: 10px;
+    border: 1.5px solid #94a3b8;
+    background: rgba(30, 41, 59, 0.9);
+    color: #f8fafc;
+    font-size: 14px;
+    font-weight: 800;
+    cursor: pointer;
+    transition: 0.18s;
+}
+
+.support-skip-btn:hover {
+    border-color: #38bdf8;
+    background: #1e293b;
+}
+
+.owned-cards-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 10px;
+    max-height: 62vh;
+    overflow-y: auto;
+    margin: 12px 0;
+}
+
+@media (max-width: 950px), (pointer: coarse) {
+    #coinHudBadge {
+        top: 106px;
+        left: 8px;
+        padding: 4px 8px;
+        gap: 6px;
+    }
+    #coinHudBadge strong { font-size: 12px; }
+    #openOwnedCardsBtn { font-size: 9px; padding: 3px 6px; }
+}
+
