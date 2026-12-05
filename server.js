@@ -131,8 +131,11 @@ io.on("connection", (socket) => {
                     juiceActive: false,
                     godMode: false,
                     iceCastle: false,
+                    coins: 0,
+                    supportCards: {},
                     lastUpdate: Date.now()
                 }
+
             }
         };
 
@@ -234,8 +237,11 @@ io.on("connection", (socket) => {
             p.hp = 10;
             p.maxHp = 10;
             p.alive = true;
+            p.coins = 0;
+            p.supportCards = {};
 
             p.reviveProgress = 0;
+
             idx++;
         }
 
@@ -499,10 +505,63 @@ io.on("connection", (socket) => {
     });
 
 
+    socket.on("supportCardSync", ({ coins, supportCards }) => {
+        const roomCode = socket.roomCode;
+        const room = rooms[roomCode];
+        if (!room || !room.started || !room.players[socket.id]) return;
+
+        const p = room.players[socket.id];
+        const safeCoins = Math.max(0, Math.floor(Number(coins) || 0));
+        p.coins = safeCoins;
+        if (supportCards && typeof supportCards === "object") {
+            p.supportCards = { ...supportCards };
+        }
+    });
+
+    socket.on("buySupportCard", ({ cardId, price, maxStacks }) => {
+        const roomCode = socket.roomCode;
+        const room = rooms[roomCode];
+        if (!room || !room.started || !room.players[socket.id]) return;
+
+        const p = room.players[socket.id];
+        const cleanPrice = Math.max(1, Math.floor(Number(price) || 0));
+        const currentCount = Number(p.supportCards?.[cardId] || 0);
+
+        if (p.coins < cleanPrice) {
+            socket.emit("supportCardPurchaseResult", {
+                ok: false,
+                reason: "Không đủ xu trên máy chủ!",
+                coins: p.coins,
+                supportCards: p.supportCards
+            });
+            return;
+        }
+        if (maxStacks && currentCount >= maxStacks) {
+            socket.emit("supportCardPurchaseResult", {
+                ok: false,
+                reason: "Thẻ đã đạt giới hạn cộng dồn!",
+                coins: p.coins,
+                supportCards: p.supportCards
+            });
+            return;
+        }
+
+        p.coins -= cleanPrice;
+        p.supportCards[cardId] = currentCount + 1;
+
+        socket.emit("supportCardPurchaseResult", {
+            ok: true,
+            cardId,
+            coins: p.coins,
+            supportCards: p.supportCards
+        });
+    });
+
     socket.on("disconnect", () => {
         console.log("Người chơi thoát:", socket.id);
         handlePlayerLeaveRoom(socket);
     });
+
 });
 
 server.listen(PORT, () => {
