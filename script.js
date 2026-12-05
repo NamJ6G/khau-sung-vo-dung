@@ -272,8 +272,47 @@ const sfx = {
         playTone(130, 0.24, "triangle", 0.11, -35, "boss1", 0.1);
         setTimeout(() => playTone(98, 0.32, "triangle", 0.11, -20, "boss2", 0.1), 180);
     },
-    sansLaser: () => playTone(720, 0.16, "triangle", 0.08, -380, "sansLaser", 0.1)
+    sansLaser: () => playTone(720, 0.16, "triangle", 0.08, -380, "sansLaser", 0.1),
+    // Âm thanh chuyên biệt Long Thần Hủy Diệt - APOCALYPSE & Rồng Con
+    dragonRoar: () => {
+        playTone(92, 0.35, "sawtooth", 0.1, -38, "drgRoar1", 0.5);
+        setTimeout(() => playTone(68, 0.45, "triangle", 0.11, -24, "drgRoar2", 0.5), 140);
+    },
+    dragonBreathStep: () => playTone(115, 0.12, "sine", 0.032, -25, "drgStep", 0.45),
+    dragonWingFlap: () => playTone(165, 0.14, "triangle", 0.055, -85, "drgFlap", 0.28),
+    dragonTakeoff: () => {
+        playTone(150, 0.25, "triangle", 0.08, 120, "drgTakeoff1", 0.4);
+        setTimeout(() => playTone(210, 0.28, "sine", 0.07, -90, "drgTakeoff2", 0.4), 120);
+    },
+    dragonFlyby: () => playTone(280, 0.32, "sine", 0.065, -190, "drgFlyby", 0.5),
+    dragonLand: () => {
+        playTone(85, 0.34, "sawtooth", 0.11, -48, "drgLand1", 0.4);
+        setTimeout(() => playTone(58, 0.38, "triangle", 0.12, -22, "drgLand2", 0.4), 70);
+    },
+    dragonFlame: () => playTone(195, 0.22, "sawtooth", 0.075, -75, "drgFlame", 0.22),
+    dragonTail: () => playTone(240, 0.18, "triangle", 0.085, -150, "drgTail", 0.25),
+    dragonFireball: () => playTone(380, 0.14, "sawtooth", 0.065, -210, "drgFireball", 0.14),
+    dragonLightning: () => {
+        playTone(880, 0.09, "sawtooth", 0.07, -520, "drgLight1", 0.12);
+        setTimeout(() => playTone(420, 0.16, "triangle", 0.075, -260, "drgLight2", 0.12), 50);
+    },
+    dragonWingWind: () => playTone(185, 0.28, "sine", 0.08, -110, "drgWind", 0.3),
+    dragonClaw: () => playTone(540, 0.13, "sawtooth", 0.08, -360, "drgClaw", 0.2),
+    dragonCataclysm: () => {
+        playTone(76, 0.45, "sawtooth", 0.12, -36, "drgCata1", 0.5);
+        setTimeout(() => playTone(110, 0.5, "triangle", 0.12, -62, "drgCata2", 0.5), 160);
+    },
+    dragonPortal: () => playTone(260, 0.3, "sine", 0.07, 180, "drgPortal", 0.35),
+    babyDragonSpawn: () => playTone(340, 0.12, "triangle", 0.045, 90, "bdSpawn", 0.2),
+    babyDragonFlame: () => playTone(250, 0.14, "sawtooth", 0.04, -90, "bdFlame", 0.22),
+    babyDragonFireball: () => playTone(430, 0.1, "triangle", 0.042, -180, "bdBall", 0.22),
+    babyDragonDeath: () => playTone(160, 0.22, "sawtooth", 0.065, -100, "bdDeath", 0.15),
+    dragonDeath: () => {
+        playTone(110, 0.5, "sawtooth", 0.12, -55, "drgDie1", 0.5);
+        setTimeout(() => playTone(72, 0.65, "triangle", 0.13, -32, "drgDie2", 0.5), 240);
+    }
 };
+
 
 
 /* =======================
@@ -3180,7 +3219,197 @@ function checkBossMilestones() {
 }
 
 
+// --- HỆ THỐNG SPRITE & ANIMATION LONG THẦN (PHẦN 1) ---
+const dragonSpriteSystem = {
+  ready: false,
+  apocalypse: {},
+  baby: {},
+  init() {
+    if (this.ready) return;
+    const states = ["idle", "move", "takeoff", "fly", "offscreen", "land", "attack", "hurt", "death"];
+    states.forEach(st => {
+      this.apocalypse[st] = [0, 1, 2, 3].map(f => this.renderApocalypseFrame(st, f));
+    });
+    ["fly", "breath", "ground", "death"].forEach(st => {
+      this.baby[st] = [0, 1].map(f => this.renderBabyFrame(st, f));
+    });
+    this.ready = true;
+  },
+  renderApocalypseFrame(state, frame) {
+    const c = document.createElement("canvas");
+    c.width = 360;
+    c.height = 360;
+    const ctx = c.getContext("2d");
+    ctx.translate(180, 180);
+
+    const pulse = Math.sin((frame / 4) * Math.PI * 2);
+    const wingBeat = (state === "fly" || state === "takeoff" || state === "offscreen") ? pulse * 0.42 : pulse * 0.12;
+    const scale = state === "takeoff" ? 0.92 : (state === "death" ? Math.max(0.2, 1 - frame * 0.2) : 1);
+
+    ctx.save();
+    ctx.scale(scale, scale);
+    if (state === "death") ctx.globalAlpha = Math.max(0.15, 1 - frame * 0.22);
+
+    // 1. ĐUÔI DÀI NHIỀU ĐỐT + GAI NĂNG LƯỢNG ĐỎ CAM
+    for (let i = 0; i < 6; i++) {
+      const tx = -35 - i * 22;
+      const ty = Math.sin(i * 0.7 + pulse * 1.5) * (8 + i * 3);
+      const r = Math.max(4, 15 - i * 1.8);
+      ctx.fillStyle = state === "hurt" ? "#ffffff" : "#120608";
+      ctx.beginPath();
+      ctx.arc(tx, ty, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#ff3d00";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
+    // 2. ĐÔI CÁNH MÀNG KHỔNG LỒ CÓ GÂN CÁNH RÕ RÀNG
+    [-1, 1].forEach(side => {
+      ctx.save();
+      ctx.scale(1, side);
+      ctx.rotate(wingBeat);
+      const grad = ctx.createLinearGradient(0, 10, -20, 145);
+      grad.addColorStop(0, "#140507");
+      grad.addColorStop(0.55, "#8e0000");
+      grad.addColorStop(1, "#ff3d00");
+      ctx.fillStyle = grad;
+      ctx.strokeStyle = "#ff6e40";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(10, 18);
+      ctx.lineTo(-48, 138);
+      ctx.quadraticCurveTo(-15, 118, 8, 145);
+      ctx.quadraticCurveTo(32, 115, 52, 132);
+      ctx.quadraticCurveTo(55, 70, 30, 22);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    });
+
+    // 3. MÓNG VUỐT SẮC NHỌN (Khi đáp đất / tấn công / di chuyển)
+    if (state !== "fly" && state !== "offscreen") {
+      ctx.strokeStyle = "#ff5722";
+      ctx.lineWidth = 3;
+      [-1, 1].forEach(side => {
+        const step = state === "move" ? pulse * 10 * side : 0;
+        ctx.beginPath();
+        ctx.moveTo(28 + step, side * 26);
+        ctx.lineTo(48 + step, side * 38);
+        ctx.stroke();
+      });
+    }
+
+    // 4. THÂN RỒNG ĐEN SẪM + ĐƯỜNG VÂN DUNG NHAM PHÁT SÁNG
+    ctx.fillStyle = state === "hurt" ? "#ff8a80" : "#0e0507";
+    ctx.strokeStyle = "#ff2a00";
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 56, 32, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Vân năng lượng đỏ cam chạy dọc sống lưng
+    ctx.strokeStyle = "#ff9100";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(-35, 0); ctx.lineTo(0, -10); ctx.lineTo(35, 0);
+    ctx.moveTo(-25, 8); ctx.lineTo(10, 12);
+    ctx.stroke();
+
+    // 5. ĐẦU RỒNG, 4 SỪNG NHỌN, MẮT VÀNG CAM & MIỆNG PHUN LỬA
+    ctx.fillStyle = "#16070a";
+    ctx.beginPath();
+    ctx.moveTo(42, -19); ctx.lineTo(96, 0); ctx.lineTo(42, 19);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // 4 sừng rồng vươn ra sau
+    ctx.strokeStyle = "#ff3d00";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(50, -14); ctx.lineTo(18, -36);
+    ctx.moveTo(50, 14); ctx.lineTo(18, 36);
+    ctx.moveTo(58, -10); ctx.lineTo(32, -26);
+    ctx.moveTo(58, 10); ctx.lineTo(32, 26);
+    ctx.stroke();
+
+    // Mắt phát sáng vàng rực
+    ctx.fillStyle = "#ffd600";
+    ctx.beginPath();
+    ctx.arc(68, -7, 3.8, 0, Math.PI * 2);
+    ctx.arc(68, 7, 3.8, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Miệng há tụ lửa khi tấn công
+    if (state === "attack") {
+      ctx.fillStyle = "#ffab00";
+      ctx.beginPath();
+      ctx.arc(92, 0, 11 + pulse * 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+    return c;
+  },
+
+
+  renderBabyFrame(state, frame) {
+    const c = document.createElement("canvas");
+    c.width = 120;
+    c.height = 120;
+    const ctx = c.getContext("2d");
+    ctx.translate(60, 60);
+
+    const flap = state === "ground" ? 0.45 : (frame === 0 ? 1 : 0.58);
+    if (state === "death") ctx.globalAlpha = frame === 0 ? 0.85 : 0.45;
+
+    // 1. Đuôi Rồng Con
+    ctx.strokeStyle = "#aa00ff";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(-18, 0);
+    ctx.lineTo(-42, frame === 0 ? -8 : 8);
+    ctx.stroke();
+
+    // 2. Đôi cánh màng Rồng Con
+    [-1, 1].forEach(side => {
+      ctx.fillStyle = "#2b0818";
+      ctx.strokeStyle = "#d500f9";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, side * 6);
+      ctx.lineTo(-16, side * 44 * flap);
+      ctx.lineTo(14, side * 36 * flap);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    });
+
+    // 3. Thân, đầu, sừng & mắt phát sáng
+    ctx.fillStyle = "#14060d";
+    ctx.strokeStyle = "#ff1744";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(2, 0, 22, 12, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = state === "breath" ? "#ff9100" : "#ea80fc";
+    ctx.beginPath();
+    ctx.arc(16, -4, 2.5, 0, Math.PI * 2);
+    ctx.arc(16, 4, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    return c;
+  }
+
+};
+
 function spawnBoss(tier) {
+
     const offlineHpMult = !isOnline ? (offlineDifficulty === "easy" ? 0.5 : offlineDifficulty === "hard" ? 2.0 : 1.0) : 1.0;
     const offlineSpdMult = !isOnline && offlineDifficulty === "hard" ? 1.5 : 1.0;
     const mult = tier === 6 ? offlineHpMult : getDifficultyMultiplier() * offlineHpMult;
@@ -4032,16 +4261,16 @@ function triggerApocalypseSkill(b, target) {
     b.facingAngle = aim;
 
     if (chosen === "flamethrower") {
-        sfx.bossSpawn();
+        sfx.dragonFlame();
         b.activeSkill = { type: "flamethrower", charge: 0.55, duration: 1.5, angle: aim, tick: 0 };
     } else if (chosen === "tail_sweep") {
-        sfx.clickSlash();
+        sfx.dragonTail();
         b.activeSkill = { type: "tail_sweep", charge: 0.45, duration: 0.25, angle: aim, hitDone: false };
     } else if (chosen === "fireballs") {
-        sfx.shoot();
+        sfx.dragonFireball();
         b.activeSkill = { type: "fireballs", charge: 0.4, shotsLeft: 5, shotTimer: 0, angle: aim };
     } else if (chosen === "lightning") {
-        sfx.lightning();
+        sfx.dragonLightning();
         const strikes = [];
         for (let i = 0; i < 4; i++) {
             const offAng = Math.random() * Math.PI * 2;
@@ -4057,18 +4286,19 @@ function triggerApocalypseSkill(b, target) {
         dragonEffects.push({ type: "lightning_zone", strikes });
         b.skillCooldown = 2.4;
     } else if (chosen === "wing_gust") {
-        sfx.dash();
+        sfx.dragonWingWind();
         b.activeSkill = { type: "wing_gust", charge: 0.5, duration: 0.35, angle: aim, hitDone: false };
     } else if (chosen === "claw_slash") {
-        sfx.clickSlash();
+        sfx.dragonClaw();
         b.activeSkill = { type: "claw_slash", charge: 0.4, duration: 0.25, angle: aim, hitDone: false };
     } else if (chosen === "cataclysm") {
-        sfx.bossSpawn();
+        sfx.dragonCataclysm();
         screenShakeTimer = 1.6;
         screenShakeIntensity = 5;
         b.activeSkill = { type: "cataclysm", charge: 1.5, x: target.x, y: target.y, radius: 260 };
     }
 }
+
 
 function triggerApocalypseSummon(b) {
     const aliveCount = babyDragons.filter((bd) => !bd.fleeing && bd.hp > 0).length;
@@ -7528,100 +7758,26 @@ function drawDetailedBoss(b) {
             ctx.restore();
             return;
         }
-        const r = b.radius;
-        const flap = Math.sin(b.wingAnim || 0) * 0.35;
+        dragonSpriteSystem.init();
+        let animState = "idle";
+        if (b.hp <= 0) animState = "death";
+        else if (b.activeSkill) animState = "attack";
+        else if (b.flightState === "airborne") animState = "fly";
+        else if (b.flightState === "landing") animState = "land";
+        else animState = "move";
 
-        // Đuôi rồng uốn lượn
-        ctx.save();
-        ctx.rotate((b.facingAngle || 0) + Math.PI + Math.sin(elapsedTime * 5) * 0.25);
-        ctx.fillStyle = "#1c1917";
-        ctx.strokeStyle = "#dc2626";
-        ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.moveTo(20, -16);
-        ctx.quadraticCurveTo(85, -35, 138, 0);
-        ctx.quadraticCurveTo(85, 35, 20, 16);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-        ctx.restore();
+        const frames = dragonSpriteSystem.apocalypse[animState] || dragonSpriteSystem.apocalypse.idle;
+        const frameIdx = Math.floor((elapsedTime * 9)) % frames.length;
+        const sprite = frames[frameIdx];
+        const flyScale = b.flightState === "airborne" ? 1.18 : 1.0;
 
-        // Đôi cánh hủy diệt vỗ theo nhịp
-        [-1, 1].forEach((side) => {
-            ctx.save();
-            ctx.scale(1, side);
-            ctx.rotate(flap);
-            const wingGrad = ctx.createLinearGradient(0, 0, -35, 150);
-            wingGrad.addColorStop(0, "#18181b");
-            wingGrad.addColorStop(0.55, "#7f1d1d");
-            wingGrad.addColorStop(1, "#ef4444");
-            ctx.fillStyle = wingGrad;
-            ctx.strokeStyle = "#fca5a5";
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            ctx.moveTo(-10, 15);
-            ctx.lineTo(-68, 135);
-            ctx.lineTo(-15, 112);
-            ctx.lineTo(15, 148);
-            ctx.lineTo(35, 95);
-            ctx.lineTo(25, 20);
-            ctx.closePath();
-            ctx.fill();
-            ctx.stroke();
-            ctx.restore();
-        });
-
-        // Thân giáp cổ đại đen sẫm + vân năng lượng đỏ
-        ctx.shadowColor = "#ef4444";
-        ctx.shadowBlur = 24;
-        ctx.fillStyle = "#18181b";
-        ctx.strokeStyle = "#ef4444";
-        ctx.lineWidth = 3.5;
-        ctx.beginPath();
-        ctx.arc(0, 0, r, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.shadowBlur = 0;
-
-        ctx.strokeStyle = "#f97316";
-        ctx.lineWidth = 2.5;
-        for (let i = 0; i < 6; i++) {
-            const ang = (Math.PI * 2 * i) / 6 + elapsedTime * 0.4;
-            ctx.beginPath();
-            ctx.moveTo(Math.cos(ang) * 18, Math.sin(ang) * 18);
-            ctx.lineTo(Math.cos(ang) * (r - 8), Math.sin(ang) * (r - 8));
-            ctx.stroke();
-        }
-
-        // Đầu rồng, sừng và đôi mắt đỏ cam rực cháy
         ctx.save();
         ctx.rotate(b.facingAngle || 0);
-        ctx.fillStyle = "#09090b";
-        ctx.beginPath();
-        ctx.moveTo(r + 22, 0);
-        ctx.lineTo(r - 18, -26);
-        ctx.lineTo(r - 18, 26);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.strokeStyle = "#dc2626";
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.moveTo(r - 12, -16);
-        ctx.lineTo(r - 42, -38);
-        ctx.moveTo(r - 12, 16);
-        ctx.lineTo(r - 42, 38);
-        ctx.stroke();
-
-        ctx.fillStyle = "#facc15";
-        ctx.beginPath();
-        ctx.arc(r + 2, -9, 4.5, 0, Math.PI * 2);
-        ctx.arc(r + 2, 9, 4.5, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.scale(flyScale, flyScale);
+        ctx.drawImage(sprite, -180, -180);
+        ctx.restore();
         ctx.restore();
 
-        ctx.restore();
 
         // Vẽ bóng rồng khi đáp đất & luồng lửa Hỏa Long Thổ Tức / Diệt Thế
         if (b.flightState === "landing") {
@@ -9445,7 +9601,6 @@ function updateOnlineSync(dt) {
                 ghostInvisible: e.ghostInvisible,
                 poisonTimer: e.poisonTimer > 0 ? 1 : 0
             })),
-
             bosses: bosses.map((b) => ({
                 id: b.id,
                 tier: b.tier,
@@ -9455,8 +9610,15 @@ function updateOnlineSync(dt) {
                 hp: b.hp,
                 maxHp: b.maxHp,
                 radius: b.radius,
-                color: b.color
+                color: b.color,
+                flightState: b.flightState,
+                facingAngle: b.facingAngle,
+                wingAnim: b.wingAnim,
+                activeSkill: b.activeSkill,
+                landingTargetX: b.landingTargetX,
+                landingTargetY: b.landingTargetY
             })),
+
           enemyBullets: enemyBullets.slice(0, 80).map((b) => ({
     x: Math.round(b.x),
     y: Math.round(b.y),
