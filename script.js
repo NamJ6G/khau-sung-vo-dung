@@ -11683,9 +11683,13 @@ function openCharacterSelectMenu() {
 
     });
 
+    if (charMenu.parentElement !== document.body) {
+        document.body.appendChild(charMenu);
+    }
     mainMenu.classList.add("hidden");
     charMenu.classList.remove("hidden");
 }
+
 
 function startOfflineMatchWithCharacter() {
     ensureAudio();
