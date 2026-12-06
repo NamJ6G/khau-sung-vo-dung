@@ -2057,6 +2057,35 @@ body.in-menu #supportCoinHudBadge {
 .char-select-actions .menu-btn {
     margin: 0;
 }
+.char-avatar-wrap {
+    position: relative;
+    width: 68px;
+    height: 68px;
+    margin-bottom: 8px;
+}
+
+.char-avatar-wrap .char-preview-cv {
+    margin-bottom: 0;
+}
+
+.char-card.locked .char-preview-cv {
+    filter: brightness(0.28) blur(1.5px);
+}
+
+.char-lock-overlay {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: rgba(2, 6, 23, 0.65);
+    border: 2px dashed #64748b;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 28px;
+    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.9);
+    pointer-events: none;
+}
+
 #characterSelectMenu {
     position: fixed;
     inset: 0;
