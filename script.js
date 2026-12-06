@@ -11629,13 +11629,38 @@ function drawCharacterPreviewIcon(cv, charObj) {
 }
 
 function openCharacterSelectMenu() {
-    const charMenu = document.getElementById("characterSelectMenu");
+    let charMenu = document.getElementById("characterSelectMenu");
+    if (!charMenu) {
+        charMenu = document.createElement("div");
+        charMenu.id = "characterSelectMenu";
+        charMenu.className = "hidden";
+        charMenu.innerHTML = `
+            <div class="char-select-box">
+                <div class="char-select-header">
+                    <h2>🎭 CHỌN NHÂN VẬT</h2>
+                    <span id="charDiffBadge" class="char-diff-badge">Độ khó: Bình thường</span>
+                </div>
+                <p class="char-select-note">Thắng chế độ <b>Bình thường</b> hoặc <b>Khó</b> để mở khóa nhân vật tiếp theo!</p>
+                <div id="characterGrid" class="character-grid"></div>
+                <div class="char-select-actions">
+                    <button id="charBackBtn" class="menu-btn back-btn">⬅ QUAY LẠI</button>
+                    <button id="charConfirmStartBtn" class="menu-btn">▶ BẮT ĐẦU TRẬN ĐẤU</button>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(charMenu);
+        document.getElementById("charBackBtn").onclick = () => {
+            charMenu.classList.add("hidden");
+            mainMenu.classList.remove("hidden");
+        };
+        document.getElementById("charConfirmStartBtn").onclick = startOfflineMatchWithCharacter;
+    } else if (charMenu.parentElement !== document.body) {
+        document.body.appendChild(charMenu);
+    }
+
     const gridEl = document.getElementById("characterGrid");
     const diffBadge = document.getElementById("charDiffBadge");
-    if (!charMenu || !gridEl) {
-        startOfflineMatchWithCharacter();
-        return;
-    }
+
 
     offlineDifficulty = offlineDifficultySelect ? offlineDifficultySelect.value : "normal";
     const diffLabel = offlineDifficulty === "easy" ? "Dễ (Sao Bạc)" : offlineDifficulty === "hard" ? "Khó (Sao Đỏ)" : "Bình thường (Sao Vàng)";
