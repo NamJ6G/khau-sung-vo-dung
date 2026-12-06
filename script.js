@@ -2580,15 +2580,17 @@ function shootBullet(customAngle = null, isAutoGun = false) {
 }
 
 function damageEnemiesInRadius(cx, cy, radius, damage) {
-    for (let i = enemies.length - 1; i >= 0; i--) {
-        const e = enemies[i];
-        if (e.ghostInvisible) continue;
+    const snapshot = enemies.slice();
+    for (let i = 0; i < snapshot.length; i++) {
+        const e = snapshot[i];
+        if (!e || e.dead || e.ghostInvisible) continue;
         if (Math.hypot(e.x - cx, e.y - cy) <= radius + e.radius) {
             applyDamageToEnemy(e, damage);
         }
     }
     for (let i = bosses.length - 1; i >= 0; i--) {
         const b = bosses[i];
+        if (!b) continue;
         if (Math.hypot(b.x - cx, b.y - cy) <= radius + b.radius) {
             applyDamageToBoss(b, damage);
         }
@@ -2597,6 +2599,7 @@ function damageEnemiesInRadius(cx, cy, radius, damage) {
         applyDamageToSans(damage);
     }
 }
+
 
 function applyDamageToEnemy(enemy, damage, applyPoison = false) {
     if (!enemy || enemy.dead || enemy.ghostInvisible) return;
@@ -11438,18 +11441,18 @@ function closeSupportShopModal() {
     }
     resumeGameIfNoModals();
 }
-
+const UNUSED_SUPPORT_STATS = ["fireResist", "electricResist", "poisonResist", "iceResist", "slowResist", "stunResist"];
 const seenSupportCardEffects = new Set();
 function addSupportCardBatch(rank, items) {
     items.forEach(([id, name, cost, desc, stats, maxStacks]) => {
         const cleanStats = stats || {};
+        if (Object.keys(cleanStats).some(k => UNUSED_SUPPORT_STATS.includes(k))) return;
         const effectKey = Object.keys(cleanStats).sort().map(k => `${k}:${cleanStats[k]}`).join("|");
         if (seenSupportCardEffects.has(effectKey)) return;
         seenSupportCardEffects.add(effectKey);
         SUPPORT_CARDS_DB.push({ id, rank, name, cost, desc, stats: cleanStats, maxStacks: maxStacks || 99 });
     });
 }
-
 
 // 1. COMMON (48 - 90 xu) - Nhóm 1 (1 -> 50)
 addSupportCardBatch(1, [
