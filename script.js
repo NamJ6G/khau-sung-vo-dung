@@ -3089,9 +3089,10 @@ function openBossRewardSelection(fromRemote = false) {
    NHẬN SÁT THƯƠNG, KHIÊN, PHẬT TỔ & ÁO GIÁP ZEUS
 ======================= */
 function damagePlayer(amount, sourceEnemy = null, isProjectile = false) {
-    if (!player.alive || player.invuln > 0 || activeEffects.buddhaTimer > 0) {
+    if (!player.alive || player.invuln > 0 || activeEffects.god > 0 || activeEffects.buddhaTimer > 0) {
         return;
     }
+
 
 
     if (hasEffectiveEquip("leg_thorns") && !isProjectile && sourceEnemy && !sourceEnemy.dead) {
