@@ -2661,20 +2661,22 @@ function killEnemy(enemy) {
     enemy.dead = true;
     recordMonsterKill(enemy.type);
     sfx.kill();
+
     const scDrop = typeof getSupportCardStats === "function" ? getSupportCardStats() : {};
     if (Math.random() < 1 + (scDrop.coinDropBonus || 0)) {
-        const count = Math.random() < 0.5 ? 1 : 2;
+        const count = 2 + Math.floor(Math.random() * 4);
 
         for (let i = 0; i < count; i++) {
             groundCoins.push({
-                x: enemy.x + (Math.random() - 0.5) * 20,
-                y: enemy.y + (Math.random() - 0.5) * 20,
+                x: enemy.x + (Math.random() - 0.5) * 24,
+                y: enemy.y + (Math.random() - 0.5) * 24,
                 value: 1,
                 spin: Math.random() * Math.PI * 2,
                 life: 35
             });
         }
     }
+
 
 
     // Slime khi chết bắn 10 viên đạn theo hình tròn, mỗi viên 10 sát thương
@@ -11295,43 +11297,105 @@ function updateCoinHudUI() {
 }
 updateCoinHudUI();
 
+const brotatoShopState = { slots: [null, null, null, null], locked: [false, false, false, false], rerollCost: 10 };
+
+function rollBrotatoShopSlots() {
+    const maxRank = score >= 14000 ? 5 : score >= 12000 ? 4 : score >= 8000 ? 3 : score >= 4000 ? 2 : 1;
+    const pool = SUPPORT_CARDS_DB.filter(c => c.rank <= maxRank && (ownedSupportCards[c.id] || 0) < (c.maxStacks || 99));
+    for (let i = 0; i < 4; i++) {
+        if (brotatoShopState.locked[i] && brotatoShopState.slots[i]) continue;
+        brotatoShopState.locked[i] = false;
+        const usedIds = brotatoShopState.slots.filter(Boolean).map(s => s.id);
+        const candidates = pool.filter(c => !usedIds.includes(c.id));
+        const pickFrom = candidates.length > 0 ? candidates : pool;
+        brotatoShopState.slots[i] = pickFrom.length > 0 ? pickFrom[Math.floor(Math.random() * pickFrom.length)] : null;
+    }
+}
+
+function toggleLockShopSlot(idx) {
+    if (!brotatoShopState.slots[idx]) return;
+    brotatoShopState.locked[idx] = !brotatoShopState.locked[idx];
+    renderSupportShopUI(false);
+}
+
+function rerollBrotatoShop() {
+    if (playerCoins < brotatoShopState.rerollCost) return;
+    playerCoins -= brotatoShopState.rerollCost;
+    brotatoShopState.rerollCost += 2;
+    rollBrotatoShopSlots();
+    updateCoinHudUI();
+    renderSupportShopUI(false);
+}
+
 function openSupportShopModal(viewOnly = false) {
     window.supportShopOpen = true;
     gamePaused = true;
+    if (!viewOnly) {
+        brotatoShopState.rerollCost = 10;
+        rollBrotatoShopSlots();
+    }
+    renderSupportShopUI(viewOnly);
+}
+
+function renderSupportShopUI(viewOnly = false) {
     let modal = document.getElementById("supportShopModal");
     if (!modal) {
         modal = document.createElement("div");
         modal.id = "supportShopModal";
-        modal.style.cssText = "position:fixed;inset:0;z-index:9999;background:rgba(2,6,23,0.88);display:flex;align-items:center;justify-content:center;padding:12px;";
+        modal.style.cssText = "position:fixed;inset:0;z-index:9999;background:rgba(2,6,23,0.9);display:flex;align-items:center;justify-content:center;padding:12px;";
         document.body.appendChild(modal);
     }
-    const maxRank = score >= 14000 ? 5 : score >= 12000 ? 4 : score >= 8000 ? 3 : score >= 4000 ? 2 : 1;
-    const pool = SUPPORT_CARDS_DB.filter(c => c.rank <= maxRank && (ownedSupportCards[c.id] || 0) < (c.maxStacks || 99));
-    const choices = [...pool].sort(() => Math.random() - 0.5).slice(0, 4);
     const colors = { 1: "#94a3b8", 2: "#22c55e", 3: "#3b82f6", 4: "#eab308", 5: "#ef4444" };
     const names = { 1: "Common", 2: "Uncommon", 3: "Rare", 4: "Legendary", 5: "Mythical" };
     const sc = getSupportCardStats();
+    const canReroll = playerCoins >= brotatoShopState.rerollCost;
+    const ownedEntries = Object.entries(ownedSupportCards).filter(([, cnt]) => cnt > 0);
 
     modal.style.display = "flex";
     modal.innerHTML = `
-      <div style="background:#0f172a;border:2px solid #facc15;border-radius:14px;max-width:780px;width:100%;padding:16px;color:#f8fafc;">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-          <h3 style="margin:0;color:#facc15;">🛒 CỬA HÀNG THẺ HỖ TRỢ (${viewOnly ? "XEM TÚI" : "MỐC 2.000 ĐIỂM"})</h3>
-          <span style="font-weight:700;color:#fef08a;">🪙 ${playerCoins} Xu</span>
+      <div style="background:#0f172a;border:2px solid #facc15;border-radius:14px;max-width:860px;width:100%;padding:16px;color:#f8fafc;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
+          <h3 style="margin:0;color:#facc15;">🛒 CỬA HÀNG THẺ HỖ TRỢ (${viewOnly ? "TÚI THẺ ĐÃ MUA" : "MỐC 2.000 ĐIỂM"})</h3>
+          <div style="display:flex;align-items:center;gap:10px;">
+            <span style="font-weight:800;color:#fef08a;font-size:16px;">🪙 ${playerCoins} Xu</span>
+            ${viewOnly ? "" : `<button ${canReroll ? "" : "disabled"} onclick="rerollBrotatoShop()" style="padding:7px 14px;border:none;border-radius:8px;background:${canReroll ? "#38bdf8" : "#334155"};color:${canReroll ? "#0f172a" : "#94a3b8"};font-weight:800;cursor:${canReroll ? "pointer" : "not-allowed"};">🔄 Đổi thẻ (${brotatoShopState.rerollCost} Xu)</button>`}
+          </div>
         </div>
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;">
-          ${viewOnly ? `<p style="grid-column:1/-1;color:#cbd5e1;">Đang sở hữu: <b>${Object.values(ownedSupportCards).reduce((a,b)=>a+b,0)}</b> thẻ hỗ trợ.</p>` : choices.map(c => {
-            const finalCost = Math.max(10, Math.round(c.cost * (1 - Math.min(0.5, sc.shopDiscount || 0))));
-            const canBuy = playerCoins >= finalCost;
-            return `<div style="background:#1e293b;border:2px solid ${colors[c.rank]};border-radius:10px;padding:10px;opacity:${canBuy?1:0.55};">
-              <div style="font-size:11px;color:${colors[c.rank]};font-weight:700;">${names[c.rank]}</div>
-              <div style="font-weight:700;margin:4px 0;">${c.name}</div>
-              <div style="font-size:12px;color:#cbd5e1;min-height:36px;">${c.desc}</div>
-              <button ${canBuy ? "" : "disabled"} onclick="buySupportCard('${c.id}', ${finalCost})" style="margin-top:8px;width:100%;padding:6px;border:none;border-radius:6px;background:${canBuy?"#facc15":"#475569"};color:#0f172a;font-weight:700;cursor:${canBuy?"pointer":"not-allowed"};">Mua (${finalCost} Xu)</button>
-            </div>`;
-          }).join("")}
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:10px;">
+          ${viewOnly
+            ? (ownedEntries.length === 0
+                ? `<p style="grid-column:1/-1;color:#94a3b8;">Chưa sở hữu thẻ hỗ trợ nào.</p>`
+                : ownedEntries.map(([id, cnt]) => {
+                    const c = SUPPORT_CARDS_DB.find(item => item.id === id);
+                    if (!c) return "";
+                    return `<div style="background:#1e293b;border:2px solid ${colors[c.rank]};border-radius:10px;padding:10px;">
+                      <div style="font-size:11px;color:${colors[c.rank]};font-weight:700;">${names[c.rank]} • x${cnt}</div>
+                      <div style="font-weight:700;margin:4px 0;">${c.name}</div>
+                      <div style="font-size:12px;color:#cbd5e1;">${c.desc}</div>
+                    </div>`;
+                  }).join(""))
+            : brotatoShopState.slots.map((c, idx) => {
+                if (!c) return `<div style="background:#1e293b;border:2px dashed #475569;border-radius:10px;padding:10px;display:flex;align-items:center;justify-content:center;color:#64748b;font-weight:700;">ĐÃ MUA</div>`;
+                const finalCost = Math.max(10, Math.round(c.cost * (1 - Math.min(0.5, sc.shopDiscount || 0))));
+                const canBuy = playerCoins >= finalCost;
+                const isLocked = brotatoShopState.locked[idx];
+                return `<div style="background:#1e293b;border:2px solid ${isLocked ? "#facc15" : colors[c.rank]};border-radius:10px;padding:10px;display:flex;flex-direction:column;justify-content:space-between;">
+                  <div>
+                    <div style="display:flex;justify-content:space-between;font-size:11px;font-weight:700;">
+                      <span style="color:${colors[c.rank]};">${names[c.rank]}</span>
+                      <span style="color:#94a3b8;">Có: ${ownedSupportCards[c.id] || 0}</span>
+                    </div>
+                    <div style="font-weight:800;margin:4px 0;">${c.name}</div>
+                    <div style="font-size:12px;color:#cbd5e1;min-height:38px;">${c.desc}</div>
+                  </div>
+                  <div style="display:flex;gap:6px;margin-top:8px;">
+                    <button ${canBuy ? "" : "disabled"} onclick="buySupportCard(${idx}, ${finalCost})" style="flex:1;padding:6px;border:none;border-radius:6px;background:${canBuy ? "#facc15" : "#475569"};color:#0f172a;font-weight:800;cursor:${canBuy ? "pointer" : "not-allowed"};">🪙 ${finalCost}</button>
+                    <button onclick="toggleLockShopSlot(${idx})" style="padding:6px 9px;border:1px solid ${isLocked ? "#facc15" : "#64748b"};border-radius:6px;background:${isLocked ? "rgba(250,204,21,0.2)" : "#0f172a"};color:#facc15;font-weight:700;cursor:pointer;">${isLocked ? "🔒" : "🔓"}</button>
+                  </div>
+                </div>`;
+              }).join("")}
         </div>
-        <button onclick="closeSupportShopModal()" style="margin-top:14px;width:100%;padding:8px;border:none;border-radius:8px;background:#334155;color:#fff;font-weight:700;cursor:pointer;">Đóng / Tiếp Tục Chiến Đấu</button>
+        <button onclick="closeSupportShopModal()" style="margin-top:14px;width:100%;padding:9px;border:none;border-radius:8px;background:#22c55e;color:#052e16;font-weight:800;cursor:pointer;">▶ TIẾP TỤC CHIẾN ĐẤU</button>
       </div>`;
 }
 
@@ -11344,21 +11408,24 @@ function hasNearbyAlly(radius = 220) {
         || goldenRobots.some(g => Math.hypot(g.x - player.x, g.y - player.y) <= radius);
 }
 
-function buySupportCard(id, cost) {
-    if (playerCoins < cost) return;
+function buySupportCard(slotIdx, cost) {
+    const card = brotatoShopState.slots[slotIdx];
+    if (!card || playerCoins < cost) return;
     const prevMaxHpBonus = (getSupportCardStats().maxHpBonus || 0);
     playerCoins -= cost;
-    ownedSupportCards[id] = (ownedSupportCards[id] || 0) + 1;
+    ownedSupportCards[card.id] = (ownedSupportCards[card.id] || 0) + 1;
+    brotatoShopState.slots[slotIdx] = null;
+    brotatoShopState.locked[slotIdx] = false;
     const newMaxHpBonus = (getSupportCardStats().maxHpBonus || 0);
     if (newMaxHpBonus > prevMaxHpBonus) {
         const gain = Math.max(1, Math.round(player.maxHp * (newMaxHpBonus - prevMaxHpBonus)));
         player.maxHp += gain;
         player.hp = Math.min(player.maxHp, player.hp + gain);
     }
+    sfx.skill();
     updateCoinHudUI();
-    closeSupportShopModal();
+    renderSupportShopUI(false);
 }
-
 
 function closeSupportShopModal() {
     window.supportShopOpen = false;
@@ -11369,14 +11436,20 @@ function closeSupportShopModal() {
         openSupportShopModal(false);
         return;
     }
-    gamePaused = false;
+    resumeGameIfNoModals();
 }
 
+const seenSupportCardEffects = new Set();
 function addSupportCardBatch(rank, items) {
     items.forEach(([id, name, cost, desc, stats, maxStacks]) => {
-        SUPPORT_CARDS_DB.push({ id, rank, name, cost, desc, stats: stats || {}, maxStacks: maxStacks || 99 });
+        const cleanStats = stats || {};
+        const effectKey = Object.keys(cleanStats).sort().map(k => `${k}:${cleanStats[k]}`).join("|");
+        if (seenSupportCardEffects.has(effectKey)) return;
+        seenSupportCardEffects.add(effectKey);
+        SUPPORT_CARDS_DB.push({ id, rank, name, cost, desc, stats: cleanStats, maxStacks: maxStacks || 99 });
     });
 }
+
 
 // 1. COMMON (48 - 90 xu) - Nhóm 1 (1 -> 50)
 addSupportCardBatch(1, [
