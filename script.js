@@ -11011,10 +11011,11 @@ const MONSTER_CODEX_DATA = [
         radius: 24,
         hp: "5000",
         speed: "150",
-        dmg: "10",
+        dmg: "20 (+KARMA)",
         spawnAt: "Mốc 10.000 điểm",
-        skills: "• Giữ người chơi trong đấu trường 4 cạnh và có khả năng né đạn (MISS).<br>• Tung 7 chiêu thức: Xương bay, Tường xương, Laser Gaster Blaster, Laser chéo, Blue Soul đổi trọng lực, Xoắn ốc tâm đấu trường & Combo cuối."
+        skills: "• Giữ người chơi trong đấu trường 4 cạnh, né đòn (MISS!) và gây độc KARMA rút máu tím từ từ.<br>• Tung trọn bộ chiêu bản gốc: Xương xanh (đứng yên để né), Xương cam (di chuyển để né), Platforming Bones, Tường xương, Gaster Blaster Laser, Blue Soul đập tường, Xoáy xương & Combo vòng xoay cuối trận khi mệt mỏi (dưới 25% HP)."
     },
+
     {
         id: "boss4",
         category: "boss",
@@ -11115,14 +11116,34 @@ function renderCodexPreviewCanvas(canvasEl, item) {
         c.arc(6.5, -6, 1.3, 0, Math.PI * 2);
         c.fill();
 
+        c.save();
+        c.translate(-6.5, -6);
+        c.shadowColor = "#38bdf8";
+        c.shadowBlur = 12;
         c.fillStyle = "#38bdf8";
         c.beginPath();
-        c.arc(-6.5, -6, 4.2, 0, Math.PI * 2);
+        c.arc(0, 0, 4.5, 0, Math.PI * 2);
+        c.fill();
+        c.beginPath();
+        c.moveTo(-14, 0);
+        c.lineTo(0, -2.2);
+        c.lineTo(14, 0);
+        c.lineTo(0, 2.2);
+        c.closePath();
+        c.fill();
+        c.beginPath();
+        c.moveTo(0, -12);
+        c.lineTo(2.2, 0);
+        c.lineTo(0, 12);
+        c.lineTo(-2.2, 0);
+        c.closePath();
         c.fill();
         c.fillStyle = "#fef08a";
         c.beginPath();
-        c.arc(-6.5, -6, 2, 0, Math.PI * 2);
+        c.arc(0, 0, 2.1, 0, Math.PI * 2);
         c.fill();
+        c.restore();
+
 
         c.strokeStyle = "#09090b";
         c.lineWidth = 2;
