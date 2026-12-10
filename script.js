@@ -7758,6 +7758,23 @@ function updateEnemies(dt) {
     }
 
 }
+function getNearestAlivePlayer(x, y) {
+    let best = player.alive ? player : null;
+    let bestDist = best ? Math.hypot(player.x - x, player.y - y) : Infinity;
+
+    if (isOnline) {
+        for (const rp of Object.values(remotePlayers)) {
+            if (!rp || !rp.alive || (rp.hp !== undefined && rp.hp <= 0)) continue;
+            const d = Math.hypot(rp.x - x, rp.y - y);
+            if (d < bestDist) {
+                bestDist = d;
+                best = rp;
+            }
+        }
+    }
+    return best || player;
+}
+
 function updateBosses(dt) {
     if (isOnline && !isRoomHost) return;
     if (activeEffects.timestop > 0) return;
@@ -7768,12 +7785,14 @@ function updateBosses(dt) {
             b.stunTimer -= dt;
             continue;
         }
-        const dx = player.x - b.x;
+        const targetPlayer = getNearestAlivePlayer(b.x, b.y);
+        const dx = targetPlayer.x - b.x;
 
-        const dy = player.y - b.y;
+        const dy = targetPlayer.y - b.y;
         const dist = Math.hypot(dx, dy) || 1;
         const nx = dx / dist;
         const ny = dy / dist;
+
 
         // === BOSS 1: Đuổi theo, gồng/rặn 2s khi trong tầm, lướt & bắn 5 đạn trái + 5 đạn phải ===
         if (b.tier === 1) {
@@ -11539,6 +11558,11 @@ function updateOnlineSync(dt) {
 })),
 
             chests,
+            groundCoins: groundCoins.slice(0, 120).map((c) => ({
+                x: Math.round(c.x),
+                y: Math.round(c.y),
+                value: c.value || 1
+            })),
             sansBoss,
             sansArena,
             babyDragons,
@@ -11978,11 +12002,24 @@ if (socket) {
 
         enemyBullets.length = 0;
         (worldData.enemyBullets || []).forEach((eb) => enemyBullets.push(eb));
-
         chests.length = 0;
         (worldData.chests || []).forEach((c) => chests.push(c));
 
+        if (Array.isArray(worldData.groundCoins)) {
+            groundCoins.length = 0;
+            worldData.groundCoins.forEach((c) => {
+                groundCoins.push({
+                    x: c.x,
+                    y: c.y,
+                    value: c.value || 1,
+                    spin: Math.random() * Math.PI * 2,
+                    life: 15
+                });
+            });
+        }
+
              sansBoss = worldData.sansBoss || null;
+
         sansArena = worldData.sansArena || (sansBoss ? { cx: 0, cy: 0, halfW: 340, halfH: 230 } : null);
         babyDragons.length = 0;
         (worldData.babyDragons || []).forEach((bd) => babyDragons.push(bd));
