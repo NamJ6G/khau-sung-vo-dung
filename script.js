@@ -13895,13 +13895,19 @@ function openCharacterSelectMenu() {
     if (diffBadge) diffBadge.textContent = `Độ khó: ${diffLabel}`;
 
     const unlocked = Math.max(1, characterProgress.unlockedCount || 1);
-    if (CHARACTERS_DB.findIndex((c) => c.id === selectedCharacterId) >= unlocked) {
+    const isCharUnlocked = (ch, idx) => {
+        if (ch.id === "miner") return Boolean(characterProgress.minerCommandUnlocked);
+        return idx < unlocked;
+    };
+    const curSelIdx = CHARACTERS_DB.findIndex((c) => c.id === selectedCharacterId);
+    if (curSelIdx === -1 || !isCharUnlocked(CHARACTERS_DB[curSelIdx], curSelIdx)) {
         selectedCharacterId = "normal";
     }
 
     gridEl.innerHTML = "";
     CHARACTERS_DB.forEach((ch, idx) => {
-        const isUnlocked = idx < unlocked;
+        const isUnlocked = isCharUnlocked(ch, idx);
+
         const starType = characterProgress.stars[ch.id];
         const starHtml = starType === "red"
             ? `<span class="char-star-badge" title="Thắng chế độ Khó">🔴⭐</span>`
@@ -13920,8 +13926,9 @@ function openCharacterSelectMenu() {
                 ${!isUnlocked ? `<div class="char-lock-overlay" title="Chưa mở khóa">🔒</div>` : ""}
             </div>
             <div class="char-card-name">${isUnlocked ? ch.name : "🔒 ???"}</div>
-            <div class="char-card-desc">${isUnlocked ? ch.desc : "Thắng chế độ Bình thường hoặc Khó ở nhân vật trước để mở khóa."}</div>
+            <div class="char-card-desc">${isUnlocked ? ch.desc : (ch.id === "miner" ? "Nhân vật bị khóa vĩnh viễn vì quá tốn máy" : "Thắng chế độ Bình thường hoặc Khó ở nhân vật trước để mở khóa.")}</div>
         `;
+
 
         if (isUnlocked) {
             card.onclick = () => {
