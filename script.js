@@ -14257,8 +14257,16 @@ function renderCodexEntries() {
         tabBossBtn.style.color = activeCodexTab === "boss" ? "#ffffff" : "#94a3b8";
     }
 
-    const filtered = MONSTER_CODEX_DATA.filter((m) => m.category === activeCodexTab);
+    const getSpawnOrder = (s) => {
+        if (!s || s.includes("0 điểm")) return 0;
+        const num = parseInt(s.replace(/\./g, "").match(/\d+/)?.[0] || "999999", 10);
+        return num;
+    };
+    const filtered = MONSTER_CODEX_DATA
+        .filter((m) => m.category === activeCodexTab)
+        .sort((a, b) => getSpawnOrder(a.spawnAt) - getSpawnOrder(b.spawnAt));
     listEl.innerHTML = filtered
+
         .map((m) => {
             const kills = killedMonsterRecords[m.id] || 0;
             if (kills <= 0) {
