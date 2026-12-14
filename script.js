@@ -374,31 +374,47 @@ const sfx = {
     hakariDomainJJS: () => {
         ensureAudio();
         if (!gameSettings.sfxEnabled || gameSettings.sfxVolume <= 0 || !audioCtx) return;
+        if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+
+        const vol = gameSettings.sfxVolume;
+        const playDirect = (freq, dur, type, gainVal, slide = 0, delay = 0) => {
+            const t0 = audioCtx.currentTime + delay;
+            const osc = audioCtx.createOscillator();
+            const g = audioCtx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, t0);
+            if (slide !== 0) {
+                osc.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), t0 + dur);
+            }
+            g.gain.setValueAtTime(0.001, t0);
+            g.gain.linearRampToValueAtTime(gainVal * vol, t0 + 0.015);
+            g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+            osc.connect(g);
+            g.connect(audioCtx.destination);
+            osc.start(t0);
+            osc.stop(t0 + dur + 0.02);
+        };
 
         // 1. Tiếng kết ấn tay & tích tụ chú lực
-        playTone(320, 0.18, "triangle", 0.35, 640, "jjsSeal", 0.01);
+        playDirect(340, 0.18, "triangle", 0.32, 620, 0);
 
-        // 2. Tiếng sập cửa tàu điện kim loại & rào chắn Lãnh Địa chấn động
-        setTimeout(() => {
-            playTone(95, 0.75, "sawtooth", 0.45, -55, "jjsSubBass", 0.01);
-            playTone(180, 0.42, "square", 0.38, -110, "jjsDoorSlam", 0.01);
-            playTone(740, 0.55, "sine", 0.32, 520, "jjsBarrierSweep", 0.01);
-        }, 160);
+        // 2. Tiếng sập cửa tàu điện kim loại & rào chắn Lãnh Địa
+        playDirect(110, 0.65, "sawtooth", 0.38, -60, 0.16);
+        playDirect(195, 0.40, "square", 0.30, -110, 0.16);
+        playDirect(760, 0.50, "sine", 0.28, 520, 0.18);
 
         // 3. Chuỗi chuông Pachinko (7-7-7) dồn dập
         const chimes = [1046.5, 1318.5, 1567.98, 2093.0, 1567.98, 2093.0];
         chimes.forEach((freq, idx) => {
-            setTimeout(() => {
-                playTone(freq, 0.16, "triangle", 0.34, 0, `jjsPachinko_${idx}`, 0.01);
-                playTone(freq * 1.5, 0.11, "sine", 0.24, 0, `jjsSparkle_${idx}`, 0.01);
-            }, 340 + idx * 95);
+            const d = 0.35 + idx * 0.095;
+            playDirect(freq, 0.16, "triangle", 0.30, 0, d);
+            playDirect(freq * 1.5, 0.11, "sine", 0.20, 0, d);
         });
 
-        // 4. Tiếng khóa khung không gian trắng tinh khiết
-        setTimeout(() => {
-            playTone(980, 0.35, "sine", 0.32, -490, "jjsLock", 0.01);
-        }, 950);
+        // 4. Tiếng khóa khung không gian trắng
+        playDirect(980, 0.35, "sine", 0.28, -480, 0.95);
     },
+
 
 
     // Âm thanh chuyên biệt Long Thần Hủy Diệt - APOCALYPSE & Rồng Con
