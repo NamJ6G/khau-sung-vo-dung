@@ -8761,22 +8761,10 @@ function drawPlayerEntity(pObj, isSelf = true) {
         ctx.stroke();
     } else if (drawCharId === "hakari") {
         ctx.rotate(-pObj.angle);
-        // 1. Vòng ngoài phát sáng xanh lá ngọc trên nền tối
-        ctx.save();
-        ctx.shadowColor = "#34d399";
-        ctx.shadowBlur = 14;
+        // Vòng mặt xanh lá ngọc ở giữa
         ctx.beginPath();
-        ctx.arc(0, 0, 19, 0, Math.PI * 2);
-        ctx.fillStyle = "#0b1322";
-        ctx.fill();
-        ctx.lineWidth = 2.4;
-        ctx.strokeStyle = "#34d399";
-        ctx.stroke();
-        ctx.restore();
+        ctx.arc(0, 2.2, 13.5, 0, Math.PI * 2);
 
-        // 2. Vòng mặt xanh lá ngọc dày ở giữa
-        ctx.beginPath();
-        ctx.arc(0, 2.2, 11.2, 0, Math.PI * 2);
         ctx.fillStyle = "#0b1322";
         ctx.fill();
         ctx.lineWidth = 3.4;
@@ -12752,20 +12740,9 @@ function drawCharacterPreviewIcon(cv, charObj) {
         c.lineTo(-7, 8);
         c.stroke();
     } else if (charObj.id === "hakari") {
-        c.save();
-        c.shadowColor = "#34d399";
-        c.shadowBlur = 14;
         c.beginPath();
-        c.arc(0, -2, 23, 0, Math.PI * 2);
-        c.fillStyle = "#0b1322";
-        c.fill();
-        c.lineWidth = 2.6;
-        c.strokeStyle = "#34d399";
-        c.stroke();
-        c.restore();
+        c.arc(0, 1, 16, 0, Math.PI * 2);
 
-        c.beginPath();
-        c.arc(0, 1, 13.5, 0, Math.PI * 2);
         c.fillStyle = "#0b1322";
         c.fill();
         c.lineWidth = 3.8;
