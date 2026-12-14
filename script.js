@@ -13645,7 +13645,6 @@ const MONSTER_CODEX_DATA = [
         spawnAt: "Từ 1.200 điểm",
         skills: "Sở hữu khiên năng lượng 1.000 HP ngay trước mặt chặn toàn bộ sát thương trực diện cho đến khi vỡ khiên."
     },
-
     {
         id: "ghost",
         category: "monster",
@@ -13659,7 +13658,32 @@ const MONSTER_CODEX_DATA = [
         skills: "Luân phiên tàng hình mỗi 5 giây; khi tàng hình miễn nhiễm sát thương và tăng 85% tốc độ chạy."
     },
     {
+        id: "coin_thief",
+        category: "monster",
+        name: "Kẻ Cắp Xu",
+        color: "#eab308",
+        radius: 14,
+        hp: "35",
+        speed: "260",
+        dmg: "0",
+        spawnAt: "Từ 1.500 điểm",
+        skills: "Không tấn công người chơi mà chạy cực nhanh đi nhặt hết đồng xu rơi trên đất. Khi chết không hoàn lại xu."
+    },
+    {
+        id: "chaos_jester",
+        category: "monster",
+        name: "Hề Hỗn Loạn",
+        color: "#ec4899",
+        radius: 15,
+        hp: "20",
+        speed: "95",
+        dmg: "10",
+        spawnAt: "Từ 1.500 điểm",
+        skills: "Bắn quả cầu ảo giác làm đảo ngược phím di chuyển (W↔S, A↔D) trong 2,5 giây (khắc chế bởi Thanh tẩy)."
+    },
+    {
         id: "summoner",
+
         category: "monster",
         name: "Quái Triệu Hồi",
         color: "#8b5cf6",
@@ -13780,31 +13804,8 @@ const MONSTER_CODEX_DATA = [
         skills: "Xuất hiện kèm mũi tên chỉ hướng; nếu không diệt kịp sẽ phong ấn toàn bộ kỹ năng người chơi trong 5 giây (hồi 10s)."
     },
     {
-        id: "coin_thief",
-        category: "monster",
-        name: "Kẻ Cắp Xu",
-        color: "#eab308",
-        radius: 14,
-        hp: "35",
-        speed: "260",
-        dmg: "0",
-        spawnAt: "Từ 1.500 điểm",
-        skills: "Không tấn công người chơi mà chạy cực nhanh đi nhặt hết đồng xu rơi trên đất. Khi chết không hoàn lại xu."
-    },
-    {
-        id: "chaos_jester",
-        category: "monster",
-        name: "Hề Hỗn Loạn",
-        color: "#ec4899",
-        radius: 15,
-        hp: "20",
-        speed: "95",
-        dmg: "10",
-        spawnAt: "Từ 1.500 điểm",
-        skills: "Bắn quả cầu ảo giác làm đảo ngược phím di chuyển (W↔S, A↔D) trong 2,5 giây (khắc chế bởi Thanh tẩy)."
-    },
-    {
         id: "suicide_bomber",
+
         category: "monster",
         name: "Boom Cảm Tử",
         color: "#f97316",
@@ -14746,11 +14747,10 @@ function renderCodexEntries() {
         suicide_bomber: 6000,
         frost_wisp: 7000,
         web_weaver: 9000,
-        baby_dragon: 20000,
         soul_linker: 21000,
         mirror_enemy: 22000,
         chrono_mage: 25000,
-
+        baby_dragon: 26000,
         // Boss theo mốc điểm tăng dần (500 -> 20.000)
         boss1: 500,
         boss2: 1500,
