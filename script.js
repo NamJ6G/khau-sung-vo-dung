@@ -14718,15 +14718,53 @@ function renderCodexEntries() {
         tabBossBtn.style.background = activeCodexTab === "boss" ? "#dc2626" : "#1e293b";
         tabBossBtn.style.color = activeCodexTab === "boss" ? "#ffffff" : "#94a3b8";
     }
+    const SPAWN_ORDER_MAP = {
+        // Quái vật theo mốc điểm tăng dần (0 -> 25.000)
+        normal: 0,
+        gunner: 20,
+        reaper: 60,
+        tanker: 150,
+        doctor: 300,
+        slime: 400,
+        witch: 550,
+        cowboy: 750,
+        bishop: 1000,
+        knight: 1200,
+        ghost: 1400,
+        coin_thief: 1500,
+        chaos_jester: 1501,
+        summoner: 1700,
+        destroyer: 2000,
+        enchanter: 2300,
+        atk_tower: 2500,
+        tank: 2700,
+        def_tower: 3100,
+        wolf: 3500,
+        absorb_tower: 3800,
+        weakness_seeker: 4200,
+        curse: 5000,
+        suicide_bomber: 6000,
+        frost_wisp: 7000,
+        web_weaver: 9000,
+        baby_dragon: 20000,
+        soul_linker: 21000,
+        mirror_enemy: 22000,
+        chrono_mage: 25000,
 
-    const getSpawnOrder = (s) => {
-        if (!s || s.includes("0 điểm")) return 0;
-        const num = parseInt(s.replace(/\./g, "").match(/\d+/)?.[0] || "999999", 10);
-        return num;
+        // Boss theo mốc điểm tăng dần (500 -> 20.000)
+        boss1: 500,
+        boss2: 1500,
+        boss3: 3000,
+        sans: 10000,
+        boss4: 13500,
+        boss7: 15000,
+        boss5: 17500,
+        boss6: 20000
     };
     const filtered = MONSTER_CODEX_DATA
         .filter((m) => m.category === activeCodexTab)
-        .sort((a, b) => getSpawnOrder(a.spawnAt) - getSpawnOrder(b.spawnAt));
+        .sort((a, b) => (SPAWN_ORDER_MAP[a.id] ?? 999999) - (SPAWN_ORDER_MAP[b.id] ?? 999999));
+
     listEl.innerHTML = filtered
 
         .map((m) => {
