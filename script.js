@@ -372,34 +372,34 @@ const sfx = {
     sansLaser: () => playTone(720, 0.16, "triangle", 0.08, -380, "sansLaser", 0.1),
     sansVoice: () => playTone(162, 0.048, "square", 0.055, -14, "sansVoice", 0.055),
     hakariDomainJJS: () => {
+        ensureAudio();
         if (!gameSettings.sfxEnabled || gameSettings.sfxVolume <= 0 || !audioCtx) return;
-        const vol = gameSettings.sfxVolume;
-        const now = audioCtx.currentTime;
 
-        // 1. Tiếng kết ấn tay & tích tụ chú lực (0.0s - 0.18s)
-        playTone(240, 0.18, "triangle", 0.16, 480, "jjsSeal", 0.01);
+        // 1. Tiếng kết ấn tay & tích tụ chú lực
+        playTone(320, 0.18, "triangle", 0.35, 640, "jjsSeal", 0.01);
 
-        // 2. Tiếng sập cửa tàu điện & rào chắn Lãnh Địa chấn động (0.16s)
+        // 2. Tiếng sập cửa tàu điện kim loại & rào chắn Lãnh Địa chấn động
         setTimeout(() => {
-            playTone(55, 0.85, "sawtooth", 0.28, -28, "jjsSubBass", 0.01);
-            playTone(115, 0.45, "square", 0.18, -75, "jjsDoorSlam", 0.01);
-            playTone(620, 0.55, "sine", 0.16, 420, "jjsBarrierSweep", 0.01);
+            playTone(95, 0.75, "sawtooth", 0.45, -55, "jjsSubBass", 0.01);
+            playTone(180, 0.42, "square", 0.38, -110, "jjsDoorSlam", 0.01);
+            playTone(740, 0.55, "sine", 0.32, 520, "jjsBarrierSweep", 0.01);
         }, 160);
 
-        // 3. Tiếng vang kim loại & dãy máy Pachinko trồi lên (0.35s - 1.1s)
+        // 3. Chuỗi chuông Pachinko (7-7-7) dồn dập
         const chimes = [1046.5, 1318.5, 1567.98, 2093.0, 1567.98, 2093.0];
         chimes.forEach((freq, idx) => {
             setTimeout(() => {
-                playTone(freq, 0.14, "triangle", 0.13, 0, `jjsPachinko_${idx}`, 0.01);
-                playTone(freq * 1.5, 0.09, "sine", 0.08, 0, `jjsSparkle_${idx}`, 0.01);
+                playTone(freq, 0.16, "triangle", 0.34, 0, `jjsPachinko_${idx}`, 0.01);
+                playTone(freq * 1.5, 0.11, "sine", 0.24, 0, `jjsSparkle_${idx}`, 0.01);
             }, 340 + idx * 95);
         });
 
-        // 4. Tiếng khóa khung không gian trắng tinh khiết (0.95s)
+        // 4. Tiếng khóa khung không gian trắng tinh khiết
         setTimeout(() => {
-            playTone(880, 0.35, "sine", 0.14, -440, "jjsLock", 0.01);
+            playTone(980, 0.35, "sine", 0.32, -490, "jjsLock", 0.01);
         }, 950);
     },
+
 
     // Âm thanh chuyên biệt Long Thần Hủy Diệt - APOCALYPSE & Rồng Con
     dragonRoar: () => {
@@ -6193,7 +6193,7 @@ function updatePlayer(dt) {
             p >= 0.95 ? tgt[2] : 1 + Math.floor(Math.random() * 9)
         ];
         if (characterCombatState.hakariSpinIsJackpot && !hakariMusic.paused) {
-            hakariMusic.volume = Math.min(0.85, 0.05 + p * 0.8);
+            hakariMusic.volume = Math.min(0.35, 0.05 + p * 0.3);
         }
         if (characterCombatState.hakariSpinTimer <= 0) {
             characterCombatState.hakariSpinTimer = 0;
@@ -6205,8 +6205,9 @@ function updatePlayer(dt) {
                 characterCombatState.hakariJackpotBonusHp = bonusHp;
                 player.maxHp += bonusHp;
                 player.hp = player.maxHp;
-                hakariMusic.volume = 0.85;
+                hakariMusic.volume = 0.35;
                 showToast(`🎰 JACKPOT! Bất tử hồi 100 HP/s & Vô hạn NL trong ${dur}s!`, "#22c55e");
+
             } else if (characterCombatState.hakariRollCount >= 3) {
                 characterCombatState.hakariDomainTimer = 0;
                 characterCombatState.hakariGlassBreakTimer = 0.75;
@@ -6223,9 +6224,11 @@ function updatePlayer(dt) {
         player.energy = player.maxEnergy;
         screenShakeTimer = Math.max(screenShakeTimer, 0.12);
         screenShakeIntensity = Math.max(screenShakeIntensity, 9);
+        const bgmScale = gameSettings.bgmEnabled ? (gameSettings.bgmVolume / 0.6) : 0;
+        const maxHakariVol = Math.min(0.55, Math.max(0, 0.35 * bgmScale));
         const targetVol = characterCombatState.hakariJackpotTimer <= 3.0
-            ? Math.max(0, (characterCombatState.hakariJackpotTimer / 3.0) * 0.35)
-            : 0.35;
+            ? Math.max(0, (characterCombatState.hakariJackpotTimer / 3.0) * maxHakariVol)
+            : maxHakariVol;
 
         if (!hakariMusic.paused) {
             hakariMusic.volume = targetVol;
