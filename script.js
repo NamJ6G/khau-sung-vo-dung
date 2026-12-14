@@ -371,6 +371,35 @@ const sfx = {
     },
     sansLaser: () => playTone(720, 0.16, "triangle", 0.08, -380, "sansLaser", 0.1),
     sansVoice: () => playTone(162, 0.048, "square", 0.055, -14, "sansVoice", 0.055),
+    hakariDomainJJS: () => {
+        if (!gameSettings.sfxEnabled || gameSettings.sfxVolume <= 0 || !audioCtx) return;
+        const vol = gameSettings.sfxVolume;
+        const now = audioCtx.currentTime;
+
+        // 1. Tiếng kết ấn tay & tích tụ chú lực (0.0s - 0.18s)
+        playTone(240, 0.18, "triangle", 0.16, 480, "jjsSeal", 0.01);
+
+        // 2. Tiếng sập cửa tàu điện & rào chắn Lãnh Địa chấn động (0.16s)
+        setTimeout(() => {
+            playTone(55, 0.85, "sawtooth", 0.28, -28, "jjsSubBass", 0.01);
+            playTone(115, 0.45, "square", 0.18, -75, "jjsDoorSlam", 0.01);
+            playTone(620, 0.55, "sine", 0.16, 420, "jjsBarrierSweep", 0.01);
+        }, 160);
+
+        // 3. Tiếng vang kim loại & dãy máy Pachinko trồi lên (0.35s - 1.1s)
+        const chimes = [1046.5, 1318.5, 1567.98, 2093.0, 1567.98, 2093.0];
+        chimes.forEach((freq, idx) => {
+            setTimeout(() => {
+                playTone(freq, 0.14, "triangle", 0.13, 0, `jjsPachinko_${idx}`, 0.01);
+                playTone(freq * 1.5, 0.09, "sine", 0.08, 0, `jjsSparkle_${idx}`, 0.01);
+            }, 340 + idx * 95);
+        });
+
+        // 4. Tiếng khóa khung không gian trắng tinh khiết (0.95s)
+        setTimeout(() => {
+            playTone(880, 0.35, "sine", 0.14, -440, "jjsLock", 0.01);
+        }, 950);
+    },
 
     // Âm thanh chuyên biệt Long Thần Hủy Diệt - APOCALYPSE & Rồng Con
     dragonRoar: () => {
@@ -2624,13 +2653,9 @@ function useActive(id) {
         characterCombatState.hakariRollCount = 0;
         st.maxCooldown = 120;
         st.cooldown = 120;
-        playTone(180, 0.14, "triangle", 0.16, 420, "jjsHand", 0.01);
-        setTimeout(() => playTone(65, 0.65, "sawtooth", 0.22, -30, "jjsBoom", 0.01), 120);
-        setTimeout(() => playTone(520, 0.35, "sine", 0.15, 260, "jjsBarrier", 0.01), 160);
-        [0, 1, 2, 3, 4].forEach((n) => {
-            setTimeout(() => playTone(980 + n * 160, 0.12, "sine", 0.12, 0, `jjsBell${n}`, 0.01), 350 + n * 110);
-        });
+        sfx.hakariDomainJJS();
         showToast("🎰 BÀNH TRƯỚNG LÃNH ĐỊA: TỌA SÁT BÁT ĐỒ (90s)!", "#22c55e");
+
         return;
     }
 
@@ -6235,7 +6260,6 @@ function updatePlayer(dt) {
             }
             hakariMusic.pause();
             hakariMusic.currentTime = 0;
-            showToast("🎵 Hết thời gian Jackpot!", "#94a3b8");
         }
 
     }
@@ -8885,10 +8909,13 @@ function drawPlayerEntity(pObj, isSelf = true) {
     }
 
     ctx.restore();
-    // Ngọn lửa chú lực xanh bùng nổ mạnh quanh người chơi khi đạt Jackpot
+    // Ngọn lửa chú lực xanh bùng nổ mạnh quanh người chơi khi đạt Jackpot (mờ dần 3s cuối)
     if (isSelf && characterCombatState.hakariJackpotTimer > 0) {
+        const jpFade = Math.min(1, characterCombatState.hakariJackpotTimer / 3.0);
         ctx.save();
-        const auraR = 58 + Math.sin(elapsedTime * 16) * 8;
+        ctx.globalAlpha = jpFade;
+        const auraR = (58 + Math.sin(elapsedTime * 16) * 8) * (0.4 + 0.6 * jpFade);
+
         const grad = ctx.createRadialGradient(0, 0, 10, 0, 0, auraR);
         grad.addColorStop(0, "rgba(52, 211, 153, 0.75)");
         grad.addColorStop(0.55, "rgba(16, 185, 129, 0.38)");
@@ -11615,9 +11642,10 @@ function drawWorld() {
         });
         ctx.restore();
     }
-    // Hào quang chú lực màu xanh ở 4 góc màn hình khi đạt Jackpot
+    // Hào quang chú lực màu xanh ở 4 góc màn hình khi đạt Jackpot (mờ dần 3s cuối)
     if (characterCombatState.hakariJackpotTimer > 0) {
-        const cornerR = Math.min(canvas.width, canvas.height) * 0.36 + Math.sin(elapsedTime * 14) * 18;
+        const jpFade = Math.min(1, characterCombatState.hakariJackpotTimer / 3.0);
+        const cornerR = (Math.min(canvas.width, canvas.height) * 0.36 + Math.sin(elapsedTime * 14) * 18) * (0.5 + 0.5 * jpFade);
         const corners = [
             { x: 0, y: 0 },
             { x: canvas.width, y: 0 },
@@ -11625,6 +11653,8 @@ function drawWorld() {
             { x: canvas.width, y: canvas.height }
         ];
         ctx.save();
+        ctx.globalAlpha = jpFade;
+
         corners.forEach((c) => {
             const cg = ctx.createRadialGradient(c.x, c.y, 10, c.x, c.y, cornerR);
             cg.addColorStop(0, "rgba(16, 185, 129, 0.62)");
