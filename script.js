@@ -2537,27 +2537,70 @@ function useDashSkill() {
         moveX /= len;
         moveY /= len;
     }
-
     dashState.dirX = moveX;
     dashState.dirY = moveY;
     dashState.charges -= 1;
     dashState.active = dashLvl === 3 ? 0.22 : 0.16;
     player.invuln = Math.max(player.invuln, dashState.active + 0.08);
     sfx.dash();
+    triggerHakariDomainRoll();
 
     if (isOnline && socket) {
         socket.emit("playerSkillFx", { type: "dash", x: player.x, y: player.y });
     }
 }
+
 /* =======================
    KỸ NĂNG CHỦ ĐỘNG & TÍNH SÁT THƯƠNG TỔNG HỢP
 ======================= */
+function triggerHakariDomainRoll() {
+    if (
+        selectedCharacterId !== "hakari" ||
+        characterCombatState.hakariDomainTimer <= 0 ||
+        characterCombatState.hakariJackpotTimer > 0 ||
+        characterCombatState.hakariSpinTimer > 0
+    ) {
+        return;
+    }
+    characterCombatState.hakariDomainSkillUses += 1;
+    if (characterCombatState.hakariDomainSkillUses >= 3) {
+        characterCombatState.hakariDomainSkillUses = 0;
+        characterCombatState.hakariRollCount += 1;
+        const rollIdx = characterCombatState.hakariRollCount;
+        const winRate = rollIdx === 1 ? 0.10 : rollIdx === 2 ? 0.30 : 0.80;
+        const isWin = window._hakariForceNextJackpot ? true : (Math.random() < winRate);
+        window._hakariForceNextJackpot = false;
+        characterCombatState.hakariSpinIsJackpot = isWin;
+        characterCombatState.hakariSpinRollCount = rollIdx;
+        characterCombatState.hakariSpinTimer = 2.4;
+        if (isWin) {
+            const winNum = 1 + Math.floor(Math.random() * 9);
+            characterCombatState.hakariSpinTargetNumbers = [winNum, winNum, winNum];
+            hakariMusic.currentTime = 0;
+            hakariMusic.volume = 0.05;
+            hakariMusic.play().catch(() => {
+                window._hakariSynthFallback = true;
+            });
+        } else {
+            const n1 = 1 + Math.floor(Math.random() * 9);
+            const n2 = 1 + Math.floor(Math.random() * 9);
+            let n3 = 1 + Math.floor(Math.random() * 9);
+            if (n3 === n1 && n3 === n2) n3 = (n3 % 9) + 1;
+            characterCombatState.hakariSpinTargetNumbers = [n1, n2, n3];
+        }
+    } else {
+        addFloatingText(player.x, player.y - 30, `🎰 Tích lượt quay: ${characterCombatState.hakariDomainSkillUses}/3`, "#10b981");
+    }
+}
+
 function useActive(id) {
     if (activeEffects.curseSealTimer > 0) return;
+
     const lvl = getEffectiveSkillLevel(id);
     if (lvl <= 0) return;
-
-
+    if (id === "click") {
+        return;
+    }
     if (id === "dash") {
         useDashSkill();
         return;
@@ -6153,9 +6196,12 @@ function updatePlayer(dt) {
         characterCombatState.hakariJackpotTimer -= dt;
         player.hp = Math.min(player.maxHp, player.hp + 100 * dt);
         player.energy = player.maxEnergy;
+        screenShakeTimer = Math.max(screenShakeTimer, 0.12);
+        screenShakeIntensity = Math.max(screenShakeIntensity, 9);
         const targetVol = characterCombatState.hakariJackpotTimer <= 3.0
-            ? Math.max(0, (characterCombatState.hakariJackpotTimer / 3.0) * 0.85)
-            : 0.85;
+            ? Math.max(0, (characterCombatState.hakariJackpotTimer / 3.0) * 0.35)
+            : 0.35;
+
         if (!hakariMusic.paused) {
             hakariMusic.volume = targetVol;
         } else if (window._hakariSynthFallback && typeof audioCtx !== "undefined") {
@@ -6325,9 +6371,10 @@ function updatePlayer(dt) {
     // Tính tốc độ di chuyển (nhân đôi nếu có Giao kèo với quỷ / Thiên tài / Ninja, giảm 10% nếu Baby)
     const charSpdMult = activeChar === "baby" ? 0.9 : (activeChar === "genius" || activeChar === "ninja") ? 2 : 1;
     let moveSpeed = (player.baseSpeed + trainingStats.bonusSpeed) * pactMult * charSpdMult * (1 + (scPlayer.moveSpeedBonus || 0));
-
     moveSpeed += countEffectiveEquip("common_boots") * 45;
     if (activeEffects.juice > 0) moveSpeed *= activeEffects.juiceMult;
+    if (characterCombatState.hakariJackpotTimer > 0) moveSpeed *= 3.0;
+
     if (player.cageTimer > 0 && (scPlayer.slowResist || 0) > 0) {
         player.cageTimer = Math.max(0, player.cageTimer - dt * scPlayer.slowResist);
     }
@@ -8690,20 +8737,23 @@ function drawPlayerEntity(pObj, isSelf = true) {
         ctx.restore();
     }
 
-    // 6. Thân hình học 2 lớp (Lõi tối + Viền sáng sắc nét)
-    ctx.beginPath();
-    ctx.arc(0, 0, 16, 0, Math.PI * 2);
-    ctx.fillStyle = "#0f172a";
-    ctx.fill();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = accentColor;
-    ctx.stroke();
+    // 6. Thân hình học 2 lớp (Ẩn vòng thân mặc định cho Hakari để không lộ viền tím)
+    if (drawCharId !== "hakari") {
+        ctx.beginPath();
+        ctx.arc(0, 0, 16, 0, Math.PI * 2);
+        ctx.fillStyle = "#0f172a";
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = accentColor;
+        ctx.stroke();
 
-    // Lõi năng lượng bên trong
-    ctx.beginPath();
-    ctx.arc(0, 0, 9, 0, Math.PI * 2);
-    ctx.fillStyle = accentColor;
-    ctx.fill();
+        // Lõi năng lượng bên trong
+        ctx.beginPath();
+        ctx.arc(0, 0, 9, 0, Math.PI * 2);
+        ctx.fillStyle = accentColor;
+        ctx.fill();
+    }
+
 
     // Đôi mắt (Gojo đeo bịt mắt đen nên ẩn mắt thường)
     if (drawCharId !== "gojo") {
@@ -8835,22 +8885,32 @@ function drawPlayerEntity(pObj, isSelf = true) {
     }
 
     ctx.restore();
-
-    // Ngọn lửa xanh Anime bao quanh người chơi khi đạt Jackpot
+    // Ngọn lửa chú lực xanh bùng nổ mạnh quanh người chơi khi đạt Jackpot
     if (isSelf && characterCombatState.hakariJackpotTimer > 0) {
         ctx.save();
-        for (let f = 0; f < 8; f++) {
-            const fa = elapsedTime * 5 + (Math.PI * 2 * f) / 8;
-            const dist = 20 + Math.sin(elapsedTime * 14 + f) * 5;
+        const auraR = 58 + Math.sin(elapsedTime * 16) * 8;
+        const grad = ctx.createRadialGradient(0, 0, 10, 0, 0, auraR);
+        grad.addColorStop(0, "rgba(52, 211, 153, 0.75)");
+        grad.addColorStop(0.55, "rgba(16, 185, 129, 0.38)");
+        grad.addColorStop(1, "rgba(5, 150, 105, 0)");
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(0, 0, auraR, 0, Math.PI * 2);
+        ctx.fill();
+
+        for (let f = 0; f < 14; f++) {
+            const fa = elapsedTime * 6.5 + (Math.PI * 2 * f) / 14;
+            const dist = 24 + ((elapsedTime * 70 + f * 17) % 28);
             const fx = Math.cos(fa) * dist;
-            const fy = Math.sin(fa) * dist - 6;
-            ctx.fillStyle = f % 2 === 0 ? "rgba(52, 211, 153, 0.72)" : "rgba(16, 185, 129, 0.55)";
+            const fy = Math.sin(fa) * dist - 4;
+            ctx.fillStyle = f % 2 === 0 ? "rgba(110, 231, 183, 0.88)" : "rgba(16, 185, 129, 0.72)";
             ctx.beginPath();
-            ctx.arc(fx, fy, 7 + Math.sin(elapsedTime * 18 + f) * 2.5, 0, Math.PI * 2);
+            ctx.arc(fx, fy, 8 + Math.sin(elapsedTime * 20 + f) * 3, 0, Math.PI * 2);
             ctx.fill();
         }
         ctx.restore();
     }
+
     // 7. Vòng hào quang Bất tử / Phật tổ
     if ((isSelf && (activeEffects.god > 0 || activeEffects.buddhaTimer > 0)) || pObj.godMode) {
         ctx.beginPath();
@@ -11555,6 +11615,28 @@ function drawWorld() {
         });
         ctx.restore();
     }
+    // Hào quang chú lực màu xanh ở 4 góc màn hình khi đạt Jackpot
+    if (characterCombatState.hakariJackpotTimer > 0) {
+        const cornerR = Math.min(canvas.width, canvas.height) * 0.36 + Math.sin(elapsedTime * 14) * 18;
+        const corners = [
+            { x: 0, y: 0 },
+            { x: canvas.width, y: 0 },
+            { x: 0, y: canvas.height },
+            { x: canvas.width, y: canvas.height }
+        ];
+        ctx.save();
+        corners.forEach((c) => {
+            const cg = ctx.createRadialGradient(c.x, c.y, 10, c.x, c.y, cornerR);
+            cg.addColorStop(0, "rgba(16, 185, 129, 0.62)");
+            cg.addColorStop(0.5, "rgba(52, 211, 153, 0.28)");
+            cg.addColorStop(1, "rgba(16, 185, 129, 0)");
+            ctx.fillStyle = cg;
+            ctx.beginPath();
+            ctx.arc(c.x, c.y, cornerR, 0, Math.PI * 2);
+            ctx.fill();
+        });
+        ctx.restore();
+    }
 
     // Hiệu ứng vỡ kính không gian Lãnh Địa Tọa Sát Bát Đồ
     if (characterCombatState.hakariGlassBreakTimer > 0) {
@@ -12775,7 +12857,6 @@ function updateOnlineSync(dt) {
 
     renderOnlineTeammatesHUD();
 }
-
 function drawCharacterPreviewIcon(cv, charObj) {
     if (!cv) return;
     const c = cv.getContext("2d");
@@ -12783,19 +12864,20 @@ function drawCharacterPreviewIcon(cv, charObj) {
     c.save();
     c.translate(cv.width * 0.5, cv.height * 0.54);
 
-    c.beginPath();
-    c.arc(0, 0, 18, 0, Math.PI * 2);
-    c.fillStyle = "#0f172a";
-    c.fill();
-    c.lineWidth = 3;
-    c.strokeStyle = charObj.color;
-    c.stroke();
+    if (charObj.id !== "hakari") {
+        c.beginPath();
+        c.arc(0, 0, 18, 0, Math.PI * 2);
+        c.fillStyle = "#0f172a";
+        c.fill();
+        c.lineWidth = 3;
+        c.strokeStyle = charObj.color;
+        c.stroke();
 
-    c.beginPath();
-    c.arc(0, 0, 10, 0, Math.PI * 2);
-    c.fillStyle = charObj.color;
-    c.fill();
-
+        c.beginPath();
+        c.arc(0, 0, 10, 0, Math.PI * 2);
+        c.fillStyle = charObj.color;
+        c.fill();
+    }
     if (charObj.id === "gojo") {
         c.fillStyle = "#09090b";
         c.fillRect(-13, -5, 26, 7);
@@ -15694,9 +15776,3 @@ function closeSettingsModal() {
 }
 
 initSettingsUI();
-
-
-
-
-
-
