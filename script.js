@@ -8761,60 +8761,60 @@ function drawPlayerEntity(pObj, isSelf = true) {
         ctx.stroke();
     } else if (drawCharId === "hakari") {
         ctx.rotate(-pObj.angle);
-        // 1. Vòng hào quang phát sáng bên ngoài & nền tối
+        // 1. Vòng ngoài phát sáng xanh lá ngọc trên nền tối
         ctx.save();
         ctx.shadowColor = "#34d399";
-        ctx.shadowBlur = 12;
+        ctx.shadowBlur = 14;
         ctx.beginPath();
-        ctx.arc(0, 0, 18.5, 0, Math.PI * 2);
-        ctx.fillStyle = "#0c1524";
+        ctx.arc(0, 0, 19, 0, Math.PI * 2);
+        ctx.fillStyle = "#0b1322";
         ctx.fill();
-        ctx.lineWidth = 2.2;
+        ctx.lineWidth = 2.4;
         ctx.strokeStyle = "#34d399";
         ctx.stroke();
         ctx.restore();
 
-        // 2. Vòng tròn mặt màu xanh lá ngọc dày ở giữa
+        // 2. Vòng mặt xanh lá ngọc dày ở giữa
         ctx.beginPath();
-        ctx.arc(0, 2, 11.5, 0, Math.PI * 2);
-        ctx.fillStyle = "#0b121e";
+        ctx.arc(0, 2.2, 11.2, 0, Math.PI * 2);
+        ctx.fillStyle = "#0b1322";
         ctx.fill();
-        ctx.lineWidth = 3.2;
+        ctx.lineWidth = 3.4;
         ctx.strokeStyle = "#34d399";
         ctx.stroke();
 
         // 3. Đôi mắt trắng mí ngang đặc trưng (nửa dưới hình tròn)
         ctx.fillStyle = "#ffffff";
         ctx.beginPath();
-        ctx.arc(-4.3, 0.5, 2.7, 0, Math.PI, false);
+        ctx.arc(-4.2, 0.8, 2.8, 0, Math.PI, false);
         ctx.closePath();
         ctx.fill();
         ctx.beginPath();
-        ctx.arc(4.3, 0.5, 2.7, 0, Math.PI, false);
+        ctx.arc(4.2, 0.8, 2.8, 0, Math.PI, false);
         ctx.closePath();
         ctx.fill();
 
-        // 4. Ria vàng nhọn 2 bên dưới mắt
+        // 4. Ria vàng 2 cánh nhọn đối xứng dưới mắt
         ctx.fillStyle = "#facc15";
         ctx.beginPath();
-        ctx.moveTo(-0.8, 6.2); ctx.lineTo(-6.2, 7.8); ctx.lineTo(-2.5, 4.6); ctx.closePath();
-        ctx.moveTo(0.8, 6.2); ctx.lineTo(6.2, 7.8); ctx.lineTo(2.5, 4.6); ctx.closePath();
+        ctx.moveTo(-0.7, 6.2); ctx.lineTo(-6.5, 7.6); ctx.lineTo(-2.6, 4.5); ctx.closePath();
+        ctx.moveTo(0.7, 6.2); ctx.lineTo(6.5, 7.6); ctx.lineTo(2.6, 4.5); ctx.closePath();
         ctx.fill();
 
         // 5. Vương miện vàng 5 đỉnh đội sát mép trên vòng mặt xanh
         ctx.fillStyle = "#facc15";
         ctx.beginPath();
-        ctx.moveTo(-11, -5.5);
-        ctx.lineTo(-12.5, -13.5);
-        ctx.lineTo(-6.8, -10.5);
-        ctx.lineTo(-4.5, -15.5);
-        ctx.lineTo(-1.8, -11.5);
-        ctx.lineTo(0, -17.5);
-        ctx.lineTo(1.8, -11.5);
-        ctx.lineTo(4.5, -15.5);
-        ctx.lineTo(6.8, -10.5);
-        ctx.lineTo(12.5, -13.5);
-        ctx.lineTo(11, -5.5);
+        ctx.moveTo(-10.5, -5.2);
+        ctx.lineTo(-12.2, -13.2);
+        ctx.lineTo(-6.6, -10.2);
+        ctx.lineTo(-4.4, -15.4);
+        ctx.lineTo(-1.8, -11.2);
+        ctx.lineTo(0, -17.4);
+        ctx.lineTo(1.8, -11.2);
+        ctx.lineTo(4.4, -15.4);
+        ctx.lineTo(6.6, -10.2);
+        ctx.lineTo(12.2, -13.2);
+        ctx.lineTo(10.5, -5.2);
         ctx.closePath();
         ctx.fill();
     }
@@ -12751,8 +12751,61 @@ function drawCharacterPreviewIcon(cv, charObj) {
         c.lineTo(-1, 0);
         c.lineTo(-7, 8);
         c.stroke();
+    } else if (charObj.id === "hakari") {
+        c.save();
+        c.shadowColor = "#34d399";
+        c.shadowBlur = 14;
+        c.beginPath();
+        c.arc(0, -2, 23, 0, Math.PI * 2);
+        c.fillStyle = "#0b1322";
+        c.fill();
+        c.lineWidth = 2.6;
+        c.strokeStyle = "#34d399";
+        c.stroke();
+        c.restore();
+
+        c.beginPath();
+        c.arc(0, 1, 13.5, 0, Math.PI * 2);
+        c.fillStyle = "#0b1322";
+        c.fill();
+        c.lineWidth = 3.8;
+        c.strokeStyle = "#34d399";
+        c.stroke();
+
+        c.fillStyle = "#ffffff";
+        c.beginPath();
+        c.arc(-5, -1, 3.3, 0, Math.PI, false);
+        c.closePath();
+        c.fill();
+        c.beginPath();
+        c.arc(5, -1, 3.3, 0, Math.PI, false);
+        c.closePath();
+        c.fill();
+
+        c.fillStyle = "#facc15";
+        c.beginPath();
+        c.moveTo(-0.8, 5.8); c.lineTo(-7.8, 7.5); c.lineTo(-3.2, 3.8); c.closePath();
+        c.moveTo(0.8, 5.8); c.lineTo(7.8, 7.5); c.lineTo(3.2, 3.8); c.closePath();
+        c.fill();
+
+        c.fillStyle = "#facc15";
+        c.beginPath();
+        c.moveTo(-12.5, -8);
+        c.lineTo(-14.5, -17.5);
+        c.lineTo(-7.8, -14);
+        c.lineTo(-5.2, -20.2);
+        c.lineTo(-2.2, -15.2);
+        c.lineTo(0, -22.5);
+        c.lineTo(2.2, -15.2);
+        c.lineTo(5.2, -20.2);
+        c.lineTo(7.8, -14);
+        c.lineTo(14.5, -17.5);
+        c.lineTo(12.5, -8);
+        c.closePath();
+        c.fill();
     }
     c.restore();
+
 }
 
 function openCharacterSelectMenu() {
