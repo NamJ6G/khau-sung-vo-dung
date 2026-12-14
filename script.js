@@ -2514,8 +2514,10 @@ canvas.addEventListener("mousemove", (e) => {
     skillHoverTooltip.classList.add("hidden");
     canvas.style.cursor = "crosshair";
 });
-
-canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+document.addEventListener("contextmenu", (e) => {
+    if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
+    e.preventDefault();
+}, { capture: true });
 
 canvas.addEventListener("mousedown", (e) => {
     ensureAudio();
@@ -6288,9 +6290,16 @@ function updatePlayer(dt) {
     if (activeEffects.curseSealTimer <= 0) {
         for (const id of Object.keys(activeStates)) {
             if (activeStates[id].cooldown > 0) {
+                if (
+                    id === "hakari_domain" &&
+                    (characterCombatState.hakariDomainTimer > 0 || characterCombatState.hakariJackpotTimer > 0)
+                ) {
+                    continue;
+                }
                 activeStates[id].cooldown = Math.max(0, activeStates[id].cooldown - dt * cdSpeedMult);
             }
         }
+
 
         const dashLvl = getEffectiveSkillLevel("dash");
         if (dashLvl > 0 && dashState.charges < dashState.maxCharges) {
