@@ -2570,7 +2570,10 @@ function useActive(id) {
                 characterCombatState.hakariSpinTargetNumbers = [winNum, winNum, winNum];
                 hakariMusic.currentTime = 0;
                 hakariMusic.volume = 0.05;
-                hakariMusic.play().catch(() => {});
+                hakariMusic.play().catch(() => {
+                    window._hakariSynthFallback = true;
+                });
+
             } else {
                 const n1 = 1 + Math.floor(Math.random() * 9);
                 const n2 = 1 + Math.floor(Math.random() * 9);
@@ -6100,15 +6103,35 @@ function updatePlayer(dt) {
         characterCombatState.hakariJackpotTimer -= dt;
         player.hp = Math.min(player.maxHp, player.hp + 100 * dt);
         player.energy = player.maxEnergy;
+        const targetVol = characterCombatState.hakariJackpotTimer <= 3.0
+            ? Math.max(0, (characterCombatState.hakariJackpotTimer / 3.0) * 0.85)
+            : 0.85;
         if (!hakariMusic.paused) {
-            if (characterCombatState.hakariJackpotTimer <= 3.0) {
-                hakariMusic.volume = Math.max(0, (characterCombatState.hakariJackpotTimer / 3.0) * 0.85);
-            } else {
-                hakariMusic.volume = 0.85;
+            hakariMusic.volume = targetVol;
+        } else if (window._hakariSynthFallback && typeof audioCtx !== "undefined") {
+            window._hakariBeatTimer = (window._hakariBeatTimer || 0) - dt;
+            if (window._hakariBeatTimer <= 0) {
+                window._hakariBeatTimer = 0.24;
+                const notes = [330, 392, 440, 523.25, 493.88, 392, 330, 293.66];
+                const step = (window._hakariBeatStep = ((window._hakariBeatStep || 0) + 1) % notes.length);
+                try {
+                    if (audioCtx.state === "suspended") audioCtx.resume();
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    osc.type = step % 2 === 0 ? "sawtooth" : "triangle";
+                    osc.frequency.setValueAtTime(notes[step], audioCtx.currentTime);
+                    gain.gain.setValueAtTime(0.14 * targetVol, audioCtx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.21);
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    osc.start();
+                    osc.stop(audioCtx.currentTime + 0.22);
+                } catch (_) {}
             }
         }
         if (characterCombatState.hakariJackpotTimer <= 0) {
             characterCombatState.hakariJackpotTimer = 0;
+            window._hakariSynthFallback = false;
             if (characterCombatState.hakariJackpotBonusHp > 0) {
                 player.maxHp = Math.max(10, player.maxHp - characterCombatState.hakariJackpotBonusHp);
                 player.hp = Math.min(player.hp, player.maxHp);
@@ -6118,6 +6141,7 @@ function updatePlayer(dt) {
             hakariMusic.currentTime = 0;
             showToast("🎵 Hết thời gian Jackpot!", "#94a3b8");
         }
+
     }
 
     // Hồi chiêu các kỹ năng chủ động (tạm dừng khi bị khóa kỹ năng, giảm 50% hồi chiêu khi Jackpot)
@@ -8451,10 +8475,10 @@ function updateSpawning(dt) {
     addPool("ghost", 1400, 18);
     addPool("summoner", 1700, 16);
     addPool("destroyer", 2000, 15);
-    addPool("enchanter", 2300, 15);
-    addPool("atk_tower", 2500, 14);
     addPool("coin_thief", 1500, 16);
     addPool("chaos_jester", 1500, 16);
+    addPool("enchanter", 2300, 15);
+    addPool("atk_tower", 2500, 14);
     addPool("tank", 2700, 14);
     addPool("def_tower", 3100, 10);
     addPool("wolf", 3500, 18);
@@ -8712,36 +8736,64 @@ function drawPlayerEntity(pObj, isSelf = true) {
         ctx.stroke();
     } else if (drawCharId === "hakari") {
         ctx.rotate(-pObj.angle);
-        // Vòng xanh lá & nền tối chuẩn ảnh Kinji Hakari
+        // 1. Vòng hào quang phát sáng bên ngoài & nền tối
+        ctx.save();
+        ctx.shadowColor = "#34d399";
+        ctx.shadowBlur = 12;
         ctx.beginPath();
-        ctx.arc(0, 0, 16, 0, Math.PI * 2);
-        ctx.fillStyle = "#0b1320";
+        ctx.arc(0, 0, 18.5, 0, Math.PI * 2);
+        ctx.fillStyle = "#0c1524";
+        ctx.fill();
+        ctx.lineWidth = 2.2;
+        ctx.strokeStyle = "#34d399";
+        ctx.stroke();
+        ctx.restore();
+
+        // 2. Vòng tròn mặt màu xanh lá ngọc dày ở giữa
+        ctx.beginPath();
+        ctx.arc(0, 2, 11.5, 0, Math.PI * 2);
+        ctx.fillStyle = "#0b121e";
         ctx.fill();
         ctx.lineWidth = 3.2;
         ctx.strokeStyle = "#34d399";
         ctx.stroke();
 
-        // Đôi mắt trắng đặc trưng
+        // 3. Đôi mắt trắng mí ngang đặc trưng (nửa dưới hình tròn)
         ctx.fillStyle = "#ffffff";
         ctx.beginPath();
-        ctx.ellipse(-5.5, -2, 3.6, 2.3, 0, 0, Math.PI * 2);
-        ctx.ellipse(5.5, -2, 3.6, 2.3, 0, 0, Math.PI * 2);
+        ctx.arc(-4.3, 0.5, 2.7, 0, Math.PI, false);
+        ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(4.3, 0.5, 2.7, 0, Math.PI, false);
+        ctx.closePath();
         ctx.fill();
 
-        // Ria vàng
+        // 4. Ria vàng nhọn 2 bên dưới mắt
         ctx.fillStyle = "#facc15";
         ctx.beginPath();
-        ctx.moveTo(-1, 5); ctx.lineTo(-7, 7.5); ctx.lineTo(-4, 3.5); ctx.closePath();
-        ctx.moveTo(1, 5); ctx.lineTo(7, 7.5); ctx.lineTo(4, 3.5); ctx.closePath();
+        ctx.moveTo(-0.8, 6.2); ctx.lineTo(-6.2, 7.8); ctx.lineTo(-2.5, 4.6); ctx.closePath();
+        ctx.moveTo(0.8, 6.2); ctx.lineTo(6.2, 7.8); ctx.lineTo(2.5, 4.6); ctx.closePath();
         ctx.fill();
 
-        // Vương miện vàng trên đầu
+        // 5. Vương miện vàng 5 đỉnh đội sát mép trên vòng mặt xanh
+        ctx.fillStyle = "#facc15";
         ctx.beginPath();
-        ctx.moveTo(-11, -11); ctx.lineTo(-8, -19); ctx.lineTo(-4, -14);
-        ctx.lineTo(0, -21); ctx.lineTo(4, -14); ctx.lineTo(8, -19); ctx.lineTo(11, -11);
+        ctx.moveTo(-11, -5.5);
+        ctx.lineTo(-12.5, -13.5);
+        ctx.lineTo(-6.8, -10.5);
+        ctx.lineTo(-4.5, -15.5);
+        ctx.lineTo(-1.8, -11.5);
+        ctx.lineTo(0, -17.5);
+        ctx.lineTo(1.8, -11.5);
+        ctx.lineTo(4.5, -15.5);
+        ctx.lineTo(6.8, -10.5);
+        ctx.lineTo(12.5, -13.5);
+        ctx.lineTo(11, -5.5);
         ctx.closePath();
         ctx.fill();
     }
+
     ctx.restore();
 
     // Ngọn lửa xanh Anime bao quanh người chơi khi đạt Jackpot
@@ -9226,6 +9278,95 @@ function drawDetailedEnemy(e) {
         ctx.lineWidth = 2;
         ctx.strokeStyle = "#64748b";
         ctx.stroke();
+    } else if (e.type === "frost_wisp") {
+        // Tinh linh băng giá: Đôi cánh tiên nhỏ + thân băng + 4 bông tuyết xoay quanh
+        const flap = Math.sin(elapsedTime * 11) * 3;
+        ctx.fillStyle = "rgba(186, 230, 253, 0.78)";
+        ctx.strokeStyle = "#e0f2fe";
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.ellipse(-e.radius - 4, -3 + flap * 0.4, 8, 4.5, -0.45, 0, Math.PI * 2);
+        ctx.ellipse(-e.radius - 2, 4 - flap * 0.3, 6, 3.5, 0.35, 0, Math.PI * 2);
+        ctx.ellipse(e.radius + 4, -3 + flap * 0.4, 8, 4.5, 0.45, 0, Math.PI * 2);
+        ctx.ellipse(e.radius + 2, 4 - flap * 0.3, 6, 3.5, -0.35, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(0, 0, e.radius, 0, Math.PI * 2);
+        ctx.fillStyle = "#38bdf8";
+        ctx.fill();
+        ctx.lineWidth = 2.2;
+        ctx.strokeStyle = "#e0f2fe";
+        ctx.stroke();
+
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 1.3;
+        for (let s = 0; s < 4; s++) {
+            const sa = elapsedTime * 1.8 + (Math.PI * 0.5 * s);
+            const sx = Math.cos(sa) * (e.radius + 11);
+            const sy = Math.sin(sa) * (e.radius + 11);
+            ctx.beginPath();
+            ctx.moveTo(sx - 3.5, sy); ctx.lineTo(sx + 3.5, sy);
+            ctx.moveTo(sx, sy - 3.5); ctx.lineTo(sx, sy + 3.5);
+            ctx.moveTo(sx - 2.4, sy - 2.4); ctx.lineTo(sx + 2.4, sy + 2.4);
+            ctx.moveTo(sx - 2.4, sy + 2.4); ctx.lineTo(sx + 2.4, sy - 2.4);
+            ctx.stroke();
+        }
+    } else if (e.type === "web_weaver") {
+        // Nhện: 8 chân cong 2 bên + bụng sau lớn có hoa văn đỏ + đầu nhỏ
+        const legWiggle = Math.sin(elapsedTime * 14) * 2.2;
+        ctx.strokeStyle = "#0f172a";
+        ctx.lineWidth = 2.4;
+        for (let side of [-1, 1]) {
+            for (let l = 0; l < 4; l++) {
+                const baseY = -6 + l * 4.5;
+                const bend = (l % 2 === 0 ? legWiggle : -legWiggle);
+                ctx.beginPath();
+                ctx.moveTo(side * 6, baseY);
+                ctx.lineTo(side * (e.radius + 7), baseY - 4 + bend);
+                ctx.lineTo(side * (e.radius + 12), baseY + 5 + bend);
+                ctx.stroke();
+            }
+        }
+        ctx.fillStyle = "#1e293b";
+        ctx.strokeStyle = "#09090b";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(0, 5, e.radius * 0.78, e.radius * 0.92, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = "#ef4444";
+        ctx.beginPath();
+        ctx.moveTo(0, 1); ctx.lineTo(3.5, 5.5); ctx.lineTo(0, 10); ctx.lineTo(-3.5, 5.5);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = "#334155";
+        ctx.beginPath();
+        ctx.arc(0, -5, e.radius * 0.56, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+    } else if (e.type === "mirror_enemy") {
+        // Quái phản đòn: Luôn có viền trắng nhận diện; khi bật phản đòn cơ thể trong suốt + vết rạn kính
+        ctx.beginPath();
+        ctx.arc(0, 0, e.radius, 0, Math.PI * 2);
+        ctx.fillStyle = e.mirrorActive ? "rgba(224, 242, 254, 0.24)" : bodyColor;
+        ctx.fill();
+        ctx.lineWidth = e.mirrorActive ? 3.5 : 2.8;
+        ctx.strokeStyle = "#ffffff";
+        ctx.stroke();
+
+        if (e.mirrorActive) {
+            ctx.strokeStyle = "rgba(255, 255, 255, 0.9)";
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.moveTo(-8, -9); ctx.lineTo(-1, -1); ctx.lineTo(7, -7);
+            ctx.moveTo(-1, -1); ctx.lineTo(-6, 8);
+            ctx.moveTo(2, 2); ctx.lineTo(10, 6);
+            ctx.stroke();
+        }
     } else {
         // Các quái còn lại: Thân tròn tô đầy màu đặc trưng + viền đậm
         ctx.beginPath();
@@ -9236,7 +9377,6 @@ function drawDetailedEnemy(e) {
         ctx.strokeStyle = "#0f172a";
         ctx.stroke();
     }
-
     // 3. MŨ & BIỂU TƯỢNG TRÊN ĐẦU ĐỂ PHÂN BIỆT NGAY LẬP TỨC
     if (e.type === "doctor") {
         // Bác sĩ: Chữ thập y tế trắng-đỏ cực rõ trên thân xanh ngọc
@@ -9277,6 +9417,99 @@ function drawDetailedEnemy(e) {
         ctx.beginPath();
         ctx.arc(0, -2, e.radius + 1, Math.PI, 0);
         ctx.fill();
+    } else if (e.type === "coin_thief") {
+        // Kẻ cắp xu: Mang túi tiền vàng lớn sau lưng
+        ctx.fillStyle = "#ca8a04";
+        ctx.strokeStyle = "#fef08a";
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(-e.radius * 0.78, 3, 9.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#854d0e";
+        ctx.fillRect(-e.radius * 0.78 - 3.5, -7, 7, 3);
+        ctx.fillStyle = "#fef08a";
+        ctx.font = "bold 9px Arial";
+        ctx.textAlign = "center";
+        ctx.fillText("$", -e.radius * 0.78, 6);
+    } else if (e.type === "chaos_jester") {
+        // Hề hỗn loạn: Mũ hề 2 chỏm có chuông vàng
+        ctx.fillStyle = "#be185d";
+        ctx.beginPath();
+        ctx.moveTo(-11, -e.radius + 3);
+        ctx.quadraticCurveTo(-18, -e.radius - 13, -7, -e.radius - 15);
+        ctx.lineTo(0, -e.radius + 1);
+        ctx.lineTo(7, -e.radius - 15);
+        ctx.quadraticCurveTo(18, -e.radius - 13, 11, -e.radius + 3);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = "#facc15";
+        ctx.beginPath();
+        ctx.arc(-7, -e.radius - 15, 2.6, 0, Math.PI * 2);
+        ctx.arc(7, -e.radius - 15, 2.6, 0, Math.PI * 2);
+        ctx.fill();
+    } else if (e.type === "suicide_bomber") {
+        // Bom cảm tử: Ôm quả bom đen to trước ngực + dây cháy chậm rực lửa
+        ctx.fillStyle = "#09090b";
+        ctx.strokeStyle = "#475569";
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(0, 5, 9.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.strokeStyle = "#facc15";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(4, -3);
+        ctx.quadraticCurveTo(10, -9, 13, -6);
+        ctx.stroke();
+        ctx.fillStyle = Math.sin(elapsedTime * 24) > 0 ? "#ef4444" : "#fef08a";
+        ctx.beginPath();
+        ctx.arc(13, -6, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+    } else if (e.type === "soul_linker") {
+        // Pháp sư liên kết: Mũ pháp sư tím & quyền trượng ngọc tím
+        ctx.fillStyle = "#581c87";
+        ctx.beginPath();
+        ctx.moveTo(-15, -e.radius + 3);
+        ctx.lineTo(15, -e.radius + 3);
+        ctx.lineTo(0, -e.radius - 16);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = "#c084fc";
+        ctx.fillRect(-7, -e.radius, 14, 3);
+        ctx.strokeStyle = "#78350f";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(e.radius + 5, 14);
+        ctx.lineTo(e.radius + 5, -14);
+        ctx.stroke();
+        ctx.fillStyle = "#e879f9";
+        ctx.beginPath();
+        ctx.arc(e.radius + 5, -16, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+    } else if (e.type === "chrono_mage") {
+        // Pháp sư thời gian: Áo choàng trùm đầu kín & đồng hồ cát vàng bên cạnh
+        ctx.fillStyle = "#115e59";
+        ctx.strokeStyle = "#5eead4";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(0, -1, e.radius + 2.5, Math.PI * 0.85, Math.PI * 2.15);
+        ctx.lineTo(e.radius + 3, e.radius * 0.85);
+        ctx.lineTo(-e.radius - 3, e.radius * 0.85);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        const hx = e.radius + 7;
+        ctx.fillStyle = "#fef08a";
+        ctx.strokeStyle = "#b45309";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(hx - 5, -8); ctx.lineTo(hx + 5, -8);
+        ctx.lineTo(hx - 5, 6); ctx.lineTo(hx + 5, 6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
     }
 
     if (e.type === "enchanter") {
@@ -9297,8 +9530,15 @@ function drawDetailedEnemy(e) {
     }
 
     // 4. ĐÔI MẮT BIỂU CẢM (Không vẽ lên Bác sĩ vì có chữ thập ở giữa)
-
     if (e.type !== "doctor") {
+        if (e.type === "chaos_jester") {
+            ctx.strokeStyle = "#dc2626";
+            ctx.lineWidth = 2.2;
+            ctx.beginPath();
+            ctx.arc(-4.5, -2, 3.4, 0, Math.PI * 2);
+            ctx.arc(4.5, -2, 3.4, 0, Math.PI * 2);
+            ctx.stroke();
+        }
         ctx.fillStyle = e.type === "reaper" || e.type === "destroyer" ? "#fef08a" : "#ffffff";
         ctx.beginPath();
         ctx.arc(-4.5, -2, 2.6, 0, Math.PI * 2);
@@ -9310,7 +9550,15 @@ function drawDetailedEnemy(e) {
         ctx.arc(-4.5, -2, 1.3, 0, Math.PI * 2);
         ctx.arc(4.5, -2, 1.3, 0, Math.PI * 2);
         ctx.fill();
+
+        if (e.type === "chaos_jester") {
+            ctx.fillStyle = "#ef4444";
+            ctx.beginPath();
+            ctx.arc(0, 2.2, 3.4, 0, Math.PI * 2);
+            ctx.fill();
+        }
     }
+
 
     // Thanh máu gọn cho quái nhiều máu
     if (e.maxHp > 1 && !(e.type === "ghost" && e.ghostInvisible)) {
@@ -10740,20 +10988,27 @@ function drawWorld() {
                 .sort((a, b) => Math.hypot(a.x - e.x, a.y - e.y) - Math.hypot(b.x - e.x, b.y - e.y))
                 .slice(0, 3);
             ctx.save();
-            ctx.strokeStyle = "rgba(192, 132, 252, 0.75)";
-            ctx.lineWidth = 2.5;
             near.forEach((m) => {
-                ctx.beginPath(); ctx.moveTo(e.x, e.y); ctx.lineTo(m.x, m.y); ctx.stroke();
+                const dist = Math.hypot(m.x - e.x, m.y - e.y);
+                const ang = Math.atan2(m.y - e.y, m.x - e.x);
+                const links = Math.max(2, Math.floor(dist / 13));
+                for (let k = 0; k <= links; k++) {
+                    const lx = e.x + Math.cos(ang) * (k * 13);
+                    const ly = e.y + Math.sin(ang) * (k * 13);
+                    ctx.save();
+                    ctx.translate(lx, ly);
+                    ctx.rotate(ang);
+                    ctx.strokeStyle = k % 2 === 0 ? "#cbd5e1" : "#a855f7";
+                    ctx.lineWidth = 2.2;
+                    ctx.beginPath();
+                    ctx.ellipse(0, 0, 5.5, 2.8, 0, 0, Math.PI * 2);
+                    ctx.stroke();
+                    ctx.restore();
+                }
             });
             ctx.restore();
         }
         drawDetailedEnemy(e);
-        if (e.type === "mirror_enemy" && e.mirrorActive) {
-            ctx.save();
-            ctx.beginPath(); ctx.arc(e.x, e.y, e.radius + 5, 0, Math.PI * 2);
-            ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 3.5; ctx.stroke();
-            ctx.restore();
-        }
     }
     for (const b of bosses) {
         drawDetailedBoss(b);
@@ -14161,6 +14416,85 @@ function renderCodexPreviewCanvas(canvasEl, item) {
         c.lineWidth = 2;
         c.strokeStyle = "#64748b";
         c.stroke();
+    } else if (item.id === "frost_wisp") {
+        c.fillStyle = "rgba(186, 230, 253, 0.78)";
+        c.strokeStyle = "#e0f2fe";
+        c.lineWidth = 1.4;
+        c.beginPath();
+        c.ellipse(-r - 4, -3, 8, 4.5, -0.45, 0, Math.PI * 2);
+        c.ellipse(-r - 2, 4, 6, 3.5, 0.35, 0, Math.PI * 2);
+        c.ellipse(r + 4, -3, 8, 4.5, 0.45, 0, Math.PI * 2);
+        c.ellipse(r + 2, 4, 6, 3.5, -0.35, 0, Math.PI * 2);
+        c.fill();
+        c.stroke();
+
+        c.beginPath();
+        c.arc(0, 0, r, 0, Math.PI * 2);
+        c.fillStyle = "#38bdf8";
+        c.fill();
+        c.lineWidth = 2.2;
+        c.strokeStyle = "#e0f2fe";
+        c.stroke();
+
+        c.strokeStyle = "#ffffff";
+        c.lineWidth = 1.3;
+        for (let s = 0; s < 4; s++) {
+            const sa = (Math.PI * 0.5 * s) + 0.4;
+            const sx = Math.cos(sa) * (r + 11);
+            const sy = Math.sin(sa) * (r + 11);
+            c.beginPath();
+            c.moveTo(sx - 3.5, sy); c.lineTo(sx + 3.5, sy);
+            c.moveTo(sx, sy - 3.5); c.lineTo(sx, sy + 3.5);
+            c.stroke();
+        }
+    } else if (item.id === "web_weaver") {
+        c.strokeStyle = "#0f172a";
+        c.lineWidth = 2.4;
+        for (let side of [-1, 1]) {
+            for (let l = 0; l < 4; l++) {
+                const baseY = -6 + l * 4.5;
+                c.beginPath();
+                c.moveTo(side * 6, baseY);
+                c.lineTo(side * (r + 7), baseY - 4);
+                c.lineTo(side * (r + 12), baseY + 5);
+                c.stroke();
+            }
+        }
+        c.fillStyle = "#1e293b";
+        c.strokeStyle = "#09090b";
+        c.lineWidth = 2;
+        c.beginPath();
+        c.ellipse(0, 5, r * 0.78, r * 0.92, 0, 0, Math.PI * 2);
+        c.fill();
+        c.stroke();
+
+        c.fillStyle = "#ef4444";
+        c.beginPath();
+        c.moveTo(0, 1); c.lineTo(3.5, 5.5); c.lineTo(0, 10); c.lineTo(-3.5, 5.5);
+        c.closePath();
+        c.fill();
+
+        c.fillStyle = "#334155";
+        c.beginPath();
+        c.arc(0, -5, r * 0.56, 0, Math.PI * 2);
+        c.fill();
+        c.stroke();
+    } else if (item.id === "mirror_enemy") {
+        c.beginPath();
+        c.arc(0, 0, r, 0, Math.PI * 2);
+        c.fillStyle = "rgba(224, 242, 254, 0.24)";
+        c.fill();
+        c.lineWidth = 3.5;
+        c.strokeStyle = "#ffffff";
+        c.stroke();
+
+        c.strokeStyle = "rgba(255, 255, 255, 0.9)";
+        c.lineWidth = 1.6;
+        c.beginPath();
+        c.moveTo(-8, -9); c.lineTo(-1, -1); c.lineTo(7, -7);
+        c.moveTo(-1, -1); c.lineTo(-6, 8);
+        c.moveTo(2, 2); c.lineTo(10, 6);
+        c.stroke();
     } else {
         c.beginPath();
         c.arc(0, 0, r, 0, Math.PI * 2);
@@ -14170,7 +14504,6 @@ function renderCodexPreviewCanvas(canvasEl, item) {
         c.strokeStyle = "#0f172a";
         c.stroke();
     }
-
     if (item.id === "doctor") {
         c.fillStyle = "#ffffff";
         c.fillRect(-3, -8, 6, 16);
@@ -14205,9 +14538,105 @@ function renderCodexPreviewCanvas(canvasEl, item) {
         c.beginPath();
         c.arc(0, -2, r + 1, Math.PI, 0);
         c.fill();
+    } else if (item.id === "coin_thief") {
+        c.fillStyle = "#ca8a04";
+        c.strokeStyle = "#fef08a";
+        c.lineWidth = 1.8;
+        c.beginPath();
+        c.arc(-r * 0.78, 3, 9.5, 0, Math.PI * 2);
+        c.fill();
+        c.stroke();
+        c.fillStyle = "#854d0e";
+        c.fillRect(-r * 0.78 - 3.5, -7, 7, 3);
+        c.fillStyle = "#fef08a";
+        c.font = "bold 9px Arial";
+        c.textAlign = "center";
+        c.fillText("$", -r * 0.78, 6);
+    } else if (item.id === "chaos_jester") {
+        c.fillStyle = "#be185d";
+        c.beginPath();
+        c.moveTo(-11, -r + 3);
+        c.quadraticCurveTo(-18, -r - 13, -7, -r - 15);
+        c.lineTo(0, -r + 1);
+        c.lineTo(7, -r - 15);
+        c.quadraticCurveTo(18, -r - 13, 11, -r + 3);
+        c.closePath();
+        c.fill();
+        c.fillStyle = "#facc15";
+        c.beginPath();
+        c.arc(-7, -r - 15, 2.6, 0, Math.PI * 2);
+        c.arc(7, -r - 15, 2.6, 0, Math.PI * 2);
+        c.fill();
+    } else if (item.id === "suicide_bomber") {
+        c.fillStyle = "#09090b";
+        c.strokeStyle = "#475569";
+        c.lineWidth = 1.8;
+        c.beginPath();
+        c.arc(0, 5, 9.5, 0, Math.PI * 2);
+        c.fill();
+        c.stroke();
+        c.strokeStyle = "#facc15";
+        c.lineWidth = 2;
+        c.beginPath();
+        c.moveTo(4, -3);
+        c.quadraticCurveTo(10, -9, 13, -6);
+        c.stroke();
+        c.fillStyle = "#ef4444";
+        c.beginPath();
+        c.arc(13, -6, 3.2, 0, Math.PI * 2);
+        c.fill();
+    } else if (item.id === "soul_linker") {
+        c.fillStyle = "#581c87";
+        c.beginPath();
+        c.moveTo(-15, -r + 3);
+        c.lineTo(15, -r + 3);
+        c.lineTo(0, -r - 16);
+        c.closePath();
+        c.fill();
+        c.fillStyle = "#c084fc";
+        c.fillRect(-7, -r, 14, 3);
+        c.strokeStyle = "#78350f";
+        c.lineWidth = 3;
+        c.beginPath();
+        c.moveTo(r + 5, 14);
+        c.lineTo(r + 5, -14);
+        c.stroke();
+        c.fillStyle = "#e879f9";
+        c.beginPath();
+        c.arc(r + 5, -16, 4.5, 0, Math.PI * 2);
+        c.fill();
+    } else if (item.id === "chrono_mage") {
+        c.fillStyle = "#115e59";
+        c.strokeStyle = "#5eead4";
+        c.lineWidth = 1.6;
+        c.beginPath();
+        c.arc(0, -1, r + 2.5, Math.PI * 0.85, Math.PI * 2.15);
+        c.lineTo(r + 3, r * 0.85);
+        c.lineTo(-r - 3, r * 0.85);
+        c.closePath();
+        c.fill();
+        c.stroke();
+        const hx = r + 7;
+        c.fillStyle = "#fef08a";
+        c.strokeStyle = "#b45309";
+        c.lineWidth = 1.5;
+        c.beginPath();
+        c.moveTo(hx - 5, -8); c.lineTo(hx + 5, -8);
+        c.lineTo(hx - 5, 6); c.lineTo(hx + 5, 6);
+        c.closePath();
+        c.fill();
+        c.stroke();
     }
 
     if (item.id !== "doctor") {
+        if (item.id === "chaos_jester") {
+            c.strokeStyle = "#dc2626";
+            c.lineWidth = 2.2;
+            c.beginPath();
+            c.arc(-4.5, -2, 3.4, 0, Math.PI * 2);
+            c.arc(4.5, -2, 3.4, 0, Math.PI * 2);
+            c.stroke();
+        }
         c.fillStyle = item.id === "reaper" || item.id === "destroyer" ? "#fef08a" : "#ffffff";
         c.beginPath();
         c.arc(-4.5, -2, 2.6, 0, Math.PI * 2);
@@ -14219,10 +14648,18 @@ function renderCodexPreviewCanvas(canvasEl, item) {
         c.arc(-4.5, -2, 1.3, 0, Math.PI * 2);
         c.arc(4.5, -2, 1.3, 0, Math.PI * 2);
         c.fill();
+
+        if (item.id === "chaos_jester") {
+            c.fillStyle = "#ef4444";
+            c.beginPath();
+            c.arc(0, 2.2, 3.4, 0, Math.PI * 2);
+            c.fill();
+        }
     }
 
     c.restore();
 }
+
 function openCodexDetailPopup(itemId) {
     const item = MONSTER_CODEX_DATA.find((m) => m.id === itemId);
     const popup = document.getElementById("codexDetailPopup");
