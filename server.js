@@ -426,7 +426,6 @@ io.on("connection", (socket) => {
 
         room.score = Math.max(room.score, Number(worldData.score) || 0);
         room.time = Number(worldData.time) || room.time;
-
         socket.to(roomCode).emit("worldStateUpdate", {
             score: room.score,
             time: room.time,
@@ -434,6 +433,7 @@ io.on("connection", (socket) => {
             bosses: worldData.bosses || [],
             enemyBullets: worldData.enemyBullets || [],
             chests: worldData.chests || [],
+            groundCoins: worldData.groundCoins || [],
             sansBoss: worldData.sansBoss || null,
             sansArena: worldData.sansArena || null,
             babyDragons: worldData.babyDragons || [],
@@ -441,7 +441,6 @@ io.on("connection", (socket) => {
             dragonEffects: worldData.dragonEffects || [],
             dragonDeathCutscene: worldData.dragonDeathCutscene || null
         });
-
 
     });
 
