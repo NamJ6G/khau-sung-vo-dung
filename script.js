@@ -2576,14 +2576,21 @@ function useActive(id) {
             return;
         }
         characterCombatState.hakariDomainTimer = 90.0;
+        characterCombatState.hakariDomainIntroTimer = 4.0;
         characterCombatState.hakariDomainSkillUses = 0;
         characterCombatState.hakariRollCount = 0;
         st.maxCooldown = 120;
         st.cooldown = 120;
-        sfx.bossSpawn();
+        playTone(180, 0.14, "triangle", 0.16, 420, "jjsHand", 0.01);
+        setTimeout(() => playTone(65, 0.65, "sawtooth", 0.22, -30, "jjsBoom", 0.01), 120);
+        setTimeout(() => playTone(520, 0.35, "sine", 0.15, 260, "jjsBarrier", 0.01), 160);
+        [0, 1, 2, 3, 4].forEach((n) => {
+            setTimeout(() => playTone(980 + n * 160, 0.12, "sine", 0.12, 0, `jjsBell${n}`, 0.01), 350 + n * 110);
+        });
         showToast("🎰 BÀNH TRƯỚNG LÃNH ĐỊA: TỌA SÁT BÁT ĐỒ (90s)!", "#22c55e");
         return;
     }
+
 
     if (characterCombatState.hakariJackpotTimer <= 0) {
         if (player.energy < 20) {
@@ -6092,11 +6099,15 @@ function updatePlayer(dt) {
         }
     }
     // Xử lý Lãnh địa Tọa Sát Bát Đồ, Quay Pachinko & Trạng thái Jackpot của Hakari
+    if ((characterCombatState.hakariDomainIntroTimer || 0) > 0) {
+        characterCombatState.hakariDomainIntroTimer = Math.max(0, characterCombatState.hakariDomainIntroTimer - dt);
+    }
     if (characterCombatState.hakariGlassBreakTimer > 0) {
         characterCombatState.hakariGlassBreakTimer = Math.max(0, characterCombatState.hakariGlassBreakTimer - dt);
     }
     if (characterCombatState.hakariDomainTimer > 0) {
         characterCombatState.hakariDomainTimer -= dt;
+
         if (characterCombatState.hakariDomainTimer <= 0 && characterCombatState.hakariJackpotTimer <= 0) {
             characterCombatState.hakariDomainTimer = 0;
             characterCombatState.hakariGlassBreakTimer = 0.75;
@@ -8668,14 +8679,16 @@ function drawPlayerEntity(pObj, isSelf = true) {
         accentColor = "#facc15";
     }
 
-    ctx.save();
-    ctx.rotate(pObj.angle);
-    ctx.strokeStyle = accentColor;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(0, 0, 20, -0.55, 0.55);
-    ctx.stroke();
-    ctx.restore();
+    if (drawCharId !== "hakari") {
+        ctx.save();
+        ctx.rotate(pObj.angle);
+        ctx.strokeStyle = accentColor;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, 20, -0.55, 0.55);
+        ctx.stroke();
+        ctx.restore();
+    }
 
     // 6. Thân hình học 2 lớp (Lõi tối + Viền sáng sắc nét)
     ctx.beginPath();
@@ -11505,23 +11518,106 @@ function drawWorld() {
         }
 
     }
-    // Hiệu ứng vỡ kính & Vòng quay Pachinko 3 số giữa màn hình của Hakari
-    if (characterCombatState.hakariGlassBreakTimer > 0) {
-        const a = characterCombatState.hakariGlassBreakTimer / 0.75;
+    // Hiệu ứng dãy máy Pachinko chạy nhanh ở 4 góc trong 4s khi mở Lãnh Địa
+    if ((characterCombatState.hakariDomainIntroTimer || 0) > 0) {
+        const rem = characterCombatState.hakariDomainIntroTimer;
+        const alpha = rem < 0.6 ? rem / 0.6 : Math.min(1, (4.0 - rem) * 4);
+        const scroll = (4.0 - rem) * 950;
+        const corners = [
+            { x: 14, y: 14, ang: -0.35, dir: 1 },
+            { x: canvas.width - 14, y: 14, ang: 0.35, dir: 1 },
+            { x: 14, y: canvas.height - 14, ang: 0.35, dir: -1 },
+            { x: canvas.width - 14, y: canvas.height - 14, ang: -0.35, dir: -1 }
+        ];
         ctx.save();
-        ctx.fillStyle = `rgba(255,255,255,${a * 0.7})`;
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        ctx.strokeStyle = `rgba(56,189,248,${a})`;
-        ctx.lineWidth = 3;
-        for (let k = 0; k < 12; k++) {
-            const ang = (Math.PI * 2 * k) / 12;
+        ctx.globalAlpha = alpha * 0.92;
+        corners.forEach((cn, cIdx) => {
+            ctx.save();
+            ctx.translate(cn.x, cn.y);
+            ctx.rotate(cn.ang);
+            for (let m = -2; m <= 6; m++) {
+                const offset = ((m * 62 + scroll * cn.dir) % 420) - 80;
+                const mx = (cn.x > canvas.width * 0.5 ? -95 : 10);
+                const my = offset;
+                ctx.fillStyle = "#0f172a";
+                ctx.strokeStyle = "#34d399";
+                ctx.lineWidth = 2;
+                ctx.fillRect(mx, my, 84, 52);
+                ctx.strokeRect(mx, my, 84, 52);
+                ctx.fillStyle = (m + cIdx) % 2 === 0 ? "#10b981" : "#facc15";
+                ctx.fillRect(mx + 10, my + 8, 64, 22);
+                ctx.fillStyle = "#020617";
+                ctx.font = "900 13px Arial";
+                ctx.textAlign = "center";
+                ctx.fillText("7 7 7", mx + 42, my + 24);
+            }
+            ctx.restore();
+        });
+        ctx.restore();
+    }
+
+    // Hiệu ứng vỡ kính không gian Lãnh Địa Tọa Sát Bát Đồ
+    if (characterCombatState.hakariGlassBreakTimer > 0) {
+
+        const p = 1 - characterCombatState.hakariGlassBreakTimer / 0.75;
+        const a = Math.max(0, 1 - p);
+        const cx = canvas.width * 0.5;
+        const cy = canvas.height * 0.5;
+        const maxR = Math.hypot(cx, cy);
+
+        ctx.save();
+        // 1. Chớp sáng & sóng xung kích mở rộng
+        if (p < 0.25) {
+            ctx.fillStyle = `rgba(236, 254, 255, ${(1 - p / 0.25) * 0.65})`;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+        }
+        ctx.strokeStyle = `rgba(52, 211, 153, ${a * 0.9})`;
+        ctx.lineWidth = 6 * a;
+        ctx.beginPath();
+        ctx.arc(cx, cy, p * maxR * 1.15, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // 2. Mạng nhện vết nứt không gian
+        ctx.strokeStyle = `rgba(224, 242, 254, ${a * 0.85})`;
+        ctx.lineWidth = 2.2;
+        for (let k = 0; k < 16; k++) {
+            const ang = (Math.PI * 2 * k) / 16 + (k % 2) * 0.08;
+            const r1 = maxR * 0.28;
+            const r2 = maxR * 0.62;
             ctx.beginPath();
-            ctx.moveTo(canvas.width * 0.5, canvas.height * 0.5);
-            ctx.lineTo(canvas.width * 0.5 + Math.cos(ang) * 450, canvas.height * 0.5 + Math.sin(ang) * 450);
+            ctx.moveTo(cx, cy);
+            ctx.lineTo(cx + Math.cos(ang + 0.06) * r1, cy + Math.sin(ang + 0.06) * r1);
+            ctx.lineTo(cx + Math.cos(ang - 0.05) * r2, cy + Math.sin(ang - 0.05) * r2);
+            ctx.lineTo(cx + Math.cos(ang) * maxR, cy + Math.sin(ang) * maxR);
             ctx.stroke();
+        }
+
+        // 3. Các mảnh kính vỡ văng ra và rơi xuống
+        for (let s = 0; s < 28; s++) {
+            const ang = (s * 2.39996);
+            const dist = (60 + (s % 5) * 75) + p * (220 + (s % 4) * 90);
+            const sx = cx + Math.cos(ang) * dist;
+            const sy = cy + Math.sin(ang) * dist + p * p * 180;
+            const size = 14 + (s % 4) * 9;
+
+            ctx.save();
+            ctx.translate(sx, sy);
+            ctx.rotate(ang + p * (s % 2 === 0 ? 5 : -5));
+            ctx.fillStyle = s % 3 === 0 ? `rgba(52, 211, 153, ${a * 0.55})` : `rgba(186, 230, 253, ${a * 0.65})`;
+            ctx.strokeStyle = `rgba(255, 255, 255, ${a})`;
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(0, -size);
+            ctx.lineTo(size * 0.85, size * 0.4);
+            ctx.lineTo(-size * 0.65, size * 0.9);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
         }
         ctx.restore();
     }
+
     if (characterCombatState.hakariSpinTimer > 0) {
         const cx = canvas.width * 0.5;
         const cy = canvas.height * 0.32;
