@@ -8498,10 +8498,10 @@ function updateSpawning(dt) {
     addPool("bishop", 1000, 16);
     addPool("knight", 1200, 18);
     addPool("ghost", 1400, 18);
-    addPool("summoner", 1700, 16);
-    addPool("destroyer", 2000, 15);
     addPool("coin_thief", 1500, 16);
     addPool("chaos_jester", 1500, 16);
+    addPool("summoner", 1700, 16);
+    addPool("destroyer", 2000, 15);
     addPool("enchanter", 2300, 15);
     addPool("atk_tower", 2500, 14);
     addPool("tank", 2700, 14);
