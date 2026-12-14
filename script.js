@@ -3200,10 +3200,9 @@ function killEnemy(enemy) {
     const extraCoins = Math.floor(scDrop.coinAmountBonus || 0) + (Math.random() < ((scDrop.coinAmountBonus || 0) % 1) ? 1 : 0);
     const minerMult = getActiveCharacterId() === "miner" ? 2 : 1;
     const count = (baseCount + extraCoins) * minerMult;
-
-
     for (let i = 0; i < count; i++) {
         groundCoins.push({
+            id: "coin_" + Date.now() + "_" + i + "_" + Math.random().toString(36).slice(2, 7),
             x: enemy.x + (Math.random() - 0.5) * 24,
             y: enemy.y + (Math.random() - 0.5) * 24,
             value: 1,
@@ -3211,10 +3210,6 @@ function killEnemy(enemy) {
             life: 35
         });
     }
-
-
-
-
     // Slime khi chết bắn 10 viên đạn theo hình tròn, mỗi viên 10 sát thương
     if (enemy.type === "slime") {
         for (let i = 0; i < 10; i++) {
@@ -4579,14 +4574,12 @@ function trySansDodgeBullet(bullet) {
     sansBoss.dodgeStreak = 0;
     return false;
 }
-
-function applyDamageToSans(damage) {
+function applyDamageToSans(damage, canDodge = false) {
     if (!sansBoss || sansDeathCutscene) return;
-        if (isOnline && !isRoomHost && socket) {
-        socket.emit("clientDamageSans", { damage });
+    if (isOnline && !isRoomHost && socket) {
+        socket.emit("clientDamageSans", { damage, canDodge });
         return;
     }
-
     if (sansBoss.dodging) {
         addFloatingText(sansBoss.x, sansBoss.y - 26, "MISS", "#ffffff");
         return;
@@ -4833,8 +4826,7 @@ function distanceToSegment(px, py, x1, y1, x2, y2) {
     t = Math.max(0, Math.min(1, t));
     return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
 }
-
-function updateBoss4Fortress(b, dx, dy, nx, ny, dist, dt) {
+function updateBoss4Fortress(b, dx, dy, nx, ny, dist, dt, targetPlayer = player) {
     const zoom = getCameraZoom();
     const viewHalfW = (canvas.width * 0.5) / zoom;
     b.radius = 128;
@@ -4868,10 +4860,9 @@ function updateBoss4Fortress(b, dx, dy, nx, ny, dist, dt) {
             showToast("🛡️ PHÁO ĐÀI DỊ GIỚI QUAY LẠI CHIẾN TRƯỜNG!", "#38bdf8");
         }
     }
-
     if (b.fortressPhase === 3) {
-        b.x = player.x + viewHalfW + 600;
-        b.y = player.y;
+        b.x = targetPlayer.x + viewHalfW + 600;
+        b.y = targetPlayer.y;
         b.meteorSpawnTimer -= dt;
         if (b.meteorSpawnTimer <= 0 && b.meteorsDropped < 20) {
             b.meteorSpawnTimer = 0.48;
@@ -4879,8 +4870,8 @@ function updateBoss4Fortress(b, dx, dy, nx, ny, dist, dt) {
             const ang = Math.random() * Math.PI * 2;
             const rDist = 60 + Math.random() * 360;
             enemyMeteors.push({
-                x: player.x + Math.cos(ang) * rDist,
-                y: player.y + Math.sin(ang) * rDist,
+                x: targetPlayer.x + Math.cos(ang) * rDist,
+                y: targetPlayer.y + Math.sin(ang) * rDist,
                 radius: 95,
                 timer: 0.9,
                 maxTimer: 0.9,
@@ -4890,16 +4881,17 @@ function updateBoss4Fortress(b, dx, dy, nx, ny, dist, dt) {
         return;
     }
 
-    // Cố định sát mép phải màn hình để bị che mất 1 phần bên phải
-    b.x = player.x + viewHalfW + b.radius * 0.34;
-    b.y += (player.y - b.y) * Math.min(1, 2.5 * dt);
+    // Cố định sát mép phải màn hình người chơi mục tiêu
+    b.x = targetPlayer.x + viewHalfW + b.radius * 0.34;
+    b.y += (targetPlayer.y - b.y) * Math.min(1, 2.5 * dt);
 
     if (b.fortressPhase === 1) {
         b.hasShield = true;
         b.shootFanTimer -= dt;
-        if (b.shootFanTimer <= 0 && player.alive) {
+        if (b.shootFanTimer <= 0 && targetPlayer.alive) {
             b.shootFanTimer = 1.05;
-            const centerAim = Math.atan2(player.y - b.y, player.x - b.x);
+            const centerAim = Math.atan2(targetPlayer.y - b.y, targetPlayer.x - b.x);
+
             const total = 10;
             const spread = Math.PI * 0.52;
             for (let k = 0; k < total; k++) {
@@ -4937,13 +4929,12 @@ function updateBoss4Fortress(b, dx, dy, nx, ny, dist, dt) {
         }
     }
 }
-
-
-function updateBoss5Ninja(b, dx, dy, nx, ny, dt) {
+function updateBoss5Ninja(b, dx, dy, nx, ny, dt, targetPlayer = player) {
     if (b.stunTimer > 0) {
         b.stunTimer -= dt;
         return;
     }
+
 
     if (b.phase === 1 && b.hp <= b.maxHp * 0.5) {
         b.phase = 2;
@@ -4995,19 +4986,19 @@ function updateBoss5Ninja(b, dx, dy, nx, ny, dt) {
             b.shadowSlashAngle = Math.atan2(dy, dx);
         }
     }
-
     b.lightningPrisonTimer -= dt;
-    if (b.lightningPrisonTimer <= 0 && player.alive) {
+    if (b.lightningPrisonTimer <= 0 && targetPlayer.alive) {
         b.lightningPrisonTimer = 13.0;
-        spawnNinjaLightningPrison(player.x, player.y, b.phase === 2 ? 40 : 30);
+        spawnNinjaLightningPrison(targetPlayer.x, targetPlayer.y, b.phase === 2 ? 40 : 30);
         showToast("⚡ LÔI THUẬT: LÔI NGỤC KHÓA THẾ!", "#38bdf8");
     }
 
     b.cloneSkillTimer -= dt;
-    if (b.cloneSkillTimer <= 0 && player.alive) {
+    if (b.cloneSkillTimer <= 0 && targetPlayer.alive) {
         b.cloneSkillTimer = 11.0;
-        spawnNinjaPhase1Clones(b);
+        spawnNinjaPhase1Clones(b, targetPlayer);
     }
+
 
     if (b.phase === 2) {
         b.phase2CloneTimer -= dt;
@@ -5045,19 +5036,19 @@ function spawnNinjaLightningPrison(cx, cy, dmg) {
         lightningWalls.push({ ...seg, warnTimer: 1.0, activeTimer: 4.5, damage: dmg });
     });
 }
-
-function spawnNinjaPhase1Clones(boss) {
+function spawnNinjaPhase1Clones(boss, targetPlayer = player) {
     ninjaClones.length = 0;
     const behindAng = Math.random() * Math.PI * 2;
-    boss.x = player.x + Math.cos(behindAng) * 165;
-    boss.y = player.y + Math.sin(behindAng) * 165;
+    boss.x = targetPlayer.x + Math.cos(behindAng) * 165;
+    boss.y = targetPlayer.y + Math.sin(behindAng) * 165;
 
     for (let i = 0; i < 3; i++) {
         const ang = (Math.PI * 2 * i) / 3 + 0.5;
         ninjaClones.push({
             id: Date.now() + Math.random() + i,
-            x: player.x + Math.cos(ang) * 190,
-            y: player.y + Math.sin(ang) * 190,
+            x: targetPlayer.x + Math.cos(ang) * 190,
+            y: targetPlayer.y + Math.sin(ang) * 190,
+
             radius: boss.radius, hp: 150, maxHp: 150, speed: 145,
             shootTimer: 1.0 + i * 0.4, damage: 30, isPhase2Clone: false, isReal: false
         });
@@ -5322,12 +5313,11 @@ function triggerApocalypseSummon(b) {
     }
     showToast(`🌀 LONG THẦN MỞ CỔNG TRIỆU HỒI ${toSpawn} RỒNG CON!`, "#c084fc");
 }
-
-function updateBoss6Apocalypse(b, dx, dy, nx, ny, dt) {
+function updateBoss6Apocalypse(b, dx, dy, nx, ny, dt, targetPlayer = player) {
     b.stunTimer = 0;
     b.slowTimer = 0;
     b.wingAnim = (b.wingAnim || 0) + dt * (b.flightState === "ground" ? 4.2 : 9.5);
-    const target = { x: player.x, y: player.y };
+    const target = { x: targetPlayer.x, y: targetPlayer.y };
 
     // Animation xuất hiện của Long Thần (3.2 giây)
     if (b.introTimer === undefined) {
@@ -6585,15 +6575,16 @@ function updatePlayer(dt) {
             coin.y += Math.sin(ang) * coin.chaseSpeed * dt;
         }
         if (dist <= player.radius + 14) {
-
             playerCoins += coin.value;
             addFloatingText(coin.x, coin.y - 10, `+${coin.value} Xu`, "#facc15");
             if (typeof updateCoinHudUI === "function") updateCoinHudUI();
+            if (isOnline && socket && coin.id) {
+                socket.emit("coinPickedUp", { coinId: coin.id });
+            }
             groundCoins.splice(i, 1);
         }
+
     }
-
-
     // Nhặt rương khi chạm vào
     for (let i = chests.length - 1; i >= 0; i--) {
 
@@ -7554,18 +7545,18 @@ function updateBullets(dt) {
                 }
             }
         }
-
         // 3. Va chạm Boss Sans (có xác suất né ngẫu nhiên)
         if (!hitSomething && sansBoss) {
             if (Math.hypot(b.x - sansBoss.x, b.y - sansBoss.y) <= b.radius + sansBoss.radius) {
-                if (!trySansDodgeBullet(b)) {
-                    applyDamageToSans(b.damage);
+                if (isOnline && !isRoomHost) {
+                    applyDamageToSans(b.damage, true);
+                } else if (!trySansDodgeBullet(b)) {
+                    applyDamageToSans(b.damage, false);
                 }
                 b.hitIds.add("sans");
                 hitSomething = true;
             }
         }
-
         if (hitSomething) {
             if (b.bouncesLeft > 0) {
                 b.bouncesLeft -= 1;
@@ -8008,9 +7999,16 @@ function updateEnemies(dt) {
             e.isHealing = healedSomeone;
             if (healedSomeone) spd = 0;
         }
+        const aimTarget = getNearestAlivePlayer(e.x, e.y);
+        const dxAim = aimTarget.x - e.x;
+        const dyAim = aimTarget.y - e.y;
+        const distAim = Math.hypot(dxAim, dyAim) || 1;
+        const nxAim = dxAim / distAim;
+        const nyAim = dyAim / distAim;
+
         if (e.type === "bishop") {
             if (e.cageCooldown > 0) e.cageCooldown -= dt;
-            if (e.cageCooldown <= 0 && distPlayer <= 340 && player.alive && player.cageTimer <= 0) {
+            if (e.cageCooldown <= 0 && distAim <= 340 && aimTarget === player && player.alive && player.cageTimer <= 0) {
                 e.cageCooldown = 5.0;
                 player.cageTimer = 2.0;
                 player.cageX = player.x;
@@ -8019,6 +8017,7 @@ function updateEnemies(dt) {
                 addFloatingText(player.x, player.y - 26, "BỊ NHỐT LỒNG SẮT!", "#facc15");
             }
         }
+
 
         if (e.type === "reaper") {
             if (e.dashDuration > 0) {
@@ -8068,32 +8067,28 @@ function updateEnemies(dt) {
                 showToast("Lời nguyền đã khóa toàn bộ kỹ năng trong 5 giây!", "#a855f7");
             }
         }
-
-
-
-        // Quái bắn xa luôn nhắm về phía người chơi (không cố tình nhắm robot)
+        // Quái bắn xa nhắm về phía người chơi còn sống gần nhất
         e.shootTimer -= dt;
-        if (e.shootTimer <= 0 && distPlayer <= 650) {
+        if (e.shootTimer <= 0 && distAim <= 650) {
             if (e.type === "tank") {
                 e.shootTimer = 3.0;
                 enemyBullets.push({
-                    x: e.x + nxPlayer * (e.radius + 8),
-                    y: e.y + nyPlayer * (e.radius + 8),
-                    vx: nxPlayer * 230,
-                    vy: nyPlayer * 230,
+                    x: e.x + nxAim * (e.radius + 8),
+                    y: e.y + nyAim * (e.radius + 8),
+                    vx: nxAim * 230,
+                    vy: nyAim * 230,
                     radius: 13,
                     damage: 100,
                     life: 5.0,
                     color: "#f97316"
                 });
             } else if (e.type === "gunner") {
-
                 e.shootTimer = 2.2;
                 enemyBullets.push({
                     x: e.x,
                     y: e.y,
-                    vx: nxPlayer * 240,
-                    vy: nyPlayer * 240,
+                    vx: nxAim * 240,
+                    vy: nyAim * 240,
                     radius: 5,
                     damage: 2.5,
                     life: 3.0,
@@ -8101,7 +8096,7 @@ function updateEnemies(dt) {
                 });
             } else if (e.type === "cowboy") {
                 e.shootTimer = 2.0;
-                const aim = Math.atan2(dyPlayer, dxPlayer);
+                const aim = Math.atan2(dyAim, dxAim);
                 enemyBullets.push({
                     x: e.x,
                     y: e.y,
@@ -8117,7 +8112,8 @@ function updateEnemies(dt) {
                 });
             } else if (e.type === "witch") {
                 e.shootTimer = 2.6;
-                witchMarks.push({ x: player.x, y: player.y, timer: 1.1, radius: 52 });
+                witchMarks.push({ x: aimTarget.x, y: aimTarget.y, timer: 1.1, radius: 52 });
+
             } else if (e.type === "destroyer") {
                 e.shootTimer = 0.5;
                 e.spinAngle = (e.spinAngle || 0) + 1.4;
@@ -12884,8 +12880,7 @@ function updateOnlineSync(dt) {
                 landingTargetX: b.landingTargetX,
                 landingTargetY: b.landingTargetY
             })),
-
-          enemyBullets: enemyBullets.slice(0, 80).map((b) => ({
+          enemyBullets: enemyBullets.slice(0, 250).map((b) => ({
     x: Math.round(b.x),
     y: Math.round(b.y),
     vx: Math.round(b.vx || 0),
@@ -12893,7 +12888,14 @@ function updateOnlineSync(dt) {
     radius: b.radius,
     color: b.color,
     damage: b.damage,
-    isBone: b.isBone
+    isBone: b.isBone,
+    isBlueBone: b.isBlueBone,
+    isOrangeBone: b.isOrangeBone,
+    isJesterOrb: b.isJesterOrb,
+    isChronoOrb: b.isChronoOrb,
+    isKingSword: b.isKingSword,
+    isDragonFireball: b.isDragonFireball,
+    angle: b.angle
 })),
 
             chests,
@@ -12903,7 +12905,13 @@ function updateOnlineSync(dt) {
                 y: Math.round(c.y),
                 value: c.value || 1
             })),
-
+            witchMarks: witchMarks.slice(0, 40),
+            enemyMeteors: enemyMeteors.slice(0, 40),
+            fortressTurrets,
+            fortressLasers,
+            lightningWalls,
+            ninjaClones,
+            bossSpawned,
             sansBoss,
             sansArena,
             babyDragons,
@@ -13397,10 +13405,23 @@ if (socket) {
                 }
             });
         }
+        if (worldData.bossSpawned) {
+            Object.assign(bossSpawned, worldData.bossSpawned);
+        }
+        witchMarks.length = 0;
+        (worldData.witchMarks || []).forEach((wm) => witchMarks.push(wm));
+        enemyMeteors.length = 0;
+        (worldData.enemyMeteors || []).forEach((em) => enemyMeteors.push(em));
+        fortressTurrets.length = 0;
+        (worldData.fortressTurrets || []).forEach((ft) => fortressTurrets.push(ft));
+        fortressLasers.length = 0;
+        (worldData.fortressLasers || []).forEach((fl) => fortressLasers.push(fl));
+        lightningWalls.length = 0;
+        (worldData.lightningWalls || []).forEach((lw) => lightningWalls.push(lw));
+        ninjaClones.length = 0;
+        (worldData.ninjaClones || []).forEach((nc) => ninjaClones.push(nc));
 
-
-             sansBoss = worldData.sansBoss || null;
-
+        sansBoss = worldData.sansBoss || null;
         sansArena = worldData.sansArena || (sansBoss ? { cx: 0, cy: 0, halfW: 340, halfH: 230 } : null);
         babyDragons.length = 0;
         (worldData.babyDragons || []).forEach((bd) => babyDragons.push(bd));
@@ -13424,30 +13445,42 @@ if (socket) {
         if (target) applyDamageToBoss(target, Number(damage) || 1);
     });
 
-    socket.on("hostApplySansDamage", ({ damage }) => {
+    socket.on("hostApplySansDamage", ({ damage, canDodge }) => {
         if (!isOnline || !isRoomHost || !sansBoss) return;
-        if (!trySansDodgeBullet(null)) applyDamageToSans(Number(damage) || 1);
+        if (canDodge && trySansDodgeBullet(null)) return;
+        applyDamageToSans(Number(damage) || 1);
     });
 
-       socket.on("openTeamBossReward", () => {
+    socket.on("openTeamBossReward", () => {
         if (!isOnline || isRoomHost) return;
         openBossRewardSelection(true);
     });
 
     socket.on("onlineMatchVictory", ({ score: finalOnlineScore }) => {
-
         if (typeof finalOnlineScore === "number") score = finalOnlineScore;
-        showToast("CHIẾN THẮNG! Cả đội đã hạ gục Sans!", "#22c55e");
-        endGame(true);
+        showToast("VICTORY! Cả đội đã hạ gục Long Thần!", "#22c55e");
+        openVictoryScreen();
     });
 
+    socket.on("onlineEndlessContinued", () => {
+        const victoryEl = document.getElementById("victoryScreen");
+        if (victoryEl) victoryEl.classList.add("hidden");
+        victoryAchieved = true;
+        gamePaused = false;
+        lastTime = performance.now();
+        showToast("🔥 CHẾ ĐỘ VÔ TẬN: Quái vật tràn lên không giới hạn!", "#f97316");
+    });
 
     socket.on("hostCollectChest", ({ chestId }) => {
         if (!isOnline || !isRoomHost) return;
         const idx = chests.findIndex((c) => c.id === chestId);
         if (idx !== -1) chests.splice(idx, 1);
     });
-
+    socket.on("coinRemoved", ({ coinId }) => {
+        if (!isOnline || !coinId) return;
+        const cIdx = groundCoins.findIndex((c) => c.id === coinId);
+        if (cIdx !== -1) groundCoins.splice(cIdx, 1);
+    });
     socket.on("reviveProgressUpdate", ({ targetId, progress }) => {
         if (targetId === socket.id) {
             player.reviveProgress = progress;

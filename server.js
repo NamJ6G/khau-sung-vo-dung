@@ -289,10 +289,10 @@ io.on("connection", (socket) => {
             p.x = nx;
             p.y = ny;
         }
-
         p.angle = Number(data.angle) || 0;
-        p.maxHp = Math.min(2000, Math.max(10, Number(data.maxHp) || 10));
+        p.maxHp = Math.min(50000, Math.max(10, Number(data.maxHp) || 10));
         p.hp = Math.min(p.maxHp, Math.max(0, Number(data.hp) || 0));
+
 
         p.alive = Boolean(data.alive) && p.hp > 0;
         p.barrels = Math.min(6, Math.max(1, Number(data.barrels) || 1));
@@ -434,6 +434,13 @@ io.on("connection", (socket) => {
             enemyBullets: worldData.enemyBullets || [],
             chests: worldData.chests || [],
             groundCoins: worldData.groundCoins || [],
+            witchMarks: worldData.witchMarks || [],
+            enemyMeteors: worldData.enemyMeteors || [],
+            fortressTurrets: worldData.fortressTurrets || [],
+            fortressLasers: worldData.fortressLasers || [],
+            lightningWalls: worldData.lightningWalls || [],
+            ninjaClones: worldData.ninjaClones || [],
+            bossSpawned: worldData.bossSpawned || null,
             sansBoss: worldData.sansBoss || null,
             sansArena: worldData.sansArena || null,
             babyDragons: worldData.babyDragons || [],
@@ -443,6 +450,7 @@ io.on("connection", (socket) => {
         });
 
     });
+
 
     socket.on("clientDamageEnemy", (data) => {
         const roomCode = socket.roomCode;
@@ -481,7 +489,6 @@ io.on("connection", (socket) => {
             ...data
         });
     });
-
     socket.on("clientOpenChest", (chestId) => {
         const roomCode = socket.roomCode;
         const room = rooms[roomCode];
@@ -490,6 +497,13 @@ io.on("connection", (socket) => {
             fromId: socket.id,
             chestId
         });
+    });
+
+    socket.on("coinPickedUp", ({ coinId }) => {
+        const roomCode = socket.roomCode;
+        const room = rooms[roomCode];
+        if (!room || !room.started || !coinId) return;
+        socket.to(roomCode).emit("coinRemoved", { coinId });
     });
 
     socket.on("clientPauseState", ({ paused, reason }) => {
@@ -519,11 +533,17 @@ io.on("connection", (socket) => {
         const roomCode = socket.roomCode;
         const room = rooms[roomCode];
         if (!room || !room.started || room.hostId !== socket.id) return;
-        room.started = false;
         room.score = Math.max(room.score, Number(data?.score) || room.score);
-        io.to(roomCode).emit("onlineMatchVictory", {
+        socket.to(roomCode).emit("onlineMatchVictory", {
             score: room.score
         });
+    });
+
+    socket.on("continueEndless", () => {
+        const roomCode = socket.roomCode;
+        const room = rooms[roomCode];
+        if (!room || !room.started || room.hostId !== socket.id) return;
+        socket.to(roomCode).emit("onlineEndlessContinued");
     });
 
 
