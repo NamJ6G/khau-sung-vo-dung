@@ -207,7 +207,10 @@ const DEFAULT_GAME_SETTINGS = {
     sfxVolume: 0.8,
     bgmEnabled: true,
     bgmVolume: 0.6,
+    hakariMusicEnabled: true,
+    hakariMusicVolume: 0.7,
     autoActiveSkills: false,   // Tự động kích hoạt kỹ năng chủ động khi hồi xong
+
     autoDashOnDanger: false,   // Tự động Dash né đạn/quái áp sát
     showDamageText: true,      // Hiện chữ sát thương nổi
     screenShake: true          // Rung màn hình khi nổ / Long Thần gầm
@@ -6359,11 +6362,11 @@ function updatePlayer(dt) {
         player.energy = player.maxEnergy;
         screenShakeTimer = Math.max(screenShakeTimer, 0.12);
         screenShakeIntensity = Math.max(screenShakeIntensity, 9);
-        const bgmScale = gameSettings.bgmEnabled ? (gameSettings.bgmVolume / 0.6) : 0;
-        const maxHakariVol = Math.min(0.55, Math.max(0, 0.35 * bgmScale));
+        const maxHakariVol = gameSettings.hakariMusicEnabled ? gameSettings.hakariMusicVolume : 0;
         const targetVol = characterCombatState.hakariJackpotTimer <= 3.0
             ? Math.max(0, (characterCombatState.hakariJackpotTimer / 3.0) * maxHakariVol)
             : maxHakariVol;
+
 
         if (!hakariMusic.paused) {
             hakariMusic.volume = targetVol;
@@ -16617,7 +16620,6 @@ function initSettingsUI() {
                     </label>
                 </div>
             </div>
-
             <div class="setting-item">
                 <div class="setting-label-group">
                     <strong>🎵 Nhạc nền (BGM)</strong>
@@ -16631,6 +16633,21 @@ function initSettingsUI() {
                     </label>
                 </div>
             </div>
+
+            <div class="setting-item">
+                <div class="setting-label-group">
+                    <strong>🎰 Nhạc Hakari (Jackpot)</strong>
+                    <small>Âm lượng bài nhạc khi Kinji Hakari trúng Jackpot</small>
+                </div>
+                <div class="setting-slider-wrap">
+                    <input id="setHakariVol" type="range" min="0" max="1" step="0.05" />
+                    <label class="setting-toggle">
+                        <input id="setHakariToggle" type="checkbox" />
+                        <span class="setting-slider-round"></span>
+                    </label>
+                </div>
+            </div>
+
 
             <div class="setting-item">
                 <div class="setting-label-group">
@@ -16708,7 +16725,10 @@ function initSettingsUI() {
     const sfxVol = document.getElementById("setSfxVol");
     const bgmToggle = document.getElementById("setBgmToggle");
     const bgmVol = document.getElementById("setBgmVol");
+    const hakariToggle = document.getElementById("setHakariToggle");
+    const hakariVol = document.getElementById("setHakariVol");
     const autoSkills = document.getElementById("setAutoSkills");
+
     const autoDash = document.getElementById("setAutoDash");
     const showDmg = document.getElementById("setShowDmg");
     const screenShake = document.getElementById("setScreenShake");
@@ -16717,7 +16737,10 @@ function initSettingsUI() {
     sfxVol.value = String(gameSettings.sfxVolume);
     bgmToggle.checked = gameSettings.bgmEnabled;
     bgmVol.value = String(gameSettings.bgmVolume);
+    hakariToggle.checked = gameSettings.hakariMusicEnabled;
+    hakariVol.value = String(gameSettings.hakariMusicVolume);
     autoSkills.checked = gameSettings.autoActiveSkills;
+
     autoDash.checked = gameSettings.autoDashOnDanger;
     showDmg.checked = gameSettings.showDamageText;
     screenShake.checked = gameSettings.screenShake;
@@ -16726,7 +16749,18 @@ function initSettingsUI() {
     sfxVol.oninput = () => { gameSettings.sfxVolume = Number(sfxVol.value); saveGameSettings(); };
     bgmToggle.onchange = () => { gameSettings.bgmEnabled = bgmToggle.checked; saveGameSettings(); };
     bgmVol.oninput = () => { gameSettings.bgmVolume = Number(bgmVol.value); saveGameSettings(); };
+    hakariToggle.onchange = () => {
+        gameSettings.hakariMusicEnabled = hakariToggle.checked;
+        hakariMusic.volume = hakariToggle.checked ? gameSettings.hakariMusicVolume : 0;
+        saveGameSettings();
+    };
+    hakariVol.oninput = () => {
+        gameSettings.hakariMusicVolume = Number(hakariVol.value);
+        if (gameSettings.hakariMusicEnabled) hakariMusic.volume = gameSettings.hakariMusicVolume;
+        saveGameSettings();
+    };
     autoSkills.onchange = () => { gameSettings.autoActiveSkills = autoSkills.checked; saveGameSettings(); };
+
     autoDash.onchange = () => { gameSettings.autoDashOnDanger = autoDash.checked; saveGameSettings(); };
     showDmg.onchange = () => { gameSettings.showDamageText = showDmg.checked; saveGameSettings(); };
     screenShake.onchange = () => { gameSettings.screenShake = screenShake.checked; saveGameSettings(); };
