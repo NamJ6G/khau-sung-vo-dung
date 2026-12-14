@@ -269,13 +269,27 @@ function playTone(freq, duration = 0.08, type = "sine", volume = 0.08, slide = 0
     osc.start();
     osc.stop(audioCtx.currentTime + duration);
 }
-
-
 function startBGM() {
     bgmStarted = true;
-    // Nhạc nền dịu nhẹ, êm tai (sóng sine + triangle ở quãng ấm)
-    const normalLead = [220, 261.63, 293.66, 329.63, 293.66, 261.63, 246.94, 196];
-    const normalBass = [110, 110, 146.83, 146.83, 130.81, 130.81, 98, 98];
+    // Bản phối 32 bước (Am - F - C - G) có giai điệu, hợp âm đệm và bass trầm
+    const normalLead = [
+        440.00, 0, 523.25, 493.88, 392.00, 0, 329.63, 0,
+        349.23, 0, 440.00, 392.00, 329.63, 0, 293.66, 0,
+        523.25, 0, 659.25, 587.33, 523.25, 0, 493.88, 0,
+        392.00, 0, 493.88, 587.33, 523.25, 493.88, 440.00, 0
+    ];
+    const normalBass = [
+        110.00, 0, 164.81, 0, 110.00, 0, 164.81, 0,
+        87.31,  0, 130.81, 0, 87.31,  0, 130.81, 0,
+        130.81, 0, 196.00, 0, 130.81, 0, 196.00, 0,
+        98.00,  0, 146.83, 0, 98.00,  0, 146.83, 0
+    ];
+    const normalPad = [
+        220.00, 0, 0, 0, 0, 0, 0, 0,
+        174.61, 0, 0, 0, 0, 0, 0, 0,
+        261.63, 0, 0, 0, 0, 0, 0, 0,
+        196.00, 0, 0, 0, 0, 0, 0, 0
+    ];
 
     // Nhạc Boss thường & Nhạc Sans (Megalovania chuẩn 4 ô nhịp D - C - B - Bb)
     const bossLead = [293.66, 293.66, 587.33, 440, 415.3, 392, 349.23, 293.66, 349.23, 392];
@@ -284,8 +298,8 @@ function startBGM() {
     const sansTail = [587.33, 0, 440, 0, 0, 415.3, 0, 392, 0, 349.23, 0, 293.66, 349.23, 392];
 
     bgmTimer = setInterval(() => {
-        if (!audioCtx || gamePaused) return;
-
+        if (!audioCtx || !gameRunning || gamePaused) return;
+        if (characterCombatState.hakariJackpotTimer > 0 || (characterCombatState.hakariSpinTimer > 0 && characterCombatState.hakariSpinIsJackpot)) return;
         if (sansBoss) {
             if ((sansBoss.introTimer || 0) > 0) return;
             const bar = Math.floor(bgmStep / 16) % 4;
@@ -310,16 +324,27 @@ function startBGM() {
             playTone(lead, 0.14, "triangle", 0.048, 0, "bgmBossLead", 0.08);
             playTone(bass, 0.16, "sine", 0.04, 0, "bgmBossBass", 0.08);
         } else {
-            const lead = normalLead[bgmStep % normalLead.length];
-            const bass = normalBass[bgmStep % normalBass.length];
-            playTone(lead, 0.19, "sine", 0.036, 0, "bgmNormLead", 0.1);
-            if (bgmStep % 2 === 0) {
-                playTone(bass, 0.22, "triangle", 0.022, 0, "bgmNormBass", 0.1);
+            const idx = bgmStep % normalLead.length;
+            const lead = normalLead[idx];
+            const bass = normalBass[idx];
+            const pad = normalPad[idx];
+
+            if (lead > 0) {
+                playTone(lead, 0.24, "triangle", 0.038, 0, "bgmNormLead", 0.08);
+            }
+            if (bass > 0) {
+                playTone(bass, 0.22, "sine", 0.045, 0, "bgmNormBass", 0.08);
+            }
+            if (pad > 0) {
+                playTone(pad, 0.95, "sine", 0.022, 0, "bgmNormPad1", 0.2);
+                playTone(pad * 1.5, 0.95, "triangle", 0.015, 0, "bgmNormPad2", 0.2);
+            }
+            if (idx % 4 === 2) {
+                playTone(130, 0.05, "sine", 0.018, -40, "bgmNormTick", 0.1);
             }
         }
         bgmStep++;
     }, 125);
-
 }
 
 const sfx = {
