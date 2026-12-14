@@ -413,14 +413,60 @@ const sfx = {
             playDirect(freq, 0.16, "triangle", 0.30, 0, d);
             playDirect(freq * 1.5, 0.11, "sine", 0.20, 0, d);
         });
-
         // 4. Tiếng khóa khung không gian trắng
         playDirect(980, 0.35, "sine", 0.28, -480, 0.95);
     },
+    glassBreak: () => {
+        ensureAudio();
+        if (!gameSettings.sfxEnabled || gameSettings.sfxVolume <= 0 || !audioCtx) return;
+        if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
 
+        const vol = gameSettings.sfxVolume;
+        const now = audioCtx.currentTime;
+        const duration = 0.65;
 
+        // 1. Tiếng va chạm & vỡ vụn tần số cao (white noise lọc highpass)
+        const bufferSize = Math.floor(audioCtx.sampleRate * duration);
+        const noiseBuffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+        const data = noiseBuffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+            data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (audioCtx.sampleRate * 0.14));
+        }
+
+        const noise = audioCtx.createBufferSource();
+        noise.buffer = noiseBuffer;
+        const filter = audioCtx.createBiquadFilter();
+        filter.type = "highpass";
+        filter.frequency.setValueAtTime(1800, now);
+
+        const gain = audioCtx.createGain();
+        gain.gain.setValueAtTime(0.55 * vol, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+        noise.connect(filter);
+        filter.connect(gain);
+        gain.connect(masterCompressor || audioCtx.destination);
+        noise.start(now);
+
+        // 2. Tiếng các mảnh thủy tinh leng keng rơi xuống
+        [2400, 3250, 4180, 5120, 6200].forEach((freq, idx) => {
+            const osc = audioCtx.createOscillator();
+            const shardGain = audioCtx.createGain();
+            osc.type = "triangle";
+            const t = now + idx * 0.045;
+            osc.frequency.setValueAtTime(freq, t);
+            osc.frequency.exponentialRampToValueAtTime(freq * 0.65, t + 0.18);
+            shardGain.gain.setValueAtTime(0.18 * vol, t);
+            shardGain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+            osc.connect(shardGain);
+            shardGain.connect(masterCompressor || audioCtx.destination);
+            osc.start(t);
+            osc.stop(t + 0.19);
+        });
+    },
 
     // Âm thanh chuyên biệt Long Thần Hủy Diệt - APOCALYPSE & Rồng Con
+
     dragonRoar: () => {
         playTone(92, 0.35, "sawtooth", 0.1, -38, "drgRoar1", 0.5);
         setTimeout(() => playTone(68, 0.45, "triangle", 0.11, -24, "drgRoar2", 0.5), 140);
@@ -6317,9 +6363,10 @@ function updatePlayer(dt) {
         if (characterCombatState.hakariDomainTimer <= 0 && characterCombatState.hakariJackpotTimer <= 0) {
             characterCombatState.hakariDomainTimer = 0;
             characterCombatState.hakariGlassBreakTimer = 0.75;
-            sfx.hit();
+            sfx.glassBreak();
             showToast("💥 Hết 90s! Lãnh địa Tọa Sát Bát Đồ vỡ tan!", "#ef4444");
         }
+
     }
     if (characterCombatState.hakariSpinTimer > 0) {
         characterCombatState.hakariSpinTimer -= dt;
@@ -6339,18 +6386,22 @@ function updatePlayer(dt) {
                 const dur = characterCombatState.hakariSpinRollCount <= 2 ? 40.0 : 20.0;
                 characterCombatState.hakariDomainTimer = 0;
                 characterCombatState.hakariJackpotTimer = dur;
+                if (activeStates.hakari_domain) {
+                    activeStates.hakari_domain.cooldown = 0;
+                }
                 const bonusHp = Math.round(player.maxHp * 2.0);
                 characterCombatState.hakariJackpotBonusHp = bonusHp;
                 player.maxHp += bonusHp;
                 player.hp = player.maxHp;
                 hakariMusic.volume = 0.35;
-                showToast(`🎰 JACKPOT! Bất tử hồi 100 HP/s & Vô hạn NL trong ${dur}s!`, "#22c55e");
-
+                showToast(`🎰 JACKPOT! Hồi ngay Tọa Sát Bát Đồ, bất tử 100 HP/s & Vô hạn NL trong ${dur}s!`, "#22c55e");
             } else if (characterCombatState.hakariRollCount >= 3) {
+
                 characterCombatState.hakariDomainTimer = 0;
                 characterCombatState.hakariGlassBreakTimer = 0.75;
-                sfx.hit();
+                sfx.glassBreak();
                 showToast("💥 Trượt cả 3 lần quay! Lãnh địa vỡ tan!", "#ef4444");
+
             } else {
                 showToast(`🎲 Trượt lần ${characterCombatState.hakariRollCount}/3! Dùng tiếp 3 chiêu để quay!`, "#facc15");
             }
@@ -7566,7 +7617,24 @@ function updateBullets(dt) {
                 if (b.freeze) e.slowTimer = 2.5;
                 const hitAng = Math.atan2(b.y - e.y, b.x - e.x);
                 applyDamageToEnemy(e, b.damage, b.poison, hitAng);
+                if (isOnline && !isRoomHost) {
+                    e.hp -= b.damage;
+                    addFloatingText(e.x, e.y - 8, `-${Math.round(b.damage * 100) / 100}`, "#ffd166");
+                    if (e.hp <= 0) {
+                        e.dead = true;
+                        e.pendingKillAt = performance.now();
+                        killCombo += 1;
+                        killComboTimer = 4.5;
+                        bestKillCombo = Math.max(bestKillCombo, killCombo);
+                        if (killCombo === 5 || killCombo === 10 || (killCombo >= 15 && killCombo % 5 === 0)) {
+                            sfx.combo(killCombo);
+                            addFloatingText(player.x, player.y - 34, `🔥 CHUỖI ${killCombo}!`, "#ffbe0b");
+                        }
+                    }
+                }
+
                 if (b.isCloneBullet && getEffectiveSkillLevel("vampire") > 0) {
+
                     const heal = Math.max(0.5, Math.round(b.damage * 0.05 * 10) / 10);
                     player.hp = Math.min(player.maxHp, player.hp + heal);
                 }
@@ -13712,12 +13780,13 @@ function updateOnlineSync(dt) {
 })),
 
             chests,
-            groundCoins: groundCoins.slice(0, 120).map((c) => ({
+            groundCoins: groundCoins.slice(0, 250).map((c) => ({
                 id: c.id || (c.id = Math.random()),
                 x: Math.round(c.x),
                 y: Math.round(c.y),
                 value: c.value || 1
             })),
+
             witchMarks: witchMarks.slice(0, 40),
             enemyMeteors: enemyMeteors.slice(0, 40),
             fortressTurrets,
@@ -14181,11 +14250,14 @@ if (socket) {
         if (typeof worldData.time === "number") {
             elapsedTime = worldData.time;
         }
-
+        const nowMs = performance.now();
         const oldEnemyMap = new Map(enemies.map((e) => [e.id, e]));
         enemies.length = 0;
         (worldData.enemies || []).forEach((e) => {
             const old = oldEnemyMap.get(e.id);
+            if (old && old.dead && nowMs - (old.pendingKillAt || 0) < 350) {
+                return;
+            }
             if (old) {
                 e.targetX = e.x;
                 e.targetY = e.y;
