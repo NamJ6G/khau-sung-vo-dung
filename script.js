@@ -1303,12 +1303,26 @@ const characterCombatState = {
     hakariRollCount: 0,
     hakariGlassBreakTimer: 0
 };
-
-
 const engineerTurrets = [];
 const hakariMusic = new Audio("hakari.mp3");
+hakariMusic.preload = "auto";
 hakariMusic.loop = true;
 
+let hakariAudioUnlocked = false;
+function unlockHakariAudio() {
+    if (hakariAudioUnlocked) return;
+    hakariAudioUnlocked = true;
+    hakariMusic.muted = true;
+    hakariMusic.play().then(() => {
+        hakariMusic.pause();
+        hakariMusic.currentTime = 0;
+        hakariMusic.muted = false;
+    }).catch(() => {
+        hakariAudioUnlocked = false;
+    });
+}
+window.addEventListener("pointerdown", unlockHakariAudio, { passive: true });
+window.addEventListener("keydown", unlockHakariAudio, { passive: true });
 
 function saveCharacterProgress() {
     try {
