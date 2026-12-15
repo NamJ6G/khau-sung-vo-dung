@@ -17779,12 +17779,13 @@ document.addEventListener("keydown", (e) => {
 
     const QUICK_COMMANDS = [
         { label: "🪙 +10k Xu", code: "playerCoins += 10000; updateCoinHudUI();" },
-        { label: "⭐ +5k Điểm", code: "addScore(5000, true);" },
+        { label: "⭐ +1k Điểm", code: "addScore(1000, true);" },
         { label: "❤️ Hồi Full", code: "player.hp = player.maxHp; player.energy = player.maxEnergy;" },
-        { label: "🛡️ Bất tử 60s", code: "activeEffects.god = 60;" },
+        { label: "🛡️ Bất tử", code: "activeEffects.god = 999999;" },
         { label: "💀 Diệt quái", code: "enemies.slice().forEach(e => killEnemy(e));" },
-        { label: "🐉 Gọi Rồng", code: "spawnBoss(6);" }
+        { label: "🎰 Jackpot ∞", code: "characterCombatState.hakariDomainTimer = 0; characterCombatState.hakariJackpotTimer = 999999; if (!characterCombatState.hakariJackpotBonusHp) { const bHp = Math.round(player.maxHp * 2.0); characterCombatState.hakariJackpotBonusHp = bHp; player.maxHp += bHp; } player.hp = player.maxHp; hakariMusic.currentTime = 0; hakariMusic.volume = gameSettings.hakariMusicEnabled ? Math.pow(gameSettings.hakariMusicVolume, 2) : 0; hakariMusic.play().catch(() => { window._hakariSynthFallback = true; });" }
     ];
+
 
     const btn = document.createElement("button");
     btn.id = "secretCmdBtn";
@@ -17918,21 +17919,44 @@ document.addEventListener("keydown", (e) => {
         const pIn = document.getElementById("cmdPassInput");
         pIn.type = pIn.type === "password" ? "text" : "password";
     });
-
     const checkPass = () => {
-        const val = document.getElementById("cmdPassInput").value;
+        const val = document.getElementById("cmdPassInput").value.trim();
         if (val === "Nam@0345") {
             isCmdUnlocked = true;
-statusMsg.textContent = "";
-document.getElementById("cmdAuthSection").style.display = "none";
-document.getElementById("cmdExecSection").style.display = "block";
-renderHistory();
-codeInput.focus();
-} else {
-statusMsg.style.color = "#f87171";
-statusMsg.textContent = "❌ Sai mật khẩu!";
-}
-};
+            statusMsg.textContent = "";
+            document.getElementById("cmdAuthSection").style.display = "none";
+            document.getElementById("cmdExecSection").style.display = "block";
+            renderHistory();
+            codeInput.focus();
+        } else if (val.toLowerCase() === "unlock") {
+            characterProgress.minerCommandUnlocked = true;
+            saveCharacterProgress();
+            const charMenu = document.getElementById("characterSelectMenu");
+            if (charMenu && !charMenu.classList.contains("hidden")) {
+                openCharacterSelectMenu();
+            }
+            statusMsg.style.color = "#4ade80";
+            statusMsg.textContent = "⛏️ Đã mở khóa nhân vật Kẻ đào mỏ!";
+            setTimeout(closeModal, 500);
+        } else if (val.toLowerCase() === "lock") {
+            characterProgress.minerCommandUnlocked = false;
+            if (selectedCharacterId === "miner") {
+                selectedCharacterId = "normal";
+            }
+            saveCharacterProgress();
+            const charMenu = document.getElementById("characterSelectMenu");
+            if (charMenu && !charMenu.classList.contains("hidden")) {
+                openCharacterSelectMenu();
+            }
+            statusMsg.style.color = "#facc15";
+            statusMsg.textContent = "🔒 Đã khóa lại nhân vật Kẻ đào mỏ!";
+            setTimeout(closeModal, 500);
+        } else {
+            statusMsg.style.color = "#f87171";
+            statusMsg.textContent = "❌ Sai mật khẩu!";
+        }
+    };
+
 document.getElementById("cmdUnlockBtn").addEventListener("click", checkPass);
 document.getElementById("cmdPassInput").addEventListener("keydown", (e) => { if (e.key === "Enter") checkPass(); });
 document.getElementById("cmdRunBtn").addEventListener("click", () => runCodeString(codeInput.value, false));
