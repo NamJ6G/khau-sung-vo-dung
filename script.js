@@ -2981,14 +2981,10 @@ function useActive(id) {
 
     } else if (id === "hollow_purple") {
         if (characterCombatState.purpleChargeTimer > 0) return;
-        characterCombatState.purpleChargeTimer = 5.0;
+        characterCombatState.purpleChargeTimer = 3.0;
         st.maxCooldown = 30;
         st.cooldown = 30;
-        addFloatingText(player.x, player.y - 34, "🟣 ĐANG TỤ LỰC HƯ THỨC TỬ (5s)...", "#c084fc");
     }
-
-
-
     sfx.skill();
 
 
@@ -4985,21 +4981,24 @@ function triggerSansAttackPattern() {
         showToast("💙 ĐẬP TƯỜNG 4 HƯỚNG LIÊN HOÀN!", "#3b82f6");
         return;
     } else if (pat === "blaster_wheel") {
-        // 3. Vòng tròn 12 Gaster Blaster bắn xoay liên tục quanh tâm
+        // 3. Vòng xoay Gaster Blaster 3 vòng (36 khẩu) cảnh báo nối đuôi theo thứ tự
         sfx.sansLaser();
         const dist = Math.max(halfW, halfH) + 55;
-        for (let k = 0; k < 12; k++) {
+        for (let k = 0; k < 36; k++) {
             const ang = (Math.PI * 2 * k) / 12;
             const bx = cx + Math.cos(ang) * dist;
             const by = cy + Math.sin(ang) * dist;
             sansBoss.lasers.push({
                 x1: bx, y1: by, x2: cx - Math.cos(ang) * dist, y2: cy - Math.sin(ang) * dist,
-                warnTimer: 0.45 + k * 0.14, fireTimer: 0.32, width: 24,
+                appearDelay: k * 0.12,
+                warnTimer: 0.5, fireTimer: 0.26, width: 24,
                 blasterX: bx, blasterY: by, blasterAngle: ang + Math.PI
             });
         }
-        showToast("🌀 VÒNG XOAY GASTER BLASTER: Chạy vòng tròn theo tia!", "#38bdf8");
+        sansBoss.attackTimer = 5.2;
+        showToast("🌀 VÒNG XOAY GASTER BLASTER (3 VÒNG): Chạy vòng tròn theo tia!", "#38bdf8");
         return;
+
     } else if (pat === "menu_bones") {
         // 4. Xương thanh HUD / Menu bò sát mép trên & mép dưới đấu trường
         for (let i = 0; i < 12; i++) {
@@ -6173,6 +6172,7 @@ function updateDragonEntities(dt) {
 function updateSansBoss(dt) {
     if (!sansBoss || !sansArena) return;
     if (isOnline && !isRoomHost) return;
+    if (activeEffects.timestop > 0) return;
 
     // Giai đoạn mở đầu: Màn hình tối đen, Sans đứng giữa màn hình nói thoại, nói xong mới về vị trí
 
@@ -6267,11 +6267,16 @@ function updateSansBoss(dt) {
             sansBoss.moveDir = 1;
         }
     }
-
     if (sansBoss.bluePullTimer > 0) {
         sansBoss.bluePullTimer -= dt;
-        player.x += sansBoss.bluePullDirX * 360 * dt;
-        player.y += sansBoss.bluePullDirY * 360 * dt;
+        const jumpingAway =
+            (sansBoss.bluePullDirY > 0 && (keys["KeyW"] || keys["ArrowUp"])) ||
+            (sansBoss.bluePullDirY < 0 && (keys["KeyS"] || keys["ArrowDown"])) ||
+            (sansBoss.bluePullDirX > 0 && (keys["KeyA"] || keys["ArrowLeft"])) ||
+            (sansBoss.bluePullDirX < 0 && (keys["KeyD"] || keys["ArrowRight"]));
+        const pullSpd = jumpingAway ? 0 : 155;
+        player.x += sansBoss.bluePullDirX * pullSpd * dt;
+        player.y += sansBoss.bluePullDirY * pullSpd * dt;
         const hitWall =
             (sansBoss.bluePullDirX > 0 && player.x >= cx + halfW - player.radius - 4) ||
             (sansBoss.bluePullDirX < 0 && player.x <= cx - halfW + player.radius + 4) ||
@@ -6279,7 +6284,6 @@ function updateSansBoss(dt) {
             (sansBoss.bluePullDirY < 0 && player.y <= cy - halfH + player.radius + 4);
         if (hitWall && !sansBoss.slamDamageDone && player.alive) {
             sansBoss.slamDamageDone = true;
-            damagePlayer(40);
             if (sansBoss.multiSlamQueue) {
                 for (let s = -3; s <= 3; s++) {
                     const bx = sansBoss.bluePullDirX !== 0 ? cx + sansBoss.bluePullDirX * (halfW - 14) : cx + s * 80;
@@ -6293,7 +6297,7 @@ function updateSansBoss(dt) {
                 const nextDir = sansBoss.multiSlamQueue.shift();
                 sansBoss.bluePullDirX = nextDir.x;
                 sansBoss.bluePullDirY = nextDir.y;
-                sansBoss.bluePullTimer = 0.55;
+                sansBoss.bluePullTimer = 0.65;
                 sansBoss.slamDamageDone = false;
             } else {
                 sansBoss.multiSlamQueue = null;
@@ -6301,8 +6305,6 @@ function updateSansBoss(dt) {
             }
         }
     }
-
-
     if (sansBoss.spiralTimer > 0) {
         sansBoss.spiralTimer -= dt;
         sansBoss.spiralAngle += 1.65 * dt;
@@ -6325,9 +6327,12 @@ function updateSansBoss(dt) {
             }
         }
     }
-
     for (let i = sansBoss.lasers.length - 1; i >= 0; i--) {
         const l = sansBoss.lasers[i];
+        if ((l.appearDelay || 0) > 0) {
+            l.appearDelay -= dt;
+            continue;
+        }
         if (l.warnTimer > 0) {
             l.warnTimer -= dt;
         } else {
@@ -6825,12 +6830,12 @@ function updatePlayer(dt) {
             addFloatingText(player.x, player.y - 28, "🥷 PHÂN THÂN NINJA!", "#818cf8");
         }
     }
-
-    // Gojo: tụ lực Hư Thức Tử 5 giây -> bắn cầu tím khổng lồ
+    // Gojo: tụ lực Hư Thức Tử 3 giây -> bắn cầu tím khổng lồ
     if (characterCombatState.purpleChargeTimer > 0) {
         characterCombatState.purpleChargeTimer -= dt;
         if (characterCombatState.purpleChargeTimer <= 0) {
             characterCombatState.purpleChargeTimer = 0;
+
             const ang = player.angle;
             sfx.dragonCataclysm();
             hollowPurples.push({
@@ -11567,11 +11572,12 @@ function drawDetailedSans() {
         ctx.fillText(line, bx + 10, ly);
         ctx.restore();
     }
-
     // 1. Tia Laser & Đầu Rồng Gaster Blaster
 
     for (const l of sansBoss.lasers) {
+        if ((l.appearDelay || 0) > 0) continue;
         ctx.save();
+
         if (l.warnTimer > 0) {
             ctx.strokeStyle = "rgba(239, 68, 68, 0.75)";
             ctx.lineWidth = 3;
@@ -12246,23 +12252,73 @@ function drawWorld() {
         ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2; ctx.stroke();
         ctx.restore();
     }
-
-    // Vẽ tụ lực & quả cầu Hư Thức Tử (Gojo)
+    // Vẽ tụ lực & quả cầu Hư Thức Tử (Gojo): 2 cục Xanh & Đỏ hội tụ sau lưng -> cục Tím to dần
     if (characterCombatState.purpleChargeTimer > 0) {
-        const prog = 1 - characterCombatState.purpleChargeTimer / 5.0;
-        const cx = player.x + Math.cos(player.angle) * 28;
-        const cy = player.y + Math.sin(player.angle) * 28;
+        const prog = Math.min(1, Math.max(0, 1 - characterCombatState.purpleChargeTimer / 3.0));
+        const backX = player.x - Math.cos(player.angle) * 34;
+        const backY = player.y - Math.sin(player.angle) * 34;
+        const perpX = -Math.sin(player.angle);
+        const perpY = Math.cos(player.angle);
+
         ctx.save();
-        ctx.beginPath();
-        ctx.arc(cx, cy, 8 + prog * 24, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(168, 85, 247, 0.55)";
-        ctx.fill();
-        ctx.strokeStyle = "#f0abfc";
-        ctx.lineWidth = 2.5;
-        ctx.stroke();
+        if (prog < 0.55) {
+            // Giai đoạn 1 (0 -> 1.65s): 2 quả cầu Xanh (Thương) & Đỏ (Hách) tiến lại chạm nhau phía sau lưng
+            const mergeRatio = prog / 0.55;
+            const sep = 46 * (1 - mergeRatio);
+            const orbR = 11 + mergeRatio * 5;
+
+            const blueX = backX + perpX * sep;
+            const blueY = backY + perpY * sep;
+            const redX = backX - perpX * sep;
+            const redY = backY - perpY * sep;
+
+            // Quả cầu Xanh Dương (Thương)
+            ctx.shadowColor = "#38bdf8";
+            ctx.shadowBlur = 18;
+            ctx.fillStyle = "#0ea5e9";
+            ctx.beginPath();
+            ctx.arc(blueX, blueY, orbR, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = "#e0f2fe";
+            ctx.beginPath();
+            ctx.arc(blueX, blueY, orbR * 0.45, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Quả cầu Đỏ (Hách)
+            ctx.shadowColor = "#ef4444";
+            ctx.shadowBlur = 18;
+            ctx.fillStyle = "#dc2626";
+            ctx.beginPath();
+            ctx.arc(redX, redY, orbR, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = "#fee2e2";
+            ctx.beginPath();
+            ctx.arc(redX, redY, orbR * 0.45, 0, Math.PI * 2);
+            ctx.fill();
+        } else {
+            // Giai đoạn 2 (1.65s -> 3.0s): Nhập thành quả cầu Tím khổng lồ to dần trước khi bắn
+            const growRatio = (prog - 0.55) / 0.45;
+            const purpleR = 16 + growRatio * 34;
+
+            ctx.shadowColor = "#c084fc";
+            ctx.shadowBlur = 26;
+            const pGrad = ctx.createRadialGradient(backX, backY, 4, backX, backY, purpleR);
+            pGrad.addColorStop(0, "#ffffff");
+            pGrad.addColorStop(0.35, "#e879f9");
+            pGrad.addColorStop(0.75, "#7e22ce");
+            pGrad.addColorStop(1, "rgba(88, 28, 135, 0.2)");
+
+            ctx.fillStyle = pGrad;
+            ctx.beginPath();
+            ctx.arc(backX, backY, purpleR, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.strokeStyle = "#f0abfc";
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+        }
         ctx.restore();
     }
-
     for (const hpOrb of hollowPurples) {
         ctx.save();
         ctx.translate(hpOrb.x, hpOrb.y);
