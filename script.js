@@ -4930,15 +4930,17 @@ function applyDamageToSans(damage, canDodge = false) {
     }
 
 }
-
-
 function triggerSansAttackPattern() {
     if (!sansBoss || !sansArena) return;
     const isTired = sansBoss.hp <= sansBoss.maxHp * 0.25;
     const patterns = isTired
-        ? ["final_combo", "blaster_circle", "platforming_bones", "bone_pillars", "blue_bones"]
+        ? ["blaster_wheel", "multi_slam", "bone_wave", "menu_bones", "final_combo"]
         : [
             "opening_slam",
+            "bone_wave",
+            "multi_slam",
+            "menu_bones",
+            "blaster_wheel",
             "platforming_bones",
             "bone_pillars",
             "blue_bones",
@@ -4954,6 +4956,62 @@ function triggerSansAttackPattern() {
     sansBoss.patternIndex += 1;
 
     const { cx, cy, halfW, halfH } = sansArena;
+
+    if (pat === "bone_wave") {
+        // 1. Sóng xương uốn lượn hình sin trên & dưới
+        for (let i = 0; i < 14; i++) {
+            const waveY = Math.sin(i * 0.65) * 62;
+            const sx = cx - halfW - 30 - i * 44;
+            enemyBullets.push(
+                { x: sx, y: cy - 85 + waveY, vx: 235, vy: 0, radius: 9, damage: 40, life: 5.5, color: "#ffffff", isBone: true, isKarma: true },
+                { x: sx, y: cy + 85 + waveY, vx: 235, vy: 0, radius: 9, damage: 40, life: 5.5, color: "#ffffff", isBone: true, isKarma: true }
+            );
+        }
+        showToast("🌊 SÓNG XƯƠNG UỐN LƯỢN: Luồn lách theo nhịp sóng!", "#f8fafc");
+        return;
+    } else if (pat === "multi_slam") {
+        // 2. Đập tường liên hoàn 4 hướng kèm gai xương trồi lên tại tường đập
+        sansBoss.multiSlamQueue = [
+            { x: 0, y: 1 },
+            { x: 1, y: 0 },
+            { x: 0, y: -1 },
+            { x: -1, y: 0 }
+        ];
+        sansBoss.soulMode = "blue";
+        sansBoss.bluePullTimer = 0.55;
+        sansBoss.slamDamageDone = false;
+        sansBoss.bluePullDirX = 0;
+        sansBoss.bluePullDirY = 1;
+        showToast("💙 ĐẬP TƯỜNG 4 HƯỚNG LIÊN HOÀN!", "#3b82f6");
+        return;
+    } else if (pat === "blaster_wheel") {
+        // 3. Vòng tròn 12 Gaster Blaster bắn xoay liên tục quanh tâm
+        sfx.sansLaser();
+        const dist = Math.max(halfW, halfH) + 55;
+        for (let k = 0; k < 12; k++) {
+            const ang = (Math.PI * 2 * k) / 12;
+            const bx = cx + Math.cos(ang) * dist;
+            const by = cy + Math.sin(ang) * dist;
+            sansBoss.lasers.push({
+                x1: bx, y1: by, x2: cx - Math.cos(ang) * dist, y2: cy - Math.sin(ang) * dist,
+                warnTimer: 0.45 + k * 0.14, fireTimer: 0.32, width: 24,
+                blasterX: bx, blasterY: by, blasterAngle: ang + Math.PI
+            });
+        }
+        showToast("🌀 VÒNG XOAY GASTER BLASTER: Chạy vòng tròn theo tia!", "#38bdf8");
+        return;
+    } else if (pat === "menu_bones") {
+        // 4. Xương thanh HUD / Menu bò sát mép trên & mép dưới đấu trường
+        for (let i = 0; i < 12; i++) {
+            const offset = i * 52;
+            enemyBullets.push(
+                { x: cx - halfW - 20 - offset, y: cy - halfH + 14, vx: 260, vy: 0, radius: 10, damage: 40, life: 4.5, color: "#facc15", isBone: true, isKarma: true },
+                { x: cx + halfW + 20 + offset, y: cy + halfH - 14, vx: -260, vy: 0, radius: 10, damage: 40, life: 4.5, color: "#facc15", isBone: true, isKarma: true }
+            );
+        }
+        showToast("⚠️ XƯƠNG MENU HUD: Tránh xa mép trên & dưới khung!", "#facc15");
+        return;
+    }
 
     if (pat === "opening_slam") {
         // Đòn mở đầu kinh điển: Đập xuống -> Cột xương trồi lên -> 2 Gaster Blaster bắn chéo
@@ -6221,12 +6279,29 @@ function updateSansBoss(dt) {
             (sansBoss.bluePullDirY < 0 && player.y <= cy - halfH + player.radius + 4);
         if (hitWall && !sansBoss.slamDamageDone && player.alive) {
             sansBoss.slamDamageDone = true;
-            damagePlayer(20);
+            damagePlayer(40);
+            if (sansBoss.multiSlamQueue) {
+                for (let s = -3; s <= 3; s++) {
+                    const bx = sansBoss.bluePullDirX !== 0 ? cx + sansBoss.bluePullDirX * (halfW - 14) : cx + s * 80;
+                    const by = sansBoss.bluePullDirY !== 0 ? cy + sansBoss.bluePullDirY * (halfH - 14) : cy + s * 55;
+                    enemyBullets.push({ x: bx, y: by, vx: -sansBoss.bluePullDirX * 140, vy: -sansBoss.bluePullDirY * 140, radius: 9, damage: 40, life: 0.7, color: "#ffffff", isBone: true, isKarma: true });
+                }
+            }
         }
         if (sansBoss.bluePullTimer <= 0) {
-            sansBoss.soulMode = "red";
+            if (sansBoss.multiSlamQueue && sansBoss.multiSlamQueue.length > 0) {
+                const nextDir = sansBoss.multiSlamQueue.shift();
+                sansBoss.bluePullDirX = nextDir.x;
+                sansBoss.bluePullDirY = nextDir.y;
+                sansBoss.bluePullTimer = 0.55;
+                sansBoss.slamDamageDone = false;
+            } else {
+                sansBoss.multiSlamQueue = null;
+                sansBoss.soulMode = "red";
+            }
         }
     }
+
 
     if (sansBoss.spiralTimer > 0) {
         sansBoss.spiralTimer -= dt;
@@ -6260,7 +6335,7 @@ function updateSansBoss(dt) {
             if (player.alive) {
                 const d = distanceToSegment(player.x, player.y, l.x1, l.y1, l.x2, l.y2);
                 if (d <= l.width * 0.5 + player.radius) {
-                    damagePlayer(20);
+                    damagePlayer(40);
                 }
             }
 
@@ -6269,6 +6344,7 @@ function updateSansBoss(dt) {
             }
         }
     }
+
 
     if (sansBoss.outroStarted) {
         sansBoss.outroTimer -= dt;
