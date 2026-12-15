@@ -303,11 +303,6 @@ function updateCustomBossMusic() {
         return;
     }
 
-    if (characterCombatState.hakariJackpotTimer > 0 || (characterCombatState.hakariSpinTimer > 0 && characterCombatState.hakariSpinIsJackpot)) {
-        stopAllCustomBossMusic();
-        return;
-    }
-
     const vol = Math.min(1, Math.max(0, gameSettings.bgmVolume));
     let desiredTrack = null;
 
@@ -332,8 +327,7 @@ function updateCustomBossMusic() {
             currentCustomTrack = desiredTrack;
             sansAudio.currentTime = desiredTrack === "sans_drop" ? SANS_LOOP_START : 0;
         }
-        const isLastLineSilence = sansBoss && (sansBoss.introTimer || 0) > 0 && (sansBoss.introTimer || 0) <= 3.6;
-        if (isLastLineSilence || (sansBoss && sansBoss.outroStarted)) {
+        if (sansBoss && sansBoss.outroStarted) {
             if (!sansAudio.paused) sansAudio.pause();
             return;
         }
