@@ -3917,10 +3917,10 @@ const dist = (Math.max(canvas.width, canvas.height) / zoom) * 0.65 + 90;
         mother_slime: { hp: 50, speed: 110, radius: 24, color: "#22c55e", points: 3, damage: 20 },
         fallen_angel: { hp: 10, speed: 100, radius: 16, color: "#facc15", points: 2, damage: 0 }
     };
-
     const cfg = configs[type] || configs.normal;
     const endlessSteps = score > 20000 ? Math.floor((score - 20000) / 1000) : 0;
     const endlessMult = Math.pow(1.5, endlessSteps);
+    const endlessSpeedMult = Math.min(1.75, 1 + endlessSteps * 0.06);
     const scaleSteps = Math.floor(score / 3000);
     const bonusHpByScore = type === "curse" ? 0 : scaleSteps * 10;
     const bonusDmgByScore = cfg.damage > 0 ? scaleSteps * 10 : 0;
@@ -3932,7 +3932,7 @@ const dist = (Math.max(canvas.width, canvas.height) / zoom) * 0.65 + 90;
         y,
         hp: finalHp,
         maxHp: finalHp,
-        speed: cfg.speed * offlineSpdMult * endlessMult,
+        speed: cfg.speed * offlineSpdMult * endlessSpeedMult,
         radius: cfg.radius,
         color: cfg.color,
         points: cfg.points,
@@ -4632,13 +4632,11 @@ function spawnBoss(tier) {
     };
 
     bosses.push(newBoss);
-
-    if (tier === 6) {
+    if (tier === 4 || tier === 6) {
         enemies.length = 0;
         spiderWebs.length = 0;
         spiderEggs.length = 0;
     }
-
     if (tier === 7) {
         spawnKingSummonedBosses(newBoss);
     }
