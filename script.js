@@ -4681,9 +4681,10 @@ function applyDamageToBoss(boss, damage) {
             sfx.dragonDeath();
             screenShakeTimer = 2.2;
             screenShakeIntensity = 12;
-            dragonDeathCutscene = { x: boss.x, y: boss.y, timer: 0, duration: 2.3 };
+            dragonDeathCutscene = { x: boss.x, y: boss.y, timer: 0, duration: 2.3, isGate30kBoss: Boolean(boss.isGate30kBoss) };
             return;
         }
+
 
         if (boss.tier === 4) {
             fortressTurrets.length = 0;
@@ -4909,9 +4910,11 @@ function applyDamageToSans(damage, canDodge = false) {
             startY: sansBoss.y,
             crackStep: 0,
             shards: [],
-            shattered: false
+            shattered: false,
+            isGate30kBoss: Boolean(sansBoss.isGate30kBoss)
         };
         sansBoss = null;
+
         sansArena = null;
     }
 
@@ -9443,30 +9446,31 @@ function updateSpawning(dt) {
     if (spawnTimer < spawnInterval) return;
     spawnTimer = 0;
 
-    // Tỷ lệ quái tự do (đã xóa giới hạn quái đặc biệt không bao giờ nhiều hơn quái thường)
+    // Tỷ lệ quái tự do: giảm dần & ngừng sinh quái đầu game ở mốc cao để nhường chỗ cho quái cuối game
     const highTierFactor = Math.min(0.65, score / 4000);
-    const normalWeight = Math.max(35, 100 - highTierFactor * 100);
-    const weights = new Array();
-    weights.push({ type: "normal", w: normalWeight });
+    const weights = [];
+    if (score <= 15000) {
+        const normalWeight = Math.max(15, 100 - highTierFactor * 100);
+        weights.push({ type: "normal", w: normalWeight });
+    }
 
-    const addPool = (type, minScore, maxW) => {
-        if (score >= minScore) {
+    const addPool = (type, minScore, maxW, maxScore = Infinity) => {
+        if (score >= minScore && score <= maxScore) {
             const w = maxW * (0.5 + highTierFactor);
             weights.push({ type: type, w: w });
         }
     };
 
-
-    addPool("gunner", 20, 26);
-    addPool("reaper", 60, 22);
-    addPool("tanker", 150, 18);
-    addPool("doctor", 300, 18);
-    addPool("slime", 400, 22);
-    addPool("witch", 550, 18);
-    addPool("cowboy", 750, 20);
-    addPool("bishop", 1000, 16);
-    addPool("knight", 1200, 18);
-    addPool("ghost", 1400, 18);
+    addPool("gunner", 20, 26, 16000);
+    addPool("reaper", 60, 22, 18000);
+    addPool("tanker", 150, 18, 18000);
+    addPool("doctor", 300, 18, 20000);
+    addPool("slime", 400, 22, 20000);
+    addPool("witch", 550, 18, 22000);
+    addPool("cowboy", 750, 20, 22000);
+    addPool("bishop", 1000, 16, 23000);
+    addPool("knight", 1200, 18, 24000);
+    addPool("ghost", 1400, 18, 24000);
     addPool("coin_thief", 1500, 16);
     addPool("chaos_jester", 1500, 16);
     addPool("summoner", 1700, 16);
@@ -9477,15 +9481,15 @@ function updateSpawning(dt) {
     addPool("def_tower", 3100, 10);
     addPool("wolf", 3500, 18);
     addPool("absorb_tower", 3800, 12);
-    addPool("suicide_bomber", 6000, 16);
-    addPool("frost_wisp", 7000, 16);
-    addPool("mother_slime", 8000, 16);
-    addPool("web_weaver", 9000, 15);
-    addPool("fallen_angel", 25000, 14);
+    addPool("suicide_bomber", 6000, 18);
+    addPool("frost_wisp", 7000, 18);
+    addPool("mother_slime", 8000, 24);
+    addPool("web_weaver", 9000, 18);
+    addPool("soul_linker", 21000, 24);
+    addPool("mirror_enemy", 22000, 24);
+    addPool("fallen_angel", 25000, 28);
+    addPool("chrono_mage", 25000, 28);
 
-    addPool("soul_linker", 21000, 12);
-    addPool("mirror_enemy", 22000, 13);
-    addPool("chrono_mage", 25000, 12);
 
     let totalW = 0;
 
@@ -13485,16 +13489,18 @@ function update(dt) {
             sfx.bossSpawn();
         }
         if (dragonDeathCutscene.timer >= dragonDeathCutscene.duration) {
+            const fromGate = Boolean(dragonDeathCutscene.isGate30kBoss);
             dragonDeathCutscene = null;
-            addScore(5000, true);
-            if (bossSpawned.gate_30000) {
+            if (fromGate) {
                 checkGate30kVictory();
             } else {
+                addScore(5000, true);
                 openBossRewardSelection();
                 showToast("🐉 ĐÃ HẠ LONG THẦN! Tiến tới mốc 30.000 điểm để mở Cánh Cổng Cuối!", "#facc15");
             }
         }
         return;
+
 
     }
     if (sansDeathCutscene) {
@@ -13550,16 +13556,18 @@ function update(dt) {
 
         // Kết thúc hoạt cảnh ở 5.8s sau khi màn hình đã sáng lại hoàn toàn
         if (t >= 5.8) {
+            const fromGate = Boolean(sansDeathCutscene.isGate30kBoss);
             sansDeathCutscene = null;
-            spawnChest(player.x + 35, player.y, 3);
-            if (bossSpawned.gate_30000) {
+            if (fromGate) {
                 checkGate30kVictory();
             } else {
+                spawnChest(player.x + 35, player.y, 3);
                 openBossRewardSelection();
                 showToast("ĐÃ ĐÁNH BẠI SANS! NHẬN THƯỞNG TRANG BỊ!", "#facc15");
             }
         }
         return;
+
     }
 
     // Cứ mỗi 90 giây xuất hiện 1 bảng rèn luyện
@@ -15969,43 +15977,176 @@ function renderCodexPreviewCanvas(canvasEl, item) {
     }
 
     if (item.id === "boss8") {
+        // Vũ Khí Cổ Đại: 2 cặp cánh năng lượng + song pháo tay + thân giáp trắng đồng + lõi năng lượng phát sáng
+        [-1, 1].forEach((side) => {
+            c.save();
+            c.scale(1, side);
+            c.fillStyle = "rgba(56, 189, 248, 0.45)";
+            c.beginPath();
+            c.moveTo(-6, 8);
+            c.lineTo(-22, 32);
+            c.lineTo(-10, 26);
+            c.lineTo(-16, 40);
+            c.lineTo(-2, 20);
+            c.closePath();
+            c.fill();
+
+            c.fillStyle = "#f8fafc";
+            c.strokeStyle = "#b45309";
+            c.lineWidth = 1.5;
+            c.beginPath();
+            c.moveTo(-5, 6);
+            c.lineTo(-16, 25);
+            c.lineTo(-6, 21);
+            c.closePath();
+            c.fill();
+            c.stroke();
+            c.restore();
+        });
+
+        // Hai cánh tay pháo
+        [-1, 1].forEach((side) => {
+            c.save();
+            c.translate(4, side * 16);
+            c.fillStyle = "#e2e8f0";
+            c.strokeStyle = "#92400e";
+            c.lineWidth = 1.5;
+            c.beginPath();
+            c.roundRect(-4, -4.5, 22, 9, 3);
+            c.fill();
+            c.stroke();
+            c.fillStyle = "#38bdf8";
+            c.fillRect(14, -3, 4, 6);
+            c.restore();
+        });
+
+        // Thân giáp ngực
         c.fillStyle = "#ffffff";
         c.strokeStyle = "#92400e";
-        c.lineWidth = 2.5;
+        c.lineWidth = 2;
         c.beginPath();
-        c.roundRect(-16, -20, 32, 40, 9);
+        c.roundRect(-12, -15, 24, 30, 7);
         c.fill();
         c.stroke();
+
+        // Lõi năng lượng xanh ngọc
+        c.shadowColor = "#38bdf8";
+        c.shadowBlur = 10;
         c.fillStyle = "#38bdf8";
         c.beginPath();
-        c.arc(2, 0, 8, 0, Math.PI * 2);
+        c.arc(2, 0, 6.5, 0, Math.PI * 2);
+        c.fill();
+        c.fillStyle = "#ffffff";
+        c.beginPath();
+        c.arc(2, 0, 2.8, 0, Math.PI * 2);
+        c.fill();
+        c.shadowBlur = 0;
+
+        // Đầu & 2 ăng-ten
+        c.fillStyle = "#f8fafc";
+        c.strokeStyle = "#475569";
+        c.lineWidth = 1.5;
+        c.beginPath();
+        c.arc(8, 0, 7, 0, Math.PI * 2);
+        c.fill();
+        c.stroke();
+        c.fillRect(5, -8.5, 6, 2);
+        c.fillRect(5, 6.5, 6, 2);
+        c.fillStyle = "#38bdf8";
+        c.fillRect(11, -3, 2.5, 6);
+        c.restore();
+        return;
+    }
+
+
+    if (item.id === "boss9") {
+        // Hiền Triết Tối Cao: Trận pháp 6 cánh vàng-tím + quyền trượng ngọc + áo choàng đen viền vàng + mũ trùm & râu bạc
+        c.strokeStyle = "#facc15";
+        c.shadowColor = "#a855f7";
+        c.shadowBlur = 10;
+        c.lineWidth = 1.8;
+        c.beginPath();
+        c.arc(0, 0, 31, 0, Math.PI * 2);
+        c.stroke();
+
+        c.strokeStyle = "#c084fc";
+        c.lineWidth = 1.3;
+        for (let t = 0; t < 2; t++) {
+            c.beginPath();
+            for (let k = 0; k < 3; k++) {
+                const a = (Math.PI * 2 * k) / 3 + (t * Math.PI) / 3;
+                const px = Math.cos(a) * 28.5;
+                const py = Math.sin(a) * 28.5;
+                if (k === 0) c.moveTo(px, py);
+                else c.lineTo(px, py);
+            }
+            c.closePath();
+            c.stroke();
+        }
+        c.shadowBlur = 0;
+
+        // Quyền trượng tinh tú bên phải
+        c.strokeStyle = "#facc15";
+        c.lineWidth = 2.4;
+        c.beginPath();
+        c.moveTo(20, 18);
+        c.lineTo(20, -16);
+        c.stroke();
+        c.fillStyle = "#a855f7";
+        c.shadowColor = "#e879f9";
+        c.shadowBlur = 10;
+        c.beginPath();
+        c.arc(20, -19, 4.8, 0, Math.PI * 2);
+        c.fill();
+        c.shadowBlur = 0;
+
+        // Áo choàng đen viền vàng kim
+        c.fillStyle = "#09090b";
+        c.strokeStyle = "#facc15";
+        c.lineWidth = 2;
+        c.beginPath();
+        c.moveTo(-17, 15);
+        c.lineTo(-12, -11);
+        c.lineTo(0, -18);
+        c.lineTo(12, -11);
+        c.lineTo(17, 15);
+        c.closePath();
+        c.fill();
+        c.stroke();
+
+        // Dải thắt lưng tím & mũ trùm đầu
+        c.fillStyle = "#7e22ce";
+        c.fillRect(-9, 3, 18, 4);
+
+        c.fillStyle = "#18181b";
+        c.strokeStyle = "#facc15";
+        c.lineWidth = 1.6;
+        c.beginPath();
+        c.arc(0, -6, 9.5, Math.PI, 0);
+        c.lineTo(8, 0);
+        c.lineTo(-8, 0);
+        c.closePath();
+        c.fill();
+        c.stroke();
+
+        // Chòm râu bạc & đôi mắt vàng rực
+        c.fillStyle = "#e2e8f0";
+        c.beginPath();
+        c.moveTo(-4.5, -1);
+        c.lineTo(4.5, -1);
+        c.lineTo(0, 11);
+        c.closePath();
+        c.fill();
+
+        c.fillStyle = "#fef08a";
+        c.beginPath();
+        c.arc(-3, -3.8, 1.7, 0, Math.PI * 2);
+        c.arc(3, -3.8, 1.7, 0, Math.PI * 2);
         c.fill();
         c.restore();
         return;
     }
 
-    if (item.id === "boss9") {
-        c.strokeStyle = "#facc15";
-        c.lineWidth = 2;
-        c.beginPath();
-        c.arc(0, 0, 28, 0, Math.PI * 2);
-        c.stroke();
-        c.fillStyle = "#09090b";
-        c.beginPath();
-        c.moveTo(-18, 16);
-        c.lineTo(0, -20);
-        c.lineTo(18, 16);
-        c.closePath();
-        c.fill();
-        c.stroke();
-        c.fillStyle = "#fef08a";
-        c.beginPath();
-        c.arc(-4, -4, 2, 0, Math.PI * 2);
-        c.arc(4, -4, 2, 0, Math.PI * 2);
-        c.fill();
-        c.restore();
-        return;
-    }
 
     if (item.id === "boss5") {
 
