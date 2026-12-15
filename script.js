@@ -272,9 +272,96 @@ function playTone(freq, duration = 0.08, type = "sine", volume = 0.08, slide = 0
     osc.start();
     osc.stop(audioCtx.currentTime + duration);
 }
+const bossNormalAudio = new Audio("boss_thuong.mp3");
+bossNormalAudio.preload = "auto";
+bossNormalAudio.loop = true;
+
+const bossBigAudio = new Audio("boss_lon.mp3");
+bossBigAudio.preload = "auto";
+bossBigAudio.loop = true;
+
+const sansAudio = new Audio("sans.mp3");
+sansAudio.preload = "auto";
+const SANS_LOOP_START = 16.0;
+const SANS_LOOP_END = 148.0;
+let currentCustomTrack = null;
+
+function stopAllCustomBossMusic() {
+    [bossNormalAudio, bossBigAudio, sansAudio].forEach((aud) => {
+        if (!aud.paused) {
+            aud.pause();
+            aud.currentTime = 0;
+        }
+    });
+    currentCustomTrack = null;
+}
+
+function updateCustomBossMusic() {
+    if (!gameRunning || gamePaused || !gameSettings.bgmEnabled || gameSettings.bgmVolume <= 0 || sansDeathCutscene) {
+        [bossNormalAudio, bossBigAudio, sansAudio].forEach((aud) => {
+            if (!aud.paused) aud.pause();
+        });
+        return;
+    }
+
+    if (characterCombatState.hakariJackpotTimer > 0 || (characterCombatState.hakariSpinTimer > 0 && characterCombatState.hakariSpinIsJackpot)) {
+        stopAllCustomBossMusic();
+        return;
+    }
+
+    const vol = Math.min(1, Math.max(0, gameSettings.bgmVolume));
+    let desiredTrack = null;
+
+    if (gate30kCutscene || (sansBoss && sansBoss.isGate30kBoss) || bosses.some((b) => b.isGate30kBoss)) {
+        desiredTrack = "sans_drop";
+    } else if (sansBoss) {
+        desiredTrack = "sans";
+    } else if (bosses.some((b) => b.tier === 6 || b.tier === 9)) {
+        desiredTrack = "boss_lon";
+    } else if (bosses.length > 0) {
+        desiredTrack = "boss_thuong";
+    }
+
+    if (!desiredTrack) {
+        stopAllCustomBossMusic();
+        return;
+    }
+
+    if (desiredTrack === "sans" || desiredTrack === "sans_drop") {
+        if (currentCustomTrack !== desiredTrack) {
+            stopAllCustomBossMusic();
+            currentCustomTrack = desiredTrack;
+            sansAudio.currentTime = desiredTrack === "sans_drop" ? SANS_LOOP_START : 0;
+        }
+        const isLastLineSilence = sansBoss && (sansBoss.introTimer || 0) > 0 && (sansBoss.introTimer || 0) <= 3.6;
+        if (isLastLineSilence || (sansBoss && sansBoss.outroStarted)) {
+            if (!sansAudio.paused) sansAudio.pause();
+            return;
+        }
+        if (sansAudio.currentTime >= SANS_LOOP_END) {
+            sansAudio.currentTime = SANS_LOOP_START;
+        }
+        sansAudio.volume = vol;
+        if (sansAudio.paused) {
+            sansAudio.play().catch(() => {});
+        }
+        return;
+    }
+
+    const targetAudio = desiredTrack === "boss_lon" ? bossBigAudio : bossNormalAudio;
+    if (currentCustomTrack !== desiredTrack) {
+        stopAllCustomBossMusic();
+        currentCustomTrack = desiredTrack;
+        targetAudio.currentTime = 0;
+    }
+    targetAudio.volume = vol;
+    if (targetAudio.paused) {
+        targetAudio.play().catch(() => {});
+    }
+}
+
 function startBGM() {
     bgmStarted = true;
-    // Bản phối 32 bước (Am - F - C - G) có giai điệu, hợp âm đệm và bass trầm
     const normalLead = [
         440.00, 0, 523.25, 493.88, 392.00, 0, 329.63, 0,
         349.23, 0, 440.00, 392.00, 329.63, 0, 293.66, 0,
@@ -294,62 +381,27 @@ function startBGM() {
         196.00, 0, 0, 0, 0, 0, 0, 0
     ];
 
-    // Nhạc Boss thường & Nhạc Sans (Megalovania chuẩn 4 ô nhịp D - C - B - Bb)
-    const bossLead = [293.66, 293.66, 587.33, 440, 415.3, 392, 349.23, 293.66, 349.23, 392];
-    const bossBass = [146.83, 146.83, 146.83, 146.83, 130.81, 130.81, 116.54, 116.54, 130.81, 146.83];
-    const sansRoots = [293.66, 261.63, 246.94, 233.08]; // D4, C4, B3, Bb3
-    const sansTail = [587.33, 0, 440, 0, 0, 415.3, 0, 392, 0, 349.23, 0, 293.66, 349.23, 392];
-
     bgmTimer = setInterval(() => {
+        updateCustomBossMusic();
         if (!audioCtx || !gameRunning || gamePaused) return;
         if (characterCombatState.hakariJackpotTimer > 0 || (characterCombatState.hakariSpinTimer > 0 && characterCombatState.hakariSpinIsJackpot)) return;
-        if (sansBoss) {
-            if ((sansBoss.introTimer || 0) > 0) return;
-            const bar = Math.floor(bgmStep / 16) % 4;
-            const idx = bgmStep % 16;
-            const root = sansRoots[bar];
-            const lead = idx < 2 ? root : sansTail[idx - 2];
-            if (lead > 0) {
-                playTone(lead, 0.105, "square", 0.055, 0, "bgmSansLead", 0.05);
-                playTone(lead * 0.5, 0.105, "sawtooth", 0.03, 0, "bgmSansSub", 0.05);
-            }
-            if (idx % 2 === 0) {
-                playTone(root * 0.5, 0.12, "triangle", 0.055, -2, "bgmSansBass", 0.05);
-            }
-            if (idx % 4 === 0) {
-                playTone(82, 0.075, "triangle", 0.075, -36, "bgmSansKick", 0.05);
-            } else if (idx % 4 === 2) {
-                playTone(210, 0.055, "square", 0.028, -95, "bgmSansSnare", 0.05);
-            }
-        } else if (bosses && bosses.length > 0) {
-            const lead = bossLead[bgmStep % bossLead.length];
-            const bass = bossBass[bgmStep % bossBass.length];
-            playTone(lead, 0.14, "triangle", 0.048, 0, "bgmBossLead", 0.08);
-            playTone(bass, 0.16, "sine", 0.04, 0, "bgmBossBass", 0.08);
-        } else {
-            const idx = bgmStep % normalLead.length;
-            const lead = normalLead[idx];
-            const bass = normalBass[idx];
-            const pad = normalPad[idx];
+        if (sansBoss || (bosses && bosses.length > 0) || gate30kCutscene) return;
 
-            if (lead > 0) {
-                playTone(lead, 0.24, "triangle", 0.038, 0, "bgmNormLead", 0.08);
-            }
-            if (bass > 0) {
-                playTone(bass, 0.22, "sine", 0.045, 0, "bgmNormBass", 0.08);
-            }
-            if (pad > 0) {
-                playTone(pad, 0.95, "sine", 0.022, 0, "bgmNormPad1", 0.2);
-                playTone(pad * 1.5, 0.95, "triangle", 0.015, 0, "bgmNormPad2", 0.2);
-            }
-            if (idx % 4 === 2) {
-                playTone(130, 0.05, "sine", 0.018, -40, "bgmNormTick", 0.1);
-            }
+        const idx = bgmStep % normalLead.length;
+        const lead = normalLead[idx];
+        const bass = normalBass[idx];
+        const pad = normalPad[idx];
+
+        if (lead > 0) playTone(lead, 0.24, "triangle", 0.038, 0, "bgmNormLead", 0.08);
+        if (bass > 0) playTone(bass, 0.22, "sine", 0.045, 0, "bgmNormBass", 0.08);
+        if (pad > 0) {
+            playTone(pad, 0.95, "sine", 0.022, 0, "bgmNormPad1", 0.2);
+            playTone(pad * 1.5, 0.95, "triangle", 0.015, 0, "bgmNormPad2", 0.2);
         }
+        if (idx % 4 === 2) playTone(130, 0.05, "sine", 0.018, -40, "bgmNormTick", 0.1);
         bgmStep++;
     }, 125);
 }
-
 const sfx = {
     // Tiếng bắn đạn nhỏ và êm (sóng sine, âm lượng 0.022, giãn nhịp 0.12s)
     shoot: () => playTone(460, 0.04, "sine", 0.022, -160, "shoot", 0.12),
@@ -2537,7 +2589,7 @@ function exitToMainMenu() {
     if (skillDetailModal) skillDetailModal.classList.add("hidden");
     if (skillHoverTooltip) skillHoverTooltip.classList.add("hidden");
 
-
+    stopAllCustomBossMusic();
     onlineHud.classList.add("hidden");
 
     if (isOnline && socket) {
@@ -4817,9 +4869,14 @@ function spawnSansBoss() {
         y: player.y - 30,
         homeX: battleHomeX,
         homeY: battleHomeY,
-        introTimer: 4.5,
-        introMaxTimer: 4.5,
-        introText: "hôm nay là một ngày đẹp trời... chim hót, hoa nở... những kẻ như ngươi nên cháy rụi dưới địa ngục.",
+        introTimer: 16.0,
+        introMaxTimer: 16.0,
+        introLines: [
+            { start: 0.0, end: 4.0, text: "hôm nay là một ngày đẹp trời..." },
+            { start: 4.0, end: 8.0, text: "chim hót, hoa nở..." },
+            { start: 8.0, end: 12.2, text: "vào những ngày như thế này, những kẻ như ngươi..." },
+            { start: 12.2, end: 15.2, text: "nên cháy rụi dưới địa ngục.", darkEyes: true }
+        ],
         voiceTick: 0,
         hp: 5000 * (!isOnline ? (offlineDifficulty === "easy" ? 0.5 : offlineDifficulty === "hard" ? 2.0 : 1.0) : 1.0),
         maxHp: 5000 * (!isOnline ? (offlineDifficulty === "easy" ? 0.5 : offlineDifficulty === "hard" ? 2.0 : 1.0) : 1.0),
@@ -6175,27 +6232,32 @@ function updateSansBoss(dt) {
     if (activeEffects.timestop > 0) return;
 
     // Giai đoạn mở đầu: Màn hình tối đen, Sans đứng giữa màn hình nói thoại, nói xong mới về vị trí
-
     if ((sansBoss.introTimer || 0) > 0) {
-        sansBoss.introTimer -= dt;
-        const speechDuration = 3.5;
-        const elapsedIntro = (sansBoss.introMaxTimer || 4.5) - sansBoss.introTimer;
+        sansBoss.introTimer = Math.max(0, sansBoss.introTimer - dt);
+        const totalIntro = sansBoss.introMaxTimer || 16.0;
+        const elapsedIntro = totalIntro - sansBoss.introTimer;
+        const speechEnd = 15.2;
 
-        if (elapsedIntro <= speechDuration) {
+        if (elapsedIntro <= speechEnd) {
             sansBoss.x = player.x;
-            sansBoss.y = player.y - 25;
-            const progress = Math.min(1, elapsedIntro / speechDuration);
-            const charCount = Math.floor(sansBoss.introText.length * progress);
-            sansBoss.voiceTick = (sansBoss.voiceTick || 0) + dt;
-            if (progress < 1 && sansBoss.voiceTick >= 0.075 && sansBoss.introText[charCount] !== " ") {
-                sansBoss.voiceTick = 0;
-                sfx.sansVoice();
+            sansBoss.y = player.y - 28;
+            const lines = sansBoss.introLines || [];
+            const curLine = lines.find((l) => elapsedIntro >= l.start && elapsedIntro < l.end) || lines[lines.length - 1];
+            if (curLine) {
+                const lineDur = Math.max(0.1, curLine.end - curLine.start);
+                const progress = Math.min(1, (elapsedIntro - curLine.start) / (lineDur * 0.78));
+                const charCount = Math.floor(curLine.text.length * progress);
+                sansBoss.voiceTick = (sansBoss.voiceTick || 0) + dt;
+                if (progress < 1 && sansBoss.voiceTick >= 0.085 && curLine.text[charCount] !== " ") {
+                    sansBoss.voiceTick = 0;
+                    sfx.sansVoice();
+                }
             }
         } else {
-            const moveProgress = Math.min(1, (elapsedIntro - speechDuration) / ((sansBoss.introMaxTimer || 4.5) - speechDuration));
+            const moveProgress = Math.min(1, (elapsedIntro - speechEnd) / (totalIntro - speechEnd));
             const ease = 1 - Math.pow(1 - moveProgress, 3);
             sansBoss.x = player.x + (sansBoss.homeX - player.x) * ease;
-            sansBoss.y = (player.y - 25) + (sansBoss.homeY - (player.y - 25)) * ease;
+            sansBoss.y = (player.y - 28) + (sansBoss.homeY - (player.y - 28)) * ease;
         }
 
         if (sansBoss.introTimer <= 0) {
@@ -6205,6 +6267,7 @@ function updateSansBoss(dt) {
         }
         return;
     }
+
 
     sansBoss.dodgeStateTimer -= dt;
 
@@ -11519,13 +11582,28 @@ function drawFortressAndNinjaEntities() {
 function drawDetailedSans() {
 
     if (!sansBoss) return;
-
-    // 0. Bong bóng thoại mở đầu & cuối trận của Sans (kèm vết chém đỏ khi kết thúc)
-    const activeSpeech = sansBoss.outroStarted
-        ? { text: sansBoss.outroText, ratio: Math.min(1, ((sansBoss.outroMaxTimer || 4.2) - sansBoss.outroTimer) / 3.2) }
-        : sansBoss.introTimer > 0 && sansBoss.introText
-            ? { text: sansBoss.introText, ratio: Math.min(1, ((sansBoss.introMaxTimer || 3.8) - sansBoss.introTimer) / 3.0) }
-            : null;
+    // 0. Khung thoại phong cách Undertale mở đầu & cuối trận của Sans
+    let activeSpeech = null;
+    let isDarkEyesMoment = false;
+    if (sansBoss.outroStarted) {
+        activeSpeech = {
+            text: sansBoss.outroText,
+            ratio: Math.min(1, ((sansBoss.outroMaxTimer || 4.2) - sansBoss.outroTimer) / 3.2)
+        };
+        isDarkEyesMoment = true;
+    } else if ((sansBoss.introTimer || 0) > 0 && sansBoss.introLines) {
+        const elapsedIntro = (sansBoss.introMaxTimer || 16.0) - sansBoss.introTimer;
+        const curLine = sansBoss.introLines.find((l) => elapsedIntro >= l.start && elapsedIntro < l.end)
+            || sansBoss.introLines[sansBoss.introLines.length - 1];
+        if (curLine && elapsedIntro <= 15.3) {
+            const lineDur = Math.max(0.1, curLine.end - curLine.start);
+            activeSpeech = {
+                text: curLine.text,
+                ratio: Math.min(1, (elapsedIntro - curLine.start) / (lineDur * 0.78))
+            };
+            isDarkEyesMoment = Boolean(curLine.darkEyes);
+        }
+    }
 
     if (sansBoss.outroStarted) {
         ctx.save();
@@ -11540,36 +11618,36 @@ function drawDetailedSans() {
 
     if (activeSpeech) {
         ctx.save();
-        const bx = sansBoss.x + 28;
-        const by = sansBoss.y - 62;
-        const bw = 270;
-        const bh = 68;
-        ctx.fillStyle = "#ffffff";
-        ctx.strokeStyle = "#0f172a";
-        ctx.lineWidth = 3;
+        const bw = 310;
+        const bh = 74;
+        const bx = sansBoss.x - bw * 0.5;
+        const by = sansBoss.y - 118;
+        ctx.fillStyle = "#000000";
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 3.5;
         ctx.beginPath();
-        ctx.roundRect(bx, by, bw, bh, 10);
+        ctx.rect(bx, by, bw, bh);
         ctx.fill();
         ctx.stroke();
-        ctx.fillStyle = "#0f172a";
-        ctx.font = "bold 12px monospace";
-        const visibleText = activeSpeech.text.slice(0, Math.max(1, Math.floor(activeSpeech.text.length * activeSpeech.ratio)));
+
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "bold 14px monospace";
+        ctx.textAlign = "left";
+        const visibleText = "* " + activeSpeech.text.slice(0, Math.max(1, Math.floor(activeSpeech.text.length * activeSpeech.ratio)));
         const words = visibleText.split(" ");
-
-
         let line = "";
-        let ly = by + 20;
+        let ly = by + 24;
         for (const w of words) {
             const test = line + w + " ";
-            if (ctx.measureText(test).width > bw - 20) {
-                ctx.fillText(line, bx + 10, ly);
+            if (ctx.measureText(test).width > bw - 22) {
+                ctx.fillText(line, bx + 12, ly);
                 line = w + " ";
-                ly += 16;
+                ly += 19;
             } else {
                 line = test;
             }
         }
-        ctx.fillText(line, bx + 10, ly);
+        ctx.fillText(line, bx + 12, ly);
         ctx.restore();
     }
     // 1. Tia Laser & Đầu Rồng Gaster Blaster
@@ -11683,73 +11761,74 @@ function drawDetailedSans() {
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
-
     // Hốc mắt phải (Đen sâu + chấm trắng nhỏ)
     ctx.fillStyle = "#09090b";
     ctx.beginPath();
     ctx.ellipse(6.5, -6, 4.3, 4.8, -0.15, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = "#ffffff";
-    ctx.beginPath();
-    ctx.arc(6.5, -6, 1.3, 0, Math.PI * 2);
-    ctx.fill();
+    if (!isDarkEyesMoment) {
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.arc(6.5, -6, 1.3, 0, Math.PI * 2);
+        ctx.fill();
+    }
 
-    // Hốc mắt trái (Rực sáng nhấp nháy xanh cyan / vàng đặc trưng + tia lóe năng lượng)
+    // Hốc mắt trái (Tối đen ở câu thoại cuối, rực sáng xanh cyan / vàng khi vào trận)
     ctx.fillStyle = "#09090b";
     ctx.beginPath();
     ctx.ellipse(-6.5, -6, 4.5, 5, 0.15, 0, Math.PI * 2);
     ctx.fill();
 
-    const isSurging = sansBoss.soulMode === "blue" || (sansBoss.lasers && sansBoss.lasers.length > 0);
-    const blinkBlue = Math.sin(elapsedTime * (isSurging ? 28 : 15)) > 0;
-    const eyeGlowColor = blinkBlue ? "#38bdf8" : "#facc15";
-    const pulse = (isSurging ? 5.2 : 4.2) + Math.sin(elapsedTime * 16) * 1.1;
-    const flareLen = isSurging ? 22 + Math.sin(elapsedTime * 24) * 5 : 13 + Math.sin(elapsedTime * 14) * 3;
+    if (!isDarkEyesMoment) {
+        const isSurging = sansBoss.soulMode === "blue" || (sansBoss.lasers && sansBoss.lasers.length > 0);
+        const blinkBlue = Math.sin(elapsedTime * (isSurging ? 28 : 15)) > 0;
+        const eyeGlowColor = blinkBlue ? "#38bdf8" : "#facc15";
+        const pulse = (isSurging ? 5.2 : 4.2) + Math.sin(elapsedTime * 16) * 1.1;
+        const flareLen = isSurging ? 22 + Math.sin(elapsedTime * 24) * 5 : 13 + Math.sin(elapsedTime * 14) * 3;
 
-    ctx.save();
-    ctx.translate(-6.5, -6);
-    ctx.shadowColor = eyeGlowColor;
-    ctx.shadowBlur = isSurging ? 24 : 16;
-    ctx.fillStyle = eyeGlowColor;
-    ctx.beginPath();
-    ctx.arc(0, 0, pulse, 0, Math.PI * 2);
-    ctx.fill();
+        ctx.save();
+        ctx.translate(-6.5, -6);
+        ctx.shadowColor = eyeGlowColor;
+        ctx.shadowBlur = isSurging ? 24 : 16;
+        ctx.fillStyle = eyeGlowColor;
+        ctx.beginPath();
+        ctx.arc(0, 0, pulse, 0, Math.PI * 2);
+        ctx.fill();
 
-    // Tia chữ thập lóe sáng nhấp nháy xanh/vàng
-    ctx.globalAlpha = isSurging ? 0.92 : 0.68;
-    ctx.beginPath();
-    ctx.moveTo(-flareLen, 0);
-    ctx.lineTo(0, -2.4);
-    ctx.lineTo(flareLen, 0);
-    ctx.lineTo(0, 2.4);
-    ctx.closePath();
-    ctx.fill();
+        // Tia chữ thập lóe sáng nhấp nháy xanh/vàng
+        ctx.globalAlpha = isSurging ? 0.92 : 0.68;
+        ctx.beginPath();
+        ctx.moveTo(-flareLen, 0);
+        ctx.lineTo(0, -2.4);
+        ctx.lineTo(flareLen, 0);
+        ctx.lineTo(0, 2.4);
+        ctx.closePath();
+        ctx.fill();
 
-    ctx.beginPath();
-    ctx.moveTo(0, -flareLen * 0.85);
-    ctx.lineTo(2.4, 0);
-    ctx.lineTo(0, flareLen * 0.85);
-    ctx.lineTo(-2.4, 0);
-    ctx.closePath();
-    ctx.fill();
-    ctx.globalAlpha = 1;
+        ctx.beginPath();
+        ctx.moveTo(0, -flareLen * 0.85);
+        ctx.lineTo(2.4, 0);
+        ctx.lineTo(0, flareLen * 0.85);
+        ctx.lineTo(-2.4, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.globalAlpha = 1;
 
-    // Đuôi lửa năng lượng bay ngược lên từ mắt trái
-    ctx.beginPath();
-    ctx.moveTo(-3.5, 0);
-    ctx.quadraticCurveTo(-11.5, -8 + Math.sin(elapsedTime * 18) * 3, -6.5, -16);
-    ctx.quadraticCurveTo(-2.5, -8, 2.5, -2);
-    ctx.closePath();
-    ctx.fill();
+        // Đuôi lửa năng lượng bay ngược lên từ mắt trái
+        ctx.beginPath();
+        ctx.moveTo(-3.5, 0);
+        ctx.quadraticCurveTo(-11.5, -8 + Math.sin(elapsedTime * 18) * 3, -6.5, -16);
+        ctx.quadraticCurveTo(-2.5, -8, 2.5, -2);
+        ctx.closePath();
+        ctx.fill();
 
-    // Lõi mắt sáng trắng
-    ctx.fillStyle = "#ffffff";
-    ctx.beginPath();
-    ctx.arc(0, 0, 2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-
-
+        // Lõi mắt sáng trắng
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.arc(0, 0, 2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+    }
     // Hốc mũi tam giác ngược
     ctx.fillStyle = "#09090b";
     ctx.beginPath();
@@ -13652,9 +13731,19 @@ function update(dt) {
             gate30kCutscene = null;
             showToast("⚔️ TOÀN BỘ BOSS x5 MÁU ĐÃ XUẤT TRẬN — CHIẾN ĐẤU!", "#ef4444");
         }
+        updateCustomBossMusic();
         return;
     }
+
+    if (sansBoss && (sansBoss.introTimer || 0) > 0) {
+        updateSansBoss(dt);
+        updateCustomBossMusic();
+        updateHUD();
+        return;
+    }
+
     elapsedTime += dt;
+
     if (dragonDeathCutscene) {
         dragonDeathCutscene.timer += dt;
         if (Math.random() < 0.25) {
@@ -13965,7 +14054,9 @@ function resetGame() {
     sansBoss = null;
 
     sansArena = null;
-sansDeathCutscene = null;
+    sansDeathCutscene = null;
+    stopAllCustomBossMusic();
+
     for (const k of Object.keys(skillLevels)) delete skillLevels[k];
     for (const k of Object.keys(activeStates)) delete activeStates[k];
     for (const k of Object.keys(bossSpawned)) delete bossSpawned[k];
