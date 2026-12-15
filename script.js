@@ -2236,13 +2236,14 @@ function chooseSkill(skill) {
     updateSlots();
     closeSkillScreen();
 }
-
-
 function resumeGameIfNoModals() {
     const settingsEl = document.getElementById("settingsModal");
     const settingsClosed = !settingsEl || settingsEl.classList.contains("hidden");
+    const cmdEl = document.getElementById("secretCmdModal");
+    const cmdClosed = !cmdEl || cmdEl.style.display === "none";
     if (
         settingsClosed &&
+        cmdClosed &&
         !window.supportShopOpen &&
         itemModal.classList.contains("hidden") &&
 
@@ -2575,10 +2576,10 @@ window.addEventListener("keydown", (e) => {
         useDashSkill();
         return;
     }
-
     const digitKeys = ["Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Digit7", "Digit8", "Digit9", "Digit0"];
     const slotIdx = digitKeys.indexOf(code);
     if (slotIdx !== -1) {
+        if (e.repeat) return;
         const actives = getOwnedActiveIds();
         if (actives[slotIdx]) {
             useActive(actives[slotIdx]);
@@ -2963,15 +2964,21 @@ function useActive(id) {
         magnetDevices.push({ x: tx, y: ty, radius, timer: duration, level: lvl });
         addFloatingText(tx, ty - 20, "🧲 NAM CHÂM!", "#f43f5e");
     } else if (id === "charge_laser") {
+        if (lvl >= 3 && laserSkillState.charges >= 3) {
+            laserSkillState.holdingKey = true;
+            laserSkillState.holdTimer = 0;
+            addFloatingText(player.x, player.y - 28, "⚡ ĐANG TỤ ĐẠI PHÁO (3s)...", "#38bdf8");
+            return;
+        }
         laserSkillState.charges -= 1;
-        laserSkillState.holdingKey = true;
-        laserSkillState.holdTimer = 0;
         laserSkillState.beamTimer = 0.25;
         laserSkillState.isMega = false;
-        laserSkillState.beamDmg = lvl === 1 ? 10 : lvl === 2 ? 30 : 50;
+        const baseL = lvl === 1 ? 1 : lvl === 2 ? 3 : 5;
+        laserSkillState.beamDmg = computePlayerDamage(baseL);
         laserSkillState.beamWidth = lvl === 1 ? 12 : lvl === 2 ? 24 : 34;
         fireInstantLaserLine(player.x, player.y, player.angle, 1200, laserSkillState.beamWidth, laserSkillState.beamDmg);
         sfx.sansLaser();
+
     } else if (id === "hollow_purple") {
         if (characterCombatState.purpleChargeTimer > 0) return;
         characterCombatState.purpleChargeTimer = 5.0;
@@ -3051,11 +3058,12 @@ function computePlayerDamage(baseDamage) {
         dmg *= 1 + missingPct;
     }
     if (characterCombatState.hakariJackpotTimer > 0) {
-        dmg *= 2.0;
+        dmg *= 1.5;
     }
 
 
     return Math.max(0.25, Math.round(dmg * 100) / 100);
+
 }
 
 
@@ -4625,9 +4633,16 @@ function spawnBoss(tier) {
 
     bosses.push(newBoss);
 
+    if (tier === 6) {
+        enemies.length = 0;
+        spiderWebs.length = 0;
+        spiderEggs.length = 0;
+    }
+
     if (tier === 7) {
         spawnKingSummonedBosses(newBoss);
     }
+
 }
 
 
@@ -4777,13 +4792,11 @@ function applyDamageToBoss(boss, damage) {
 
     }
 }
-
-   
-
 /* =======================
    BOSS SANS — UNDERTALE (MỐC 10.000 ĐIỂM)
 ======================= */
 function spawnSansBoss() {
+    if (sansBoss || sansDeathCutscene) return;
     // Xóa tất cả quái khác trên bản đồ
     enemies.length = 0;
     bosses.length = 0;
@@ -4925,10 +4938,13 @@ function triggerSansAttackPattern() {
     if (!sansBoss || !sansArena) return;
     const isTired = sansBoss.hp <= sansBoss.maxHp * 0.25;
     const patterns = isTired
-        ? ["final_combo", "platforming_bones", "gaster_blaster", "blue_bones"]
+        ? ["final_combo", "blaster_circle", "platforming_bones", "bone_pillars", "blue_bones"]
         : [
+            "opening_slam",
             "platforming_bones",
+            "bone_pillars",
             "blue_bones",
+            "blaster_circle",
             "bone_wall",
             "gaster_blaster",
             "cross_laser",
@@ -4941,36 +4957,69 @@ function triggerSansAttackPattern() {
 
     const { cx, cy, halfW, halfH } = sansArena;
 
-    if (pat === "platforming_bones") {
+    if (pat === "opening_slam") {
+        // Đòn mở đầu kinh điển: Đập xuống -> Cột xương trồi lên -> 2 Gaster Blaster bắn chéo
+        sansBoss.soulMode = "blue";
+        sansBoss.bluePullTimer = 0.7;
+        sansBoss.slamDamageDone = false;
+        sansBoss.bluePullDirX = 0;
+        sansBoss.bluePullDirY = 1;
+        for (let x = cx - halfW + 24; x <= cx + halfW - 24; x += 28) {
+            enemyBullets.push({ x, y: cy + halfH + 35, vx: 0, vy: -195, radius: 10, damage: 40, life: 1.5, color: "#ffffff", isBone: true, isKarma: true });
+        }
+        sfx.sansLaser();
+        [-1, 1].forEach((dir) => {
+            sansBoss.lasers.push({
+                x1: cx + dir * (halfW + 45), y1: cy - halfH + 30,
+                x2: cx - dir * (halfW + 45), y2: cy + halfH - 30,
+                warnTimer: 0.85, fireTimer: 0.45, width: 28,
+                blasterX: cx + dir * (halfW + 45), blasterY: cy - halfH + 30,
+                blasterAngle: Math.atan2(halfH * 2 - 60, -dir * (halfW * 2 + 90))
+            });
+        });
+        showToast("💀 ĐÒN MỞ MÀN CỦA SANS: Né cột xương & Blaster!", "#ef4444");
+    } else if (pat === "bone_pillars") {
+        // Cột xương từ trên & dưới trồi vào giữa đấu trường
+        for (let i = -4; i <= 4; i++) {
+            const bx = cx + i * 74;
+            const fromTop = i % 2 === 0;
+            enemyBullets.push({
+                x: bx, y: fromTop ? cy - halfH - 25 : cy + halfH + 25,
+                vx: 0, vy: fromTop ? 260 : -260,
+                radius: 12, damage: 40, life: 2.2, color: "#ffffff", isBone: true, isKarma: true
+            });
+        }
+        showToast("🦴 CỘT XƯƠNG ĐỊA NGỤC!", "#f8fafc");
+    } else if (pat === "blaster_circle") {
+        // Vòng tròn 8 đầu rồng Gaster Blaster xoay bao vây đấu trường
+        sfx.sansLaser();
+        for (let k = 0; k < 8; k++) {
+            const ang = (Math.PI * 2 * k) / 8 + sansBoss.patternIndex * 0.2;
+            const dist = Math.max(halfW, halfH) + 55;
+            const bx = cx + Math.cos(ang) * dist;
+            const by = cy + Math.sin(ang) * dist;
+            sansBoss.lasers.push({
+                x1: bx, y1: by, x2: cx - Math.cos(ang) * dist, y2: cy - Math.sin(ang) * dist,
+                warnTimer: 0.65 + k * 0.08, fireTimer: 0.4, width: 24,
+                blasterX: bx, blasterY: by, blasterAngle: ang + Math.PI
+            });
+        }
+        showToast("🐉 BÃO GASTER BLASTER BAO VÂY!", "#38bdf8");
+    } else if (pat === "platforming_bones") {
         // Xương trượt ngược chiều hàng trên & hàng dưới đặc trưng bản gốc
         for (let i = 0; i < 6; i++) {
             const offset = i * 68;
             enemyBullets.push({
-                x: cx - halfW - 25 - offset,
-                y: cy - halfH + 42,
-                vx: 230,
-                vy: 0,
-                radius: 9,
-                damage: 20,
-                life: 4.5,
-                color: "#ffffff",
-                isBone: true,
-                isKarma: true
+                x: cx - halfW - 25 - offset, y: cy - halfH + 42, vx: 230, vy: 0,
+                radius: 9, damage: 40, life: 4.5, color: "#ffffff", isBone: true, isKarma: true
             });
             enemyBullets.push({
-                x: cx + halfW + 25 + offset,
-                y: cy + halfH - 42,
-                vx: -230,
-                vy: 0,
-                radius: 9,
-                damage: 20,
-                life: 4.5,
-                color: "#ffffff",
-                isBone: true,
-                isKarma: true
+                x: cx + halfW + 25 + offset, y: cy + halfH - 42, vx: -230, vy: 0,
+                radius: 9, damage: 40, life: 4.5, color: "#ffffff", isBone: true, isKarma: true
             });
         }
         showToast("🦴 PLATFORMING BONES: Lách qua khe xương trên/dưới!", "#f8fafc");
+
     } else if (pat === "blue_bones") {
 
         // Xương xanh dương (đứng yên để né) hoặc Xương cam (di chuyển để né)
@@ -4987,7 +5036,7 @@ function triggerSansAttackPattern() {
                 vx,
                 vy: 0,
                 radius: 8,
-                damage: 20,
+                damage: 40,
                 life: 4.0,
                 color: boneColor,
                 isBone: true,
@@ -5013,12 +5062,13 @@ function triggerSansAttackPattern() {
                 vx,
                 vy: 0,
                 radius: 8,
-                damage: 20,
+                damage: 40,
                 life: 4.0,
                 color: "#f8fafc",
                 isBone: true
             });
         }
+
     } else if (pat === "gaster_blaster") {
         sfx.sansLaser();
         for (let i = 0; i < 4; i++) {
@@ -6066,8 +6116,10 @@ function updateDragonEntities(dt) {
 
 function updateSansBoss(dt) {
     if (!sansBoss || !sansArena) return;
+    if (isOnline && !isRoomHost) return;
 
     // Giai đoạn mở đầu: Màn hình tối đen, Sans đứng giữa màn hình nói thoại, nói xong mới về vị trí
+
     if ((sansBoss.introTimer || 0) > 0) {
         sansBoss.introTimer -= dt;
         const speechDuration = 3.5;
@@ -6220,13 +6272,6 @@ function updateSansBoss(dt) {
         }
     }
 
-    if (typeof sansBoss.introTimer !== "number") {
-        sansBoss.introTimer = 3.8;
-        sansBoss.introMaxTimer = 3.8;
-        sansBoss.introText = "hôm nay là một ngày đẹp trời... chim hót, hoa nở... những kẻ như ngươi nên cháy rụi dưới địa ngục.";
-        sansBoss.voiceTick = 0;
-        sfx.sansVoice();
-    }
     if (sansBoss.outroStarted) {
         sansBoss.outroTimer -= dt;
         const progress = Math.min(1, (sansBoss.outroMaxTimer - sansBoss.outroTimer) / 3.2);
@@ -6242,19 +6287,6 @@ function updateSansBoss(dt) {
         }
         return;
     }
-
-    if (sansBoss.introTimer > 0) {
-        sansBoss.introTimer -= dt;
-        const progress = Math.min(1, (sansBoss.introMaxTimer - sansBoss.introTimer) / 3.0);
-        const charCount = Math.floor(sansBoss.introText.length * progress);
-        sansBoss.voiceTick = (sansBoss.voiceTick || 0) + dt;
-        if (progress < 1 && sansBoss.voiceTick >= 0.075 && sansBoss.introText[charCount] !== " ") {
-            sansBoss.voiceTick = 0;
-            sfx.sansVoice();
-        }
-        return;
-    }
-
 
     // Hiệu ứng KARMA (KR) rút máu tím từ từ khi dính chiêu Sans
     if ((sansBoss.karmaPool || 0) > 0 && player.alive) {
@@ -6511,8 +6543,10 @@ function updatePlayer(dt) {
                 characterCombatState.hakariJackpotBonusHp = bonusHp;
                 player.maxHp += bonusHp;
                 player.hp = player.maxHp;
-                hakariMusic.volume = 0.35;
+                const userHakariVol = gameSettings.hakariMusicEnabled ? Math.pow(gameSettings.hakariMusicVolume, 2) : 0;
+                hakariMusic.volume = userHakariVol;
                 showToast(`🎰 JACKPOT! Hồi ngay Tọa Sát Bát Đồ, bất tử 100 HP/s & Vô hạn NL trong ${dur}s!`, "#22c55e");
+
             } else if (characterCombatState.hakariRollCount >= 3) {
 
                 characterCombatState.hakariDomainTimer = 0;
@@ -6559,10 +6593,11 @@ function updatePlayer(dt) {
         screenShakeTimer = Math.max(screenShakeTimer, 0.12);
 
         screenShakeIntensity = Math.max(screenShakeIntensity, 9);
-        const maxHakariVol = gameSettings.hakariMusicEnabled ? gameSettings.hakariMusicVolume : 0;
+        const maxHakariVol = gameSettings.hakariMusicEnabled ? Math.pow(gameSettings.hakariMusicVolume, 2) : 0;
         const targetVol = characterCombatState.hakariJackpotTimer <= 3.0
             ? Math.max(0, (characterCombatState.hakariJackpotTimer / 3.0) * maxHakariVol)
             : maxHakariVol;
+
 
 
         if (!hakariMusic.paused) {
@@ -6866,7 +6901,9 @@ function updatePlayer(dt) {
         const eg = spiderEggs[i];
         eg.timer -= dt;
         if (eg.timer <= 0) {
+            const spiderCount = enemies.filter((en) => !en.dead && en.type === "web_weaver").length;
             for (let k = 0; k < 3; k++) {
+                if (spiderCount + k >= 18) break;
                 spawnEnemyOfType("web_weaver");
                 const lastSpider = enemies[enemies.length - 1];
                 if (lastSpider) {
@@ -6877,6 +6914,7 @@ function updatePlayer(dt) {
             spiderEggs.splice(i, 1);
         }
     }
+
 
     // Cập nhật & Nhặt đồng xu rơi trên mặt đất
 
@@ -7092,7 +7130,7 @@ function updateActiveEntities(dt) {
                 laserSkillState.charges += 1;
             }
         }
-        if (laserLv >= 3 && laserSkillState.holdingKey && laserSkillState.charges >= 2) {
+        if (laserLv >= 3 && laserSkillState.holdingKey && laserSkillState.charges >= 3) {
             laserSkillState.holdTimer += dt;
             if (laserSkillState.holdTimer >= 3.0) {
                 laserSkillState.holdTimer = 0;
@@ -7112,8 +7150,12 @@ function updateActiveEntities(dt) {
                 laserSkillState.megaTick = (laserSkillState.megaTick || 0) - dt;
                 if (laserSkillState.megaTick <= 0) {
                     laserSkillState.megaTick = 0.12;
-                    fireInstantLaserLine(player.x, player.y, player.angle, 1350, laserSkillState.beamWidth, 50);
+                    fireInstantLaserLine(player.x, player.y, player.angle, 1350, laserSkillState.beamWidth, computePlayerDamage(5));
                 }
+            }
+            if (laserSkillState.beamTimer <= 0) {
+                laserSkillState.beamTimer = 0;
+                laserSkillState.isMega = false;
             }
         }
     }
@@ -8193,13 +8235,15 @@ function updateEnemyBullets(dt) {
             if (sansBoss && (eb.isBone || eb.isKarma)) {
                 sansBoss.karmaPool = Math.min(18, (sansBoss.karmaPool || 0) + 5);
             }
-            if (eb.isJesterOrb) {
+            const hasPurifyImmune = (skillLevels.purify || 0) >= 3 || activeEffects.purifyActiveTimer > 0;
+            if (eb.isJesterOrb && !hasPurifyImmune) {
                 player.invertControlsTimer = 2.5;
                 addFloatingText(player.x, player.y - 28, "🃏 ĐẢO NGƯỢC PHÍM (2.5s)!", "#ec4899");
             }
             if (eb.isChronoOrb) {
-                player.chronoHalfEffect = (skillLevels.purify || 0) >= 3 || activeEffects.purifyActiveTimer > 0;
+                player.chronoHalfEffect = hasPurifyImmune;
                 player.chronoSlowTimer = 3.0;
+
                 const penaltyMult = player.chronoHalfEffect ? 1.15 : 1.30;
                 for (const aid of Object.keys(activeStates)) {
                     if (activeStates[aid].cooldown > 0) activeStates[aid].cooldown *= penaltyMult;
@@ -8345,12 +8389,13 @@ function updateEnemies(dt) {
             if (e.poisonTick <= 0) {
                 e.poisonTick = 1.0;
                 e.hp -= 2.5;
-                addFloatingText(e.x, e.y - 12, "-0.25", "#22c55e");
+                addFloatingText(e.x, e.y - 12, "-2.5", "#22c55e");
                 if (e.hp <= 0) {
                     killEnemy(e);
                     continue;
                 }
             }
+
         }
 
         if (e.type === "ghost") {
@@ -8571,10 +8616,15 @@ function updateEnemies(dt) {
                     e.y += nyMove * spd * dt;
                 }
             }
+        } else if (e.type === "weakness_seeker") {
+            const fleeDir = distPlayer < 520 ? -1 : 0.35;
+            e.x += nxPlayer * spd * fleeDir * dt;
+            e.y += nyPlayer * spd * fleeDir * dt;
         } else {
             e.x += nxMove * spd * dt;
             e.y += nyMove * spd * dt;
         }
+
 
         // Lời nguyền: khóa toàn bộ kỹ năng người chơi trong 5s (kỹ năng vẫn giữ nguyên trên thanh)
         if (e.type === "curse" && player.alive) {
@@ -14225,8 +14275,13 @@ function updateOnlineSync(dt) {
                 radius: e.radius,
                 color: e.color,
                 ghostInvisible: e.ghostInvisible,
+                mirrorActive: Boolean(e.mirrorActive),
+                shieldHp: e.shieldHp || 0,
+                maxShieldHp: e.maxShieldHp || 0,
+                facingAngle: e.facingAngle || 0,
                 poisonTimer: e.poisonTimer > 0 ? 1 : 0
             })),
+
             bosses: bosses.map((b) => ({
                 id: b.id,
                 tier: b.tier,
@@ -16712,11 +16767,14 @@ function renderCodexEntries() {
         curse: 5000,
         suicide_bomber: 6000,
         frost_wisp: 7000,
+        mother_slime: 8000,
         web_weaver: 9000,
         soul_linker: 21000,
         mirror_enemy: 22000,
+        fallen_angel: 25000,
         chrono_mage: 25000,
         baby_dragon: 26000,
+
         // Boss theo mốc điểm tăng dần (500 -> 20.000)
         boss1: 500,
         boss2: 1500,
@@ -17408,14 +17466,14 @@ function initSettingsUI() {
                     </label>
                 </div>
             </div>
-
             <div class="setting-item">
                 <div class="setting-label-group">
                     <strong>🎰 Nhạc Hakari (Jackpot)</strong>
                     <small>Âm lượng bài nhạc khi Kinji Hakari trúng Jackpot</small>
                 </div>
                 <div class="setting-slider-wrap">
-                    <input id="setHakariVol" type="range" min="0" max="1" step="0.05" />
+                    <input id="setHakariVol" type="range" min="0" max="1" step="0.005" />
+
                     <label class="setting-toggle">
                         <input id="setHakariToggle" type="checkbox" />
                         <span class="setting-slider-round"></span>
@@ -17526,14 +17584,15 @@ function initSettingsUI() {
     bgmVol.oninput = () => { gameSettings.bgmVolume = Number(bgmVol.value); saveGameSettings(); };
     hakariToggle.onchange = () => {
         gameSettings.hakariMusicEnabled = hakariToggle.checked;
-        hakariMusic.volume = hakariToggle.checked ? gameSettings.hakariMusicVolume : 0;
+        hakariMusic.volume = hakariToggle.checked ? Math.pow(gameSettings.hakariMusicVolume, 2) : 0;
         saveGameSettings();
     };
     hakariVol.oninput = () => {
         gameSettings.hakariMusicVolume = Number(hakariVol.value);
-        if (gameSettings.hakariMusicEnabled) hakariMusic.volume = gameSettings.hakariMusicVolume;
+        if (gameSettings.hakariMusicEnabled) hakariMusic.volume = Math.pow(gameSettings.hakariMusicVolume, 2);
         saveGameSettings();
     };
+
     autoSkills.onchange = () => { gameSettings.autoActiveSkills = autoSkills.checked; saveGameSettings(); };
 
     autoDash.onchange = () => { gameSettings.autoDashOnDanger = autoDash.checked; saveGameSettings(); };
@@ -17582,57 +17641,132 @@ document.addEventListener("keydown", (e) => {
 }, true);
 
 // ==========================================
-// 2. Ô NHỎ MỞ BẢNG NHẬP LỆNH (MẬT KHẨU: Nam@0345)
+// 2. BẢNG NHẬP LỆNH NHANH & ĐẸP (MẬT KHẨU: Nam@0345)
 // ==========================================
 (function initSecretCommandBox() {
     let isCmdUnlocked = false;
+    const cmdHistory = JSON.parse(localStorage.getItem("ksvd_cmd_history") || "[]");
 
-    // Nút ô vuông nhỏ góc trên bên phải
+    const QUICK_COMMANDS = [
+        { label: "🪙 +10k Xu", code: "playerCoins += 10000; updateCoinHudUI();" },
+        { label: "⭐ +5k Điểm", code: "addScore(5000, true);" },
+        { label: "❤️ Hồi Full", code: "player.hp = player.maxHp; player.energy = player.maxEnergy;" },
+        { label: "🛡️ Bất tử 60s", code: "activeEffects.god = 60;" },
+        { label: "💀 Diệt quái", code: "enemies.slice().forEach(e => killEnemy(e));" },
+        { label: "🐉 Gọi Rồng", code: "spawnBoss(6);" }
+    ];
+
     const btn = document.createElement("button");
     btn.id = "secretCmdBtn";
-    btn.textContent = ">_";
-    btn.title = "Bảng lệnh";
-    btn.style.cssText = "position:fixed;top:10px;right:10px;width:30px;height:30px;border-radius:7px;background:rgba(15,23,42,0.75);color:#94a3b8;border:1px solid rgba(148,163,184,0.4);font-family:monospace;font-weight:bold;font-size:12px;cursor:pointer;z-index:21000;display:flex;align-items:center;justify-content:center;backdrop-filter:blur(3px);";
+    btn.innerHTML = `<span style="color:#38bdf8;font-weight:900;">&gt;_</span>`;
+    btn.title = "Bảng lệnh Admin";
+    btn.style.cssText = "position:fixed;top:10px;right:10px;width:32px;height:32px;border-radius:10px;background:linear-gradient(135deg,rgba(15,23,42,0.9),rgba(30,41,59,0.85));color:#38bdf8;border:1.5px solid rgba(56,189,248,0.55);box-shadow:0 4px 12px rgba(0,0,0,0.45);font-family:monospace;font-size:13px;cursor:pointer;z-index:21000;display:flex;align-items:center;justify-content:center;backdrop-filter:blur(6px);";
     document.body.appendChild(btn);
 
-    // Khung hộp thoại nhập mật khẩu & nhập lệnh
     const modal = document.createElement("div");
     modal.id = "secretCmdModal";
-    modal.style.cssText = "position:fixed;inset:0;background:rgba(2,6,23,0.82);z-index:22000;display:none;align-items:center;justify-content:center;padding:16px;backdrop-filter:blur(4px);";
+    modal.style.cssText = "position:fixed;inset:0;background:rgba(2,6,23,0.84);z-index:22000;display:none;align-items:center;justify-content:center;padding:14px;backdrop-filter:blur(6px);";
     modal.innerHTML = `
-        <div style="background:#0f172a;border:2px solid #38bdf8;border-radius:14px;padding:18px;width:100%;max-width:380px;color:#fff;font-family:Arial,sans-serif;box-shadow:0 12px 35px rgba(0,0,0,0.6);">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-                <span style="font-weight:bold;color:#38bdf8;font-size:15px;">🔒 BẢNG ĐIỀU KHIỂN LỆNH</span>
-                <button id="closeSecretCmd" style="background:#ef4444;color:#fff;border:none;border-radius:6px;padding:4px 10px;font-weight:bold;cursor:pointer;">✕</button>
+        <div style="background:linear-gradient(180deg,#0f172a 0%,#090d16 100%);border:1.5px solid #38bdf8;border-radius:16px;padding:18px;width:100%;max-width:440px;max-height:90vh;overflow-y:auto;color:#f8fafc;font-family:'Segoe UI',Arial,sans-serif;box-shadow:0 20px 50px rgba(0,0,0,0.75),0 0 24px rgba(56,189,248,0.2);">
+            <div style="display:flex;justify-content:space-between;align-items:center;padding-bottom:12px;margin-bottom:14px;border-bottom:1px solid rgba(56,189,248,0.2);">
+                <div style="display:flex;align-items:center;gap:8px;">
+                    <span style="background:rgba(56,189,248,0.15);border:1px solid #38bdf8;color:#38bdf8;padding:3px 8px;border-radius:6px;font-family:monospace;font-weight:800;font-size:12px;">&gt;_ DEV</span>
+                    <span style="font-weight:800;color:#f8fafc;font-size:15px;letter-spacing:0.3px;">BẢNG ĐIỀU KHIỂN LỆNH</span>
+                </div>
+                <button id="closeSecretCmd" style="background:rgba(239,68,68,0.18);color:#f87171;border:1px solid rgba(239,68,68,0.45);border-radius:8px;width:30px;height:30px;font-weight:800;cursor:pointer;">✕</button>
             </div>
+
             <div id="cmdAuthSection">
-                <div style="font-size:13px;color:#cbd5e1;margin-bottom:8px;">Nhập mật khẩu để mở khóa nhập lệnh:</div>
-                <input id="cmdPassInput" type="password" placeholder="Nhập mật khẩu..." style="width:100%;box-sizing:border-box;padding:9px 11px;border-radius:8px;border:1px solid #475569;background:#1e293b;color:#fff;margin-bottom:10px;outline:none;" />
-                <button id="cmdUnlockBtn" style="width:100%;padding:9px;border-radius:8px;border:none;background:#22c55e;color:#052e16;font-weight:bold;cursor:pointer;">XÁC NHẬN</button>
+                <div style="font-size:13px;color:#94a3b8;margin-bottom:8px;">Nhập mật khẩu quản trị để mở khóa:</div>
+                <div style="display:flex;gap:8px;margin-bottom:12px;">
+                    <input id="cmdPassInput" type="password" placeholder="Nhập mật khẩu..." style="flex:1;padding:10px 12px;border-radius:10px;border:1.5px solid #334155;background:#1e293b;color:#fff;font-size:14px;outline:none;" />
+                    <button id="togglePassEye" type="button" style="padding:0 12px;border-radius:10px;border:1px solid #334155;background:#1e293b;color:#94a3b8;cursor:pointer;font-size:15px;">👁️</button>
+                </div>
+                <button id="cmdUnlockBtn" style="width:100%;padding:11px;border-radius:10px;border:none;background:linear-gradient(135deg,#22c55e,#16a34a);color:#052e16;font-weight:800;font-size:14px;cursor:pointer;box-shadow:0 4px 14px rgba(34,197,94,0.35);">🔓 MỞ KHÓA BẢNG LỆNH</button>
             </div>
+
             <div id="cmdExecSection" style="display:none;">
-                <div style="font-size:12px;color:#86efac;margin-bottom:6px;">✅ Đã mở khóa! Nhập lệnh JavaScript bên dưới:</div>
-                <textarea id="cmdCodeInput" rows="3" placeholder="Ví dụ: playerCoins += 10000; score += 5000;" style="width:100%;box-sizing:border-box;padding:9px;border-radius:8px;border:1px solid #475569;background:#1e293b;color:#fde047;font-family:monospace;font-size:13px;margin-bottom:10px;outline:none;"></textarea>
-                <button id="cmdRunBtn" style="width:100%;padding:9px;border-radius:8px;border:none;background:#38bdf8;color:#082f49;font-weight:bold;cursor:pointer;">CHẠY LỆNH</button>
+                <div style="font-size:11px;font-weight:700;color:#38bdf8;margin-bottom:6px;text-transform:uppercase;">⚡ Lệnh nhanh 1 chạm:</div>
+                <div id="quickCmdGrid" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:12px;"></div>
+
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                    <span style="font-size:11px;font-weight:700;color:#94a3b8;text-transform:uppercase;">💻 Nhập mã lệnh tùy chỉnh:</span>
+                    <button id="cmdClearBtn" type="button" style="background:none;border:none;color:#94a3b8;font-size:11px;cursor:pointer;text-decoration:underline;">Xóa trắng</button>
+                </div>
+                <textarea id="cmdCodeInput" rows="3" placeholder="Ví dụ: player.maxHp = 9999; player.hp = 9999;" style="width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:1.5px solid #334155;background:#020617;color:#fde047;font-family:monospace;font-size:13px;line-height:1.45;margin-bottom:10px;outline:none;resize:vertical;"></textarea>
+
+                <div style="display:flex;gap:8px;">
+                    <button id="cmdRunBtn" style="flex:1;padding:10px;border-radius:10px;border:none;background:linear-gradient(135deg,#38bdf8,#0284c7);color:#082f49;font-weight:800;font-size:13px;cursor:pointer;">▶ CHẠY LỆNH</button>
+                    <button id="cmdRunCloseBtn" style="flex:1;padding:10px;border-radius:10px;border:none;background:linear-gradient(135deg,#22c55e,#16a34a);color:#052e16;font-weight:800;font-size:13px;cursor:pointer;">⚡ CHẠY & ĐÓNG</button>
+                </div>
+
+                <div id="cmdHistoryWrap" style="margin-top:12px;display:none;">
+                    <div style="font-size:11px;color:#64748b;margin-bottom:5px;">🕒 Lệnh đã dùng gần đây (chạm để điền):</div>
+                    <div id="cmdHistoryList" style="display:flex;flex-wrap:wrap;gap:5px;"></div>
+                </div>
             </div>
-            <div id="cmdStatusMsg" style="font-size:12px;margin-top:8px;min-height:16px;color:#facc15;"></div>
+            <div id="cmdStatusMsg" style="font-size:12px;font-weight:600;margin-top:10px;min-height:16px;text-align:center;"></div>
         </div>
     `;
     document.body.appendChild(modal);
 
+    const statusMsg = document.getElementById("cmdStatusMsg");
+    const codeInput = document.getElementById("cmdCodeInput");
+
+    const renderHistory = () => {
+        const wrap = document.getElementById("cmdHistoryWrap");
+        const list = document.getElementById("cmdHistoryList");
+        if (!cmdHistory.length) { wrap.style.display = "none"; return; }
+        wrap.style.display = "block";
+        list.innerHTML = cmdHistory.map((item, idx) =>
+            `<button type="button" data-hidx="${idx}" style="max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:4px 8px;border-radius:6px;border:1px solid #334155;background:#1e293b;color:#cbd5e1;font-family:monospace;font-size:11px;cursor:pointer;">${item}</button>`
+        ).join("");
+        list.querySelectorAll("button").forEach(b => {
+            b.onclick = () => { codeInput.value = cmdHistory[Number(b.dataset.hidx)]; codeInput.focus(); };
+        });
+    };
+
+    const runCodeString = (rawCode, autoClose = false) => {
+        const code = rawCode.trim();
+        if (!code) return;
+        try {
+            (0, eval)(code);
+            const existIdx = cmdHistory.indexOf(code);
+            if (existIdx !== -1) cmdHistory.splice(existIdx, 1);
+            cmdHistory.unshift(code);
+            if (cmdHistory.length > 5) cmdHistory.pop();
+            localStorage.setItem("ksvd_cmd_history", JSON.stringify(cmdHistory));
+            renderHistory();
+            statusMsg.style.color = "#4ade80";
+            statusMsg.textContent = "✅ Đã thực thi lệnh thành công!";
+            if (autoClose) setTimeout(closeModal, 220);
+        } catch (err) {
+            statusMsg.style.color = "#f87171";
+            statusMsg.textContent = "⚠️ Lỗi lệnh: " + err.message;
+        }
+    };
+
+    const quickGrid = document.getElementById("quickCmdGrid");
+    QUICK_COMMANDS.forEach(qc => {
+        const qBtn = document.createElement("button");
+        qBtn.type = "button";
+        qBtn.textContent = qc.label;
+        qBtn.style.cssText = "padding:8px 6px;border-radius:8px;border:1px solid #334155;background:#1e293b;color:#e2e8f0;font-size:11px;font-weight:700;cursor:pointer;text-align:center;";
+        qBtn.onclick = () => {
+            codeInput.value = qc.code;
+            runCodeString(qc.code, false);
+        };
+        quickGrid.appendChild(qBtn);
+    });
+
     const closeModal = () => {
         modal.style.display = "none";
-        if (typeof resumeGameIfNoModals === "function") {
-            resumeGameIfNoModals();
-        } else if (gameRunning) {
-            gamePaused = false;
-            lastTime = performance.now();
-        }
+        resumeGameIfNoModals();
     };
 
     btn.addEventListener("click", () => {
         if (gameRunning) gamePaused = true;
-        document.getElementById("cmdStatusMsg").textContent = "";
+        statusMsg.textContent = "";
         modal.style.display = "flex";
         if (!isCmdUnlocked) {
             document.getElementById("cmdAuthSection").style.display = "block";
@@ -17643,48 +17777,37 @@ document.addEventListener("keydown", (e) => {
         } else {
             document.getElementById("cmdAuthSection").style.display = "none";
             document.getElementById("cmdExecSection").style.display = "block";
-            document.getElementById("cmdCodeInput").focus();
+            renderHistory();
+            codeInput.focus();
         }
     });
 
     document.getElementById("closeSecretCmd").addEventListener("click", closeModal);
+    document.getElementById("cmdClearBtn").addEventListener("click", () => { codeInput.value = ""; statusMsg.textContent = ""; codeInput.focus(); });
+    document.getElementById("togglePassEye").addEventListener("click", () => {
+        const pIn = document.getElementById("cmdPassInput");
+        pIn.type = pIn.type === "password" ? "text" : "password";
+    });
 
     const checkPass = () => {
         const val = document.getElementById("cmdPassInput").value;
-        const msg = document.getElementById("cmdStatusMsg");
         if (val === "Nam@0345") {
             isCmdUnlocked = true;
-            msg.textContent = "";
-            document.getElementById("cmdAuthSection").style.display = "none";
-            document.getElementById("cmdExecSection").style.display = "block";
-            document.getElementById("cmdCodeInput").focus();
-        } else {
-            msg.style.color = "#f87171";
-            msg.textContent = "❌ Sai mật khẩu!";
-        }
-    };
-
-    document.getElementById("cmdUnlockBtn").addEventListener("click", checkPass);
-    document.getElementById("cmdPassInput").addEventListener("keydown", (e) => {
-        if (e.key === "Enter") checkPass();
-    });
-
-    document.getElementById("cmdRunBtn").addEventListener("click", () => {
-        const code = document.getElementById("cmdCodeInput").value.trim();
-        const msg = document.getElementById("cmdStatusMsg");
-        if (!code) return;
-        try {
-            (0, eval)(code);
-            msg.style.color = "#4ade80";
-            msg.textContent = "✅ Đã thực thi lệnh thành công!";
-        } catch (err) {
-            msg.style.color = "#f87171";
-            msg.textContent = "⚠️ Lỗi lệnh: " + err.message;
-        }
-    });
+statusMsg.textContent = "";
+document.getElementById("cmdAuthSection").style.display = "none";
+document.getElementById("cmdExecSection").style.display = "block";
+renderHistory();
+codeInput.focus();
+} else {
+statusMsg.style.color = "#f87171";
+statusMsg.textContent = "❌ Sai mật khẩu!";
+}
+};
+document.getElementById("cmdUnlockBtn").addEventListener("click", checkPass);
+document.getElementById("cmdPassInput").addEventListener("keydown", (e) => { if (e.key === "Enter") checkPass(); });
+document.getElementById("cmdRunBtn").addEventListener("click", () => runCodeString(codeInput.value, false));
+document.getElementById("cmdRunCloseBtn").addEventListener("click", () => runCodeString(codeInput.value, true));
 })();
-
-
 // Hỗ trợ chạm & ấn giữ ô kỹ năng Lazer trực tiếp trên màn hình cảm ứng (Android)
 canvas.addEventListener("touchstart", (e) => {
     ensureAudio();
