@@ -288,13 +288,12 @@ let currentCustomTrack = null;
 
 function stopAllCustomBossMusic() {
     [bossNormalAudio, bossBigAudio, sansAudio].forEach((aud) => {
-        if (!aud.paused) {
-            aud.pause();
-            aud.currentTime = 0;
-        }
+        aud.pause();
+        aud.currentTime = 0;
     });
     currentCustomTrack = null;
 }
+
 
 function updateCustomBossMusic() {
     if (!gameRunning || gamePaused || !gameSettings.bgmEnabled || gameSettings.bgmVolume <= 0 || sansDeathCutscene) {
@@ -343,7 +342,7 @@ function updateCustomBossMusic() {
         }
         sansAudio.volume = vol;
         if (sansAudio.paused) {
-            sansAudio.play().catch(() => {});
+            sansAudio.play().catch(() => { currentCustomTrack = null; });
         }
         return;
     }
@@ -356,8 +355,9 @@ function updateCustomBossMusic() {
     }
     targetAudio.volume = vol;
     if (targetAudio.paused) {
-        targetAudio.play().catch(() => {});
+        targetAudio.play().catch(() => { currentCustomTrack = null; });
     }
+
 }
 
 function startBGM() {
