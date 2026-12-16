@@ -10621,24 +10621,34 @@ function drawDetailedEnemy(e) {
             ctx.stroke();
         }
     } else {
-        // Các quái còn lại: Thân cầu 3D có điểm sáng nổi khối + viền tối sắc nét
-        const orbGrad = ctx.createRadialGradient(-e.radius * 0.32, -e.radius * 0.32, 2, 0, 0, e.radius);
-        orbGrad.addColorStop(0, "#ffffff");
-        orbGrad.addColorStop(0.28, bodyColor);
-        orbGrad.addColorStop(1, "#090d16");
+        // Hai cầu vai giáp nhỏ 2 bên tạo dáng chiến binh Top-down
+        ctx.fillStyle = "#1e293b";
+        ctx.strokeStyle = "#090d16";
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(-e.radius * 0.85, 1, e.radius * 0.42, 0, Math.PI * 2);
+        ctx.arc(e.radius * 0.85, 1, e.radius * 0.42, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Thân Vector sắc nét: giữ trọn màu đặc trưng + đổ tối viền dưới
+        const orbGrad = ctx.createLinearGradient(0, -e.radius, 0, e.radius);
+        orbGrad.addColorStop(0, bodyColor);
+        orbGrad.addColorStop(0.72, bodyColor);
+        orbGrad.addColorStop(1, "#0f172a");
         ctx.beginPath();
         ctx.arc(0, 0, e.radius, 0, Math.PI * 2);
         ctx.fillStyle = orbGrad;
         ctx.fill();
-        ctx.lineWidth = 2.4;
-        ctx.strokeStyle = "#0f172a";
+        ctx.lineWidth = 2.6;
+        ctx.strokeStyle = "#090d16";
         ctx.stroke();
 
-        // Viền sáng nội vi
+        // Đường viền giáp mảnh bên trong
         ctx.beginPath();
-        ctx.arc(0, 0, e.radius - 2, -Math.PI * 0.75, -Math.PI * 0.15);
-        ctx.strokeStyle = "rgba(255, 255, 255, 0.45)";
-        ctx.lineWidth = 1.6;
+        ctx.arc(0, 0, e.radius - 3, 0, Math.PI * 2);
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.22)";
+        ctx.lineWidth = 1.2;
         ctx.stroke();
     }
     // 3. MŨ & BIỂU TƯỢNG TRÊN ĐẦU ĐỂ PHÂN BIỆT NGAY LẬP TỨC
