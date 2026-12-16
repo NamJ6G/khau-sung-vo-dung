@@ -514,19 +514,23 @@ io.on("connection", (socket) => {
         if (!room.pausedPlayers) room.pausedPlayers = {};
         if (paused) {
             room.pausedPlayers[socket.id] = {
+                id: socket.id,
                 name: room.players[socket.id].name,
-                reason: reason || "đang chọn thẻ"
+                reason: reason || "đang làm việc khác"
             };
         } else {
             delete room.pausedPlayers[socket.id];
         }
 
-        const activePausers = Object.values(room.pausedPlayers);
-        io.to(roomCode).emit("teamPauseUpdate", {
-            isPaused: activePausers.length > 0,
-            pauserName: activePausers[0]?.name || "",
-            reason: activePausers[0]?.reason || ""
-        });
+        // Gửi riêng cho từng người: chỉ tính những người KHÁC đang tạm dừng
+        for (const pid of Object.keys(room.players)) {
+            const otherPausers = Object.values(room.pausedPlayers).filter((p) => p.id !== pid);
+            io.to(pid).emit("teamPauseUpdate", {
+                isPaused: otherPausers.length > 0,
+                pauserName: otherPausers[0]?.name || "",
+                reason: otherPausers[0]?.reason || ""
+            });
+        }
     });
 
     socket.on("onlineVictory", (data) => {

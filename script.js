@@ -14171,6 +14171,10 @@ combatState.killComboTimer = 0;
 
 
     gamePaused = false;
+    remoteTeamPaused = false;
+    lastSentPauseState = false;
+    const oldPauseOverlay = document.getElementById("remotePauseOverlay");
+    if (oldPauseOverlay) oldPauseOverlay.style.display = "none";
     gameRunning = true;
     lastTime = performance.now();
     requestAnimationFrame(gameLoop);
@@ -15133,6 +15137,105 @@ if (socket) {
         }
     });
 
+    let snakeWaitInterval = null;
+    let snakeKeyHandler = null;
+
+    function stopWaitSnakeGame() {
+        if (snakeWaitInterval) {
+            clearInterval(snakeWaitInterval);
+            snakeWaitInterval = null;
+        }
+        if (snakeKeyHandler) {
+            window.removeEventListener("keydown", snakeKeyHandler);
+            snakeKeyHandler = null;
+        }
+    }
+
+    function startWaitSnakeGame() {
+        stopWaitSnakeGame();
+        const cv = document.getElementById("waitSnakeCanvas");
+        const scoreEl = document.getElementById("waitSnakeScore");
+        if (!cv) return;
+        const sctx = cv.getContext("2d");
+        const grid = 15;
+        const cols = Math.floor(cv.width / grid);
+        const rows = Math.floor(cv.height / grid);
+
+        let snake = [{ x: 10, y: 10 }, { x: 9, y: 10 }, { x: 8, y: 10 }];
+        let dir = { x: 1, y: 0 };
+        let nextDir = { x: 1, y: 0 };
+        let snakeScore = 0;
+        let food = { x: 15, y: 10 };
+
+        const spawnFood = () => {
+            do {
+                food = { x: Math.floor(Math.random() * cols), y: Math.floor(Math.random() * rows) };
+            } while (snake.some((s) => s.x === food.x && s.y === food.y));
+        };
+        spawnFood();
+
+        const resetSnake = () => {
+            snake = [{ x: 10, y: 10 }, { x: 9, y: 10 }, { x: 8, y: 10 }];
+            dir = { x: 1, y: 0 };
+            nextDir = { x: 1, y: 0 };
+            snakeScore = 0;
+            if (scoreEl) scoreEl.textContent = "0";
+            spawnFood();
+        };
+
+        window.setWaitSnakeDir = (nx, ny) => {
+            if (dir.x + nx === 0 && dir.y + ny === 0) return;
+            nextDir = { x: nx, y: ny };
+        };
+
+        snakeKeyHandler = (e) => {
+            if (!remoteTeamPaused || gamePaused) return;
+            if (e.code === "ArrowUp" || e.code === "KeyW") window.setWaitSnakeDir(0, -1);
+            else if (e.code === "ArrowDown" || e.code === "KeyS") window.setWaitSnakeDir(0, 1);
+            else if (e.code === "ArrowLeft" || e.code === "KeyA") window.setWaitSnakeDir(-1, 0);
+            else if (e.code === "ArrowRight" || e.code === "KeyD") window.setWaitSnakeDir(1, 0);
+        };
+        window.addEventListener("keydown", snakeKeyHandler);
+
+        snakeWaitInterval = setInterval(() => {
+            if (!remoteTeamPaused || gamePaused) {
+                stopWaitSnakeGame();
+                return;
+            }
+            dir = nextDir;
+            const head = {
+                x: (snake[0].x + dir.x + cols) % cols,
+                y: (snake[0].y + dir.y + rows) % rows
+            };
+
+            if (snake.some((seg) => seg.x === head.x && seg.y === head.y)) {
+                resetSnake();
+            } else {
+                snake.unshift(head);
+                if (head.x === food.x && head.y === food.y) {
+                    snakeScore += 10;
+                    if (scoreEl) scoreEl.textContent = String(snakeScore);
+                    spawnFood();
+                } else {
+                    snake.pop();
+                }
+            }
+
+            sctx.fillStyle = "#090d16";
+            sctx.fillRect(0, 0, cv.width, cv.height);
+
+            sctx.fillStyle = "#ef4444";
+            sctx.beginPath();
+            sctx.arc(food.x * grid + grid * 0.5, food.y * grid + grid * 0.5, grid * 0.42, 0, Math.PI * 2);
+            sctx.fill();
+
+            snake.forEach((seg, idx) => {
+                sctx.fillStyle = idx === 0 ? "#4ade80" : "#16a34a";
+                sctx.fillRect(seg.x * grid + 1, seg.y * grid + 1, grid - 2, grid - 2);
+            });
+        }, 115);
+    }
+
     socket.on("teamPauseUpdate", ({ isPaused: teamPaused, pauserName, reason }) => {
         if (!isOnline) return;
         remoteTeamPaused = Boolean(teamPaused);
@@ -15140,23 +15243,35 @@ if (socket) {
         if (!overlay) {
             overlay = document.createElement("div");
             overlay.id = "remotePauseOverlay";
-            overlay.style.cssText = "position:fixed;inset:0;background:rgba(2,6,23,0.82);z-index:19000;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;text-align:center;padding:20px;backdrop-filter:blur(4px);";
+            overlay.style.cssText = "position:fixed;inset:0;background:rgba(2,6,23,0.88);z-index:19000;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;text-align:center;padding:14px;backdrop-filter:blur(5px);";
             document.body.appendChild(overlay);
         }
         if (remoteTeamPaused && !gamePaused) {
             overlay.innerHTML = `
-                <div style="font-size:68px;margin-bottom:10px;">😄</div>
-                <div style="font-size:22px;font-weight:800;color:#facc15;max-width:460px;line-height:1.4;">
-                    ${pauserName || "Người chơi khác"} đang dừng game vì ${reason || "tạm dừng"}...
+                <div style="font-size:18px;font-weight:800;color:#facc15;max-width:480px;line-height:1.35;">
+                    ⏸ ${pauserName || "Đồng đội"} ${reason || "đang tạm dừng"}...
                 </div>
-                <div style="font-size:13px;color:#94a3b8;margin-top:8px;">Đang vui vẻ chờ đồng đội quay lại...</div>
+                <div style="font-size:13px;color:#38bdf8;margin:6px 0 8px;">🐍 Chơi Rắn Săn Mồi trong lúc chờ • Điểm: <b id="waitSnakeScore" style="color:#4ade80;">0</b></div>
+                <canvas id="waitSnakeCanvas" width="300" height="300" style="border:2px solid #22c55e;border-radius:10px;background:#090d16;box-shadow:0 0 20px rgba(34,197,94,0.25);"></canvas>
+                <div style="display:grid;grid-template-columns:repeat(3,48px);gap:6px;margin-top:10px;">
+                    <div></div>
+                    <button type="button" onclick="window.setWaitSnakeDir && window.setWaitSnakeDir(0,-1)" style="height:40px;border-radius:8px;border:1px solid #475569;background:#1e293b;color:#fff;font-size:16px;font-weight:bold;">▲</button>
+                    <div></div>
+                    <button type="button" onclick="window.setWaitSnakeDir && window.setWaitSnakeDir(-1,0)" style="height:40px;border-radius:8px;border:1px solid #475569;background:#1e293b;color:#fff;font-size:16px;font-weight:bold;">◀</button>
+                    <button type="button" onclick="window.setWaitSnakeDir && window.setWaitSnakeDir(0,1)" style="height:40px;border-radius:8px;border:1px solid #475569;background:#1e293b;color:#fff;font-size:16px;font-weight:bold;">▼</button>
+                    <button type="button" onclick="window.setWaitSnakeDir && window.setWaitSnakeDir(1,0)" style="height:40px;border-radius:8px;border:1px solid #475569;background:#1e293b;color:#fff;font-size:16px;font-weight:bold;">▶</button>
+                </div>
+                <div style="font-size:11px;color:#94a3b8;margin-top:6px;">Dùng WASD / Phím mũi tên hoặc nút bấm để điều khiển</div>
             `;
             overlay.style.display = "flex";
+            startWaitSnakeGame();
         } else {
+            stopWaitSnakeGame();
             overlay.style.display = "none";
-            if (!remoteTeamPaused) lastTime = performance.now();
+            if (!remoteTeamPaused && !gamePaused) {
+                lastTime = performance.now();
+            }
         }
-
     });
 
 
