@@ -9700,27 +9700,37 @@ function updateSpawning(dt) {
 /* =======================
    VẼ ĐỒ HỌA CANVAS (PHẦN 1: NỀN, ĐẤU TRƯỜNG SANS, NHÂN VẬT & HIỆU ỨNG)
 ======================= */
-function drawGunBarrel(angle, length = 21, width = 6, color = "#94a3b8") {
+function drawGunBarrel(angle, length = 23, width = 7, color = "#94a3b8") {
     ctx.save();
     ctx.rotate(angle);
     // Bóng nòng súng
-    ctx.fillStyle = "rgba(15, 23, 42, 0.45)";
+    ctx.fillStyle = "rgba(2, 6, 23, 0.55)";
     ctx.beginPath();
-    ctx.roundRect(7, -width * 0.5 + 2, length, width, 2);
+    ctx.roundRect(7, -width * 0.5 + 2.5, length, width, 3);
     ctx.fill();
 
-    // Thân nòng súng hình học vát đầu
-    ctx.fillStyle = color;
+    // Thân nòng kim loại chuyển sắc 3D
+    const grad = ctx.createLinearGradient(7, -width * 0.5, 7, width * 0.5);
+    grad.addColorStop(0, "#f8fafc");
+    grad.addColorStop(0.45, color);
+    grad.addColorStop(1, "#1e293b");
+    ctx.fillStyle = grad;
     ctx.beginPath();
-    ctx.roundRect(7, -width * 0.5, length, width, 2);
+    ctx.roundRect(7, -width * 0.5, length, width, 3);
     ctx.fill();
-    ctx.lineWidth = 1.2;
+    ctx.lineWidth = 1.3;
     ctx.strokeStyle = "#0f172a";
     ctx.stroke();
 
-    // Miệng nòng tối giản
-    ctx.fillStyle = "#e2e8f0";
-    ctx.fillRect(7 + length - 4, -width * 0.5 + 1, 3, width - 2);
+    // Khe tản nhiệt phát sáng dọc thân súng
+    ctx.fillStyle = "#38bdf8";
+    ctx.fillRect(11, -1.2, length - 9, 2.4);
+
+    // Đầu nòng giảm giật
+    ctx.fillStyle = "#0f172a";
+    ctx.fillRect(7 + length - 5, -width * 0.5 - 0.5, 5, width + 1);
+    ctx.fillStyle = "#e0f2fe";
+    ctx.fillRect(7 + length - 2, -width * 0.5 + 1, 2, width - 2);
     ctx.restore();
 }
 
@@ -9828,24 +9838,46 @@ function drawPlayerEntity(pObj, isSelf = true) {
         ctx.restore();
     }
 
-    // 6. Thân hình học 2 lớp (Ẩn vòng thân mặc định cho Hakari để không lộ viền tím)
+    // 6. Thân hình học 3D đổ bóng khối + Vòng sáng chân
     if (drawCharId !== "hakari") {
+        // Vòng hào quang năng lượng xoay dưới chân
+        ctx.save();
+        ctx.rotate(elapsedTime * 1.8);
+        ctx.strokeStyle = accentColor;
+        ctx.globalAlpha = 0.35;
+        ctx.lineWidth = 1.8;
+        ctx.setLineDash([8, 6]);
         ctx.beginPath();
-        ctx.arc(0, 0, 16, 0, Math.PI * 2);
-        ctx.fillStyle = "#0f172a";
+        ctx.arc(0, 0, 21, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+
+        // Giáp ngoài tạo khối cầu 3D
+        const bodyGrad = ctx.createRadialGradient(-5, -5, 2, 0, 0, 17);
+        bodyGrad.addColorStop(0, "#334155");
+        bodyGrad.addColorStop(0.7, "#0f172a");
+        bodyGrad.addColorStop(1, "#020617");
+        ctx.beginPath();
+        ctx.arc(0, 0, 16.5, 0, Math.PI * 2);
+        ctx.fillStyle = bodyGrad;
         ctx.fill();
-        ctx.lineWidth = 3;
+        ctx.shadowColor = accentColor;
+        ctx.shadowBlur = 10;
+        ctx.lineWidth = 2.8;
         ctx.strokeStyle = accentColor;
         ctx.stroke();
+        ctx.shadowBlur = 0;
 
-        // Lõi năng lượng bên trong
+        // Lõi năng lượng phát sáng 3D bên trong
+        const coreGrad = ctx.createRadialGradient(-3, -3, 1, 0, 0, 9.5);
+        coreGrad.addColorStop(0, "#ffffff");
+        coreGrad.addColorStop(0.45, accentColor);
+        coreGrad.addColorStop(1, "#0f172a");
         ctx.beginPath();
-        ctx.arc(0, 0, 9, 0, Math.PI * 2);
-        ctx.fillStyle = accentColor;
+        ctx.arc(0, 0, 9.5, 0, Math.PI * 2);
+        ctx.fillStyle = coreGrad;
         ctx.fill();
     }
-
-
     // Đôi mắt (Gojo đeo bịt mắt đen nên ẩn mắt thường)
     if (drawCharId !== "gojo") {
         const eyeOffX = Math.cos(pObj.angle) * 5.5;
@@ -10393,72 +10425,99 @@ function drawDetailedEnemy(e) {
         ctx.restore();
     }
 
-    // 2. THÂN QUÁI TÔ MÀU ĐẶC TRƯNG TƯƠI SÁNG (DỄ NHÌN TỪ XA)
+    // 2. THÂN QUÁI TẠO KHỐI 3D CHUYỂN SẮC & VIỀN PHÁT SÁNG
     if (e.type === "tanker") {
-        // Giáp nặng: Khối vuông bo góc dày cộp màu xám thép
+        const gTank = ctx.createLinearGradient(-e.radius, -e.radius, e.radius, e.radius);
+        gTank.addColorStop(0, "#94a3b8");
+        gTank.addColorStop(0.5, bodyColor);
+        gTank.addColorStop(1, "#1e293b");
         ctx.beginPath();
-        ctx.roundRect(-e.radius, -e.radius, e.radius * 2, e.radius * 2, 6);
-        ctx.fillStyle = bodyColor;
+        ctx.roundRect(-e.radius, -e.radius, e.radius * 2, e.radius * 2, 7);
+        ctx.fillStyle = gTank;
         ctx.fill();
-        ctx.lineWidth = 4;
-        ctx.strokeStyle = "#1e293b";
+        ctx.lineWidth = 3.5;
+        ctx.strokeStyle = "#0f172a";
         ctx.stroke();
-        // Lõi cam cảnh báo ở ngực
-        ctx.fillStyle = "#f97316";
+        ctx.strokeStyle = "#475569";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(-e.radius + 4, -e.radius + 4, e.radius * 2 - 8, e.radius * 2 - 8);
+        ctx.shadowColor = "#f97316";
+        ctx.shadowBlur = 8;
+        ctx.fillStyle = "#fb923c";
         ctx.fillRect(-5, -5, 10, 10);
+        ctx.shadowBlur = 0;
     } else if (e.type === "destroyer") {
-        // Kẻ hủy diệt: Phi tiêu 7 cánh xoay tròn
         const spin = e.spinAngle || elapsedTime * 2.2;
         ctx.save();
         ctx.rotate(spin);
+        ctx.shadowColor = "#ef4444";
+        ctx.shadowBlur = 12;
         ctx.beginPath();
         for (let k = 0; k < 14; k++) {
-            const rad = k % 2 === 0 ? e.radius * 1.18 : e.radius * 0.55;
+            const rad = k % 2 === 0 ? e.radius * 1.2 : e.radius * 0.55;
             const a = (Math.PI * 2 * k) / 14;
             if (k === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
             else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
         }
         ctx.closePath();
-        ctx.fillStyle = "#991b1b";
+        ctx.fillStyle = "#7f1d1d";
         ctx.fill();
-        ctx.lineWidth = 3;
+        ctx.lineWidth = 2.8;
         ctx.strokeStyle = "#fca5a5";
         ctx.stroke();
+        ctx.shadowBlur = 0;
         ctx.restore();
     } else if (e.type === "atk_tower" || e.type === "def_tower" || e.type === "absorb_tower") {
-        ctx.fillStyle = "#1e293b";
-        ctx.fillRect(-e.radius, -e.radius, e.radius * 2, e.radius * 2);
-        ctx.strokeStyle = e.type === "atk_tower" ? "#f97316" : e.type === "def_tower" ? "#38bdf8" : "#a855f7";
-        ctx.lineWidth = 3.5;
-        ctx.strokeRect(-e.radius, -e.radius, e.radius * 2, e.radius * 2);
+        const tColor = e.type === "atk_tower" ? "#f97316" : e.type === "def_tower" ? "#38bdf8" : "#a855f7";
+        ctx.fillStyle = "#0f172a";
         ctx.beginPath();
-        ctx.arc(0, 0, e.radius * 0.5, 0, Math.PI * 2);
-        ctx.fillStyle = ctx.strokeStyle;
+        ctx.roundRect(-e.radius, -e.radius, e.radius * 2, e.radius * 2, 6);
         ctx.fill();
+        ctx.shadowColor = tColor;
+        ctx.shadowBlur = 12;
+        ctx.strokeStyle = tColor;
+        ctx.lineWidth = 3.2;
+        ctx.stroke();
+        const tCore = ctx.createRadialGradient(0, 0, 2, 0, 0, e.radius * 0.55);
+        tCore.addColorStop(0, "#ffffff");
+        tCore.addColorStop(0.5, tColor);
+        tCore.addColorStop(1, "#0f172a");
+        ctx.beginPath();
+        ctx.arc(0, 0, e.radius * 0.55, 0, Math.PI * 2);
+        ctx.fillStyle = tCore;
+        ctx.fill();
+        ctx.shadowBlur = 0;
     } else if (e.type === "weakness_seeker") {
-        drawPolygon(4, e.radius * 1.15, 0);
-        ctx.fillStyle = "#f43f5e";
+        ctx.shadowColor = "#f43f5e";
+        ctx.shadowBlur = 10;
+        drawPolygon(4, e.radius * 1.18, 0);
+        ctx.fillStyle = "#e11d48";
         ctx.fill();
         ctx.lineWidth = 2.5;
         ctx.strokeStyle = "#ffe4e6";
         ctx.stroke();
-
+        ctx.shadowBlur = 0;
     } else if (e.type === "slime") {
-        // Slime: Giọt thạch xanh tím nảy tưng tưng + bọt khí
         const wobble = Math.sin(elapsedTime * 9 + e.x) * 2.5;
+        const gSlime = ctx.createRadialGradient(-4, -4, 2, 0, 2, e.radius + 4);
+        gSlime.addColorStop(0, "#c7d2fe");
+        gSlime.addColorStop(0.55, bodyColor);
+        gSlime.addColorStop(1, "#1e1b4b");
         ctx.beginPath();
         ctx.ellipse(0, 2, e.radius + wobble, e.radius - wobble * 0.5, 0, 0, Math.PI * 2);
-        ctx.fillStyle = bodyColor;
+        ctx.fillStyle = gSlime;
         ctx.fill();
-        ctx.lineWidth = 2.5;
+        ctx.lineWidth = 2.2;
         ctx.strokeStyle = "#a5b4fc";
         ctx.stroke();
-        ctx.fillStyle = "rgba(255,255,255,0.45)";
+        ctx.fillStyle = "rgba(255,255,255,0.65)";
         ctx.beginPath();
-        ctx.arc(-4, -4, 3.5, 0, Math.PI * 2);
+        ctx.arc(-4.5, -4, 3.5, 0, Math.PI * 2);
         ctx.fill();
     } else if (e.type === "ghost") {
-        // Bóng ma: Hình hồn ma trắng bạc có đuôi lượn sóng
+        const gGhost = ctx.createLinearGradient(0, -e.radius, 0, e.radius);
+        gGhost.addColorStop(0, "#ffffff");
+        gGhost.addColorStop(1, "#94a3b8");
         ctx.beginPath();
         ctx.arc(0, -2, e.radius, Math.PI, 0);
         ctx.lineTo(e.radius, e.radius * 0.9);
@@ -10467,10 +10526,10 @@ function drawDetailedEnemy(e) {
         ctx.lineTo(-e.radius * 0.35, e.radius * 0.5);
         ctx.lineTo(-e.radius, e.radius * 0.9);
         ctx.closePath();
-        ctx.fillStyle = "#e2e8f0";
+        ctx.fillStyle = gGhost;
         ctx.fill();
         ctx.lineWidth = 2;
-        ctx.strokeStyle = "#64748b";
+        ctx.strokeStyle = "#475569";
         ctx.stroke();
     } else if (e.type === "frost_wisp") {
         // Tinh linh băng giá: Đôi cánh tiên nhỏ + thân băng + 4 bông tuyết xoay quanh
@@ -10562,13 +10621,24 @@ function drawDetailedEnemy(e) {
             ctx.stroke();
         }
     } else {
-        // Các quái còn lại: Thân tròn tô đầy màu đặc trưng + viền đậm
+        // Các quái còn lại: Thân cầu 3D có điểm sáng nổi khối + viền tối sắc nét
+        const orbGrad = ctx.createRadialGradient(-e.radius * 0.32, -e.radius * 0.32, 2, 0, 0, e.radius);
+        orbGrad.addColorStop(0, "#ffffff");
+        orbGrad.addColorStop(0.28, bodyColor);
+        orbGrad.addColorStop(1, "#090d16");
         ctx.beginPath();
         ctx.arc(0, 0, e.radius, 0, Math.PI * 2);
-        ctx.fillStyle = bodyColor;
+        ctx.fillStyle = orbGrad;
         ctx.fill();
-        ctx.lineWidth = 2.5;
+        ctx.lineWidth = 2.4;
         ctx.strokeStyle = "#0f172a";
+        ctx.stroke();
+
+        // Viền sáng nội vi
+        ctx.beginPath();
+        ctx.arc(0, 0, e.radius - 2, -Math.PI * 0.75, -Math.PI * 0.15);
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.45)";
+        ctx.lineWidth = 1.6;
         ctx.stroke();
     }
     // 3. MŨ & BIỂU TƯỢNG TRÊN ĐẦU ĐỂ PHÂN BIỆT NGAY LẬP TỨC
@@ -10867,49 +10937,73 @@ function drawDetailedBoss(b) {
     ctx.translate(b.x, b.y);
 
     if (b.tier === 1) {
-        // BOSS 1: Ác Quỷ Đỏ Rực có 2 sừng lớn
-        ctx.fillStyle = "#991b1b";
+        // BOSS 1: Bạo Chúa Đỏ 3D + Sừng dung nham & Giáp vai
+        ctx.shadowColor = "#ef4444";
+        ctx.shadowBlur = 16;
+        ctx.fillStyle = "#7f1d1d";
+        ctx.strokeStyle = "#fca5a5";
+        ctx.lineWidth = 1.8;
         ctx.beginPath();
         ctx.moveTo(-18, -b.radius + 6);
-        ctx.lineTo(-28, -b.radius - 16);
+        ctx.lineTo(-30, -b.radius - 18);
         ctx.lineTo(-6, -b.radius + 2);
         ctx.moveTo(18, -b.radius + 6);
-        ctx.lineTo(28, -b.radius - 16);
+        ctx.lineTo(30, -b.radius - 18);
         ctx.lineTo(6, -b.radius + 2);
         ctx.fill();
+        ctx.stroke();
 
+        const b1Grad = ctx.createRadialGradient(-b.radius * 0.3, -b.radius * 0.3, 4, 0, 0, b.radius);
+        b1Grad.addColorStop(0, "#fca5a5");
+        b1Grad.addColorStop(0.45, "#dc2626");
+        b1Grad.addColorStop(1, "#450a0a");
         ctx.beginPath();
         ctx.arc(0, 0, b.radius, 0, Math.PI * 2);
-        ctx.fillStyle = "#ef4444";
+        ctx.fillStyle = b1Grad;
         ctx.fill();
         ctx.lineWidth = 4;
-        ctx.strokeStyle = "#450a0a";
+        ctx.strokeStyle = "#7f1d1d";
         ctx.stroke();
+        ctx.shadowBlur = 0;
     } else if (b.tier === 2) {
-        // BOSS 2: Đại Pháp Sư Tím Lục Giác + Vòng cổ ngữ
+        // BOSS 2: Pháp Sư Hắc Ám 3D + Vòng ma pháp kép
         ctx.save();
         ctx.rotate(elapsedTime * 1.5);
         ctx.strokeStyle = "#e879f9";
+        ctx.shadowColor = "#d946ef";
+        ctx.shadowBlur = 14;
         ctx.lineWidth = 3;
         ctx.setLineDash([12, 8]);
         ctx.beginPath();
-        ctx.arc(0, 0, b.radius + 9, 0, Math.PI * 2);
+        ctx.arc(0, 0, b.radius + 11, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
 
+        const b2Grad = ctx.createRadialGradient(-8, -8, 4, 0, 0, b.radius);
+        b2Grad.addColorStop(0, "#f0abfc");
+        b2Grad.addColorStop(0.5, "#7e22ce");
+        b2Grad.addColorStop(1, "#2e1065");
         drawPolygon(6, b.radius, 0);
-        ctx.fillStyle = "#9333ea";
+        ctx.fillStyle = b2Grad;
         ctx.fill();
-        ctx.lineWidth = 4;
-        ctx.strokeStyle = "#f3e8ff";
+        ctx.lineWidth = 3.5;
+        ctx.strokeStyle = "#f5d0fe";
         ctx.stroke();
     } else if (b.tier === 3) {
+        // BOSS 3: Chúa Tể Phân Thân 3D + Lõi băng tinh thể
+        ctx.shadowColor = "#38bdf8";
+        ctx.shadowBlur = 16;
+        const b3Grad = ctx.createRadialGradient(-8, -8, 4, 0, 0, b.radius * 1.18);
+        b3Grad.addColorStop(0, "#e0f2fe");
+        b3Grad.addColorStop(0.48, "#0284c7");
+        b3Grad.addColorStop(1, "#082f49");
         drawPolygon(4, b.radius * 1.18, Math.PI / 4);
-        ctx.fillStyle = "#0284c7";
+        ctx.fillStyle = b3Grad;
         ctx.fill();
-        ctx.lineWidth = 4;
+        ctx.lineWidth = 3.8;
         ctx.strokeStyle = "#bae6fd";
         ctx.stroke();
+        ctx.shadowBlur = 0;
     } else if (b.tier === 4) {
         if (b.offscreen) {
             ctx.restore();
@@ -11218,15 +11312,22 @@ function drawDetailedBoss(b) {
         ctx.closePath();
         ctx.fill();
 
+        const kingGrad = ctx.createRadialGradient(-10, -10, 4, 0, 0, b.radius);
+        kingGrad.addColorStop(0, "#57534e");
+        kingGrad.addColorStop(0.55, "#1c1917");
+        kingGrad.addColorStop(1, "#09090b");
+        ctx.shadowColor = "#facc15";
+        ctx.shadowBlur = 18;
         ctx.beginPath();
         ctx.arc(0, 0, b.radius, 0, Math.PI * 2);
-        ctx.fillStyle = "#1e1b18";
+        ctx.fillStyle = kingGrad;
         ctx.fill();
-        ctx.lineWidth = 5;
+        ctx.lineWidth = 4.5;
         ctx.strokeStyle = "#facc15";
         ctx.stroke();
+        ctx.shadowBlur = 0;
 
-        ctx.fillStyle = "#facc15";
+        ctx.fillStyle = "#fef08a";
         ctx.fillRect(-4, -14, 8, 28);
         ctx.fillRect(-14, -4, 28, 8);
     } else if (b.tier === 8) {
@@ -14566,17 +14667,41 @@ function drawCharacterPreviewIcon(cv, charObj) {
     c.translate(cv.width * 0.5, cv.height * 0.54);
 
     if (charObj.id !== "hakari") {
+        // Vòng hào quang năng lượng đứt nét bao ngoài
+        c.save();
+        c.strokeStyle = charObj.color;
+        c.globalAlpha = 0.4;
+        c.lineWidth = 1.8;
+        c.setLineDash([7, 5]);
         c.beginPath();
-        c.arc(0, 0, 18, 0, Math.PI * 2);
-        c.fillStyle = "#0f172a";
+        c.arc(0, 0, 23, 0, Math.PI * 2);
+        c.stroke();
+        c.restore();
+
+        // Giáp ngoài tạo khối cầu 3D
+        const bodyGrad = c.createRadialGradient(-5, -5, 2, 0, 0, 18.5);
+        bodyGrad.addColorStop(0, "#334155");
+        bodyGrad.addColorStop(0.7, "#0f172a");
+        bodyGrad.addColorStop(1, "#020617");
+        c.beginPath();
+        c.arc(0, 0, 18.5, 0, Math.PI * 2);
+        c.fillStyle = bodyGrad;
         c.fill();
+        c.shadowColor = charObj.color;
+        c.shadowBlur = 10;
         c.lineWidth = 3;
         c.strokeStyle = charObj.color;
         c.stroke();
+        c.shadowBlur = 0;
 
+        // Lõi năng lượng phát sáng 3D bên trong
+        const coreGrad = c.createRadialGradient(-3, -3, 1, 0, 0, 10.5);
+        coreGrad.addColorStop(0, "#ffffff");
+        coreGrad.addColorStop(0.45, charObj.color);
+        coreGrad.addColorStop(1, "#0f172a");
         c.beginPath();
-        c.arc(0, 0, 10, 0, Math.PI * 2);
-        c.fillStyle = charObj.color;
+        c.arc(0, 0, 10.5, 0, Math.PI * 2);
+        c.fillStyle = coreGrad;
         c.fill();
     }
     if (charObj.id === "gojo") {
