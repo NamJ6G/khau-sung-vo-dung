@@ -591,8 +591,8 @@ let score = 0;
 let bestScore = Number(localStorage.getItem("survival_best")) || 0;
 bestEl.textContent = bestScore;
 
-let nextSkillScore = 40;
-let skillInterval = 40;
+let nextSkillScore = 80;
+let skillInterval = 80;
 let pendingSkillChoices = 0;
 let skillRerollCharges = 0;
 let devilPactBlocked = false;
@@ -649,6 +649,8 @@ const lightningFX = [];
 const witchMarks = [];
 const reaperSlashes = [];
 const explosions = [];
+const scorchMarks = [];
+let explosionFlashTimer = 0;
 const fortressTurrets = [];
 const fortressLasers = [];
 const lightningWalls = [];
@@ -7354,14 +7356,34 @@ function updateActiveEntities(dt) {
         if (triggered) {
             sfx.bossSpawn();
             damageEnemiesInRadius(lm.x, lm.y, lm.radius, lm.damage);
-            explosions.push({ x: lm.x, y: lm.y, radius: lm.radius, timer: 0.45, maxTimer: 0.45, type: "bomb" });
+            spawnDetailedMineExplosion(lm.x, lm.y, lm.radius);
             landmines.splice(i, 1);
         }
     }
 
+    if (explosionFlashTimer > 0) explosionFlashTimer = Math.max(0, explosionFlashTimer - dt);
+    for (let i = scorchMarks.length - 1; i >= 0; i--) {
+        scorchMarks[i].life -= dt;
+        if (scorchMarks[i].life <= 0) scorchMarks.splice(i, 1);
+    }
     for (let i = explosions.length - 1; i >= 0; i--) {
-        explosions[i].timer -= dt;
-        if (explosions[i].timer <= 0) explosions.splice(i, 1);
+        const ex = explosions[i];
+        ex.timer -= dt;
+        if (ex.debris) {
+            ex.debris.forEach((d) => {
+                d.x += d.vx * dt;
+                d.y += d.vy * dt;
+                d.z += d.vz * dt;
+                d.vz -= 520 * dt;
+                if (d.z <= 0) {
+                    d.z = 0;
+                    d.vz = Math.abs(d.vz) * 0.42;
+                    d.vx *= 0.65;
+                    d.vy *= 0.65;
+                }
+            });
+        }
+        if (ex.timer <= 0) explosions.splice(i, 1);
     }
 
     // Thiên thạch Boss 4 rơi xuống (50 dame + 5 quái ngẫu nhiên)
@@ -9542,19 +9564,18 @@ function updateBoss9SupremeSage(b, dx, dy, nx, ny, dist, dt, targetPlayer = play
         }
     }
 
-    // 5. Ấn Nguyền Hư Không (Hồi chiêu 4s — có thể né, trúng là xóa vĩnh viễn 1 kỹ năng xuyên Thanh Tẩy)
+    // 5. Ấn Nguyền Hư Không (Hồi chiêu 4s — triệu hồi cột sáng ma thuật tại vị trí mục tiêu)
     b.sageEraseCd = (b.sageEraseCd ?? 4.0) - dt;
     if (b.sageEraseCd <= 0 && targetPlayer.alive) {
         b.sageEraseCd = 4.0;
-        const aim = Math.atan2(targetPlayer.y - b.y, targetPlayer.x - b.x);
         sfx.sansLaser();
         sageOrbs.push({
-            x: b.x + Math.cos(aim) * 32,
-            y: b.y + Math.sin(aim) * 32,
-            vx: Math.cos(aim) * 430,
-            vy: Math.sin(aim) * 430,
-            radius: 15,
-            life: 3.0
+            x: targetPlayer.x,
+            y: targetPlayer.y,
+            radius: 56,
+            timer: 0,
+            duration: 0.75,
+            hitDone: false
         });
     }
 }
@@ -9562,14 +9583,18 @@ function updateBoss9SupremeSage(b, dx, dy, nx, ny, dist, dt, targetPlayer = play
 function updateSupremeSageEntities(dt) {
     for (let i = sageOrbs.length - 1; i >= 0; i--) {
         const orb = sageOrbs[i];
-        orb.x += orb.vx * dt;
-        orb.y += orb.vy * dt;
-        orb.life -= dt;
-        if (orb.life <= 0) { sageOrbs.splice(i, 1); continue; }
-        if (player.alive && Math.hypot(player.x - orb.x, player.y - orb.y) <= orb.radius + player.radius) {
-            if (dashState.active <= 0) {
-                eraseRandomPlayerSkillBySage();
+        orb.timer += dt;
+        const progress = orb.timer / orb.duration;
+        // Cột sáng bùng nổ từ khung 32 -> 45 (khoảng 58% -> 82% thời gian hoạt ảnh)
+        if (!orb.hitDone && progress >= 0.58 && progress <= 0.82) {
+            if (player.alive && Math.hypot(player.x - orb.x, player.y - orb.y) <= orb.radius + player.radius) {
+                orb.hitDone = true;
+                if (dashState.active <= 0) {
+                    eraseRandomPlayerSkillBySage();
+                }
             }
+        }
+        if (orb.timer >= orb.duration) {
             sageOrbs.splice(i, 1);
         }
     }
@@ -9578,6 +9603,11 @@ function updateSupremeSageEntities(dt) {
 
 
 let spawnTimer = 0;
+// Nhịp wave: 22s quái đông (x1.2) -> 6s quái thưa (x0.33), trung bình ~x1.0
+const WAVE_SURGE_TIME = 22;
+const WAVE_CALM_TIME = 6;
+let waveClock = 0;
+let wavePrevSurge = true;
 let weaknessSpawnTimer = 0;
 function updateSpawning(dt) {
     if (sansBoss) return;
@@ -9629,8 +9659,17 @@ function updateSpawning(dt) {
 
 
 
+    waveClock += dt;
+    const wavePos = waveClock % (WAVE_SURGE_TIME + WAVE_CALM_TIME);
+    const inSurge = wavePos < WAVE_SURGE_TIME;
+    if (inSurge && !wavePrevSurge && waveClock > 1) {
+        showToast("Đợt quái mới!", "#f97316");
+    }
+    wavePrevSurge = inSurge;
+    const waveRate = inSurge ? 1.2 : 0.33;
+
     spawnTimer += dt;
-    if (spawnTimer < spawnInterval) return;
+    if (spawnTimer < spawnInterval / waveRate) return;
     spawnTimer = 0;
 
     // Tỷ lệ quái tự do: giảm dần & ngừng sinh quái đầu game ở mốc cao để nhường chỗ cho quái cuối game
@@ -12208,18 +12247,79 @@ function drawWorld() {
         ctx.fillStyle = "#fef08a"; ctx.fill();
         ctx.restore();
     }
+    // Vết cháy đen trên sàn sau khi nổ mìn
+    for (const sm of scorchMarks) {
+        const a = Math.min(0.68, (sm.life / sm.maxLife) * 0.75);
+        ctx.save();
+        const sg = ctx.createRadialGradient(sm.x, sm.y, 4, sm.x, sm.y, sm.radius * 0.85);
+        sg.addColorStop(0, `rgba(10, 10, 12, ${a})`);
+        sg.addColorStop(0.65, `rgba(28, 25, 23, ${a * 0.65})`);
+        sg.addColorStop(1, "rgba(0, 0, 0, 0)");
+        ctx.fillStyle = sg;
+        ctx.beginPath();
+        ctx.arc(sm.x, sm.y, sm.radius * 0.85, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+    }
+
     for (const ex of explosions) {
         const p = 1 - Math.max(0, ex.timer / ex.maxTimer);
         ctx.save();
-        ctx.beginPath(); ctx.arc(ex.x, ex.y, ex.radius * (0.35 + p * 0.65), 0, Math.PI * 2);
-        ctx.fillStyle = ex.type === "angel"
-            ? `rgba(250, 204, 21, ${(1 - p) * 0.35})`
-            : ex.type === "meteor"
-                ? `rgba(249, 115, 22, ${(1 - p) * 0.45})`
-                : `rgba(239, 68, 68, ${(1 - p) * 0.45})`;
-        ctx.fill();
-        ctx.lineWidth = 4 * (1 - p);
-        ctx.strokeStyle = `rgba(254, 240, 138, ${1 - p})`; ctx.stroke();
+        if (ex.type === "mine_5step") {
+            const easeOut = 1 - Math.pow(1 - p, 3);
+            // 1. Sóng xung kích (Shockwave)
+            ctx.beginPath();
+            ctx.arc(ex.x, ex.y, ex.radius * (0.2 + easeOut * 0.95), 0, Math.PI * 2);
+            ctx.strokeStyle = `rgba(254, 240, 138, ${(1 - p) * 0.85})`;
+            ctx.lineWidth = 5 * (1 - p);
+            ctx.stroke();
+
+            // 2. Khói đen cuộn tròn (Smoke)
+            if (p > 0.12) {
+                const sp = (p - 0.12) / 0.88;
+                ex.smokes.forEach((s) => {
+                    const sx = ex.x + Math.cos(s.ang) * ex.radius * 0.55 * sp;
+                    const sy = ex.y + Math.sin(s.ang) * ex.radius * 0.55 * sp - sp * 14;
+                    ctx.fillStyle = `rgba(24, 24, 27, ${(1 - sp) * 0.72})`;
+                    ctx.beginPath();
+                    ctx.arc(sx, sy, s.r * (0.6 + sp * 0.7), 0, Math.PI * 2);
+                    ctx.fill();
+                });
+            }
+
+            // 3. Cầu lửa 4 tầng nhiệt: Trắng -> Vàng -> Cam -> Đỏ sẫm (Fireball)
+            if (p < 0.75) {
+                const fp = p / 0.75;
+                const fr = ex.radius * (0.28 + (1 - Math.pow(1 - fp, 2.5)) * 0.68);
+                const fg = ctx.createRadialGradient(ex.x, ex.y, fr * 0.08, ex.x, ex.y, fr);
+                fg.addColorStop(0, `rgba(255, 255, 255, ${1 - fp * 0.8})`);
+                fg.addColorStop(0.3, `rgba(253, 224, 71, ${1 - fp * 0.7})`);
+                fg.addColorStop(0.68, `rgba(249, 115, 22, ${1 - fp * 0.85})`);
+                fg.addColorStop(1, "rgba(153, 27, 27, 0)");
+                ctx.fillStyle = fg;
+                ctx.beginPath();
+                ctx.arc(ex.x, ex.y, fr, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // 4. Mảnh văng & tia lửa nảy trên đất (Debris)
+            ex.debris.forEach((d) => {
+                ctx.fillStyle = d.isSpark ? "#fde047" : "#44403c";
+                ctx.beginPath();
+                ctx.arc(d.x, d.y - d.z, d.size * (1 - p * 0.5), 0, Math.PI * 2);
+                ctx.fill();
+            });
+        } else {
+            ctx.beginPath(); ctx.arc(ex.x, ex.y, ex.radius * (0.35 + p * 0.65), 0, Math.PI * 2);
+            ctx.fillStyle = ex.type === "angel"
+                ? `rgba(250, 204, 21, ${(1 - p) * 0.35})`
+                : ex.type === "meteor"
+                    ? `rgba(249, 115, 22, ${(1 - p) * 0.45})`
+                    : `rgba(239, 68, 68, ${(1 - p) * 0.45})`;
+            ctx.fill();
+            ctx.lineWidth = 4 * (1 - p);
+            ctx.strokeStyle = `rgba(254, 240, 138, ${1 - p})`; ctx.stroke();
+        }
         ctx.restore();
     }
 
@@ -12632,22 +12732,39 @@ function drawWorld() {
         ctx.restore();
     }
 
+    if (!window._sageCastImg) {
+        window._sageCastImg = new Image();
+        window._sageCastImg.src = "magic-circle-cast.png";
+    }
     for (const orb of sageOrbs) {
+        const cols = 11, rows = 5, totalFrames = 55;
+        const progress = Math.min(0.999, Math.max(0, orb.timer / orb.duration));
+        const frameIdx = Math.floor(progress * totalFrames);
+        const col = frameIdx % cols;
+        const row = Math.floor(frameIdx / cols);
+
         ctx.save();
-        ctx.translate(orb.x, orb.y);
-        ctx.rotate(elapsedTime * 8);
-        ctx.shadowColor = "#e879f9";
-        ctx.shadowBlur = 18;
-        ctx.fillStyle = "#09090b";
-        ctx.strokeStyle = "#e879f9";
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.arc(0, 0, orb.radius, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.strokeStyle = "#facc15";
-        ctx.lineWidth = 1.8;
-        ctx.strokeRect(-7, -7, 14, 14);
+        if (progress < 0.58) {
+            ctx.beginPath();
+            ctx.arc(orb.x, orb.y, orb.radius, 0, Math.PI * 2);
+            ctx.strokeStyle = "rgba(192, 132, 252, 0.55)";
+            ctx.lineWidth = 2;
+            ctx.setLineDash([8, 6]);
+            ctx.stroke();
+            ctx.setLineDash([]);
+        }
+        if (window._sageCastImg.complete && window._sageCastImg.naturalWidth > 0) {
+            const fw = window._sageCastImg.naturalWidth / cols;
+            const fh = window._sageCastImg.naturalHeight / rows;
+            const drawW = orb.radius * 3.1;
+            const drawH = drawW * (fh / fw);
+            ctx.globalCompositeOperation = "lighter";
+            ctx.drawImage(
+                window._sageCastImg,
+                col * fw, row * fh, fw, fh,
+                orb.x - drawW * 0.5, orb.y - drawH * 0.86, drawW, drawH
+            );
+        }
         ctx.restore();
     }
 
@@ -13708,6 +13825,32 @@ function updateHUD() {
     healthText.textContent = `${roundedHp}/${player.maxHp} HP${shieldStr}`;
 }
 
+function spawnDetailedMineExplosion(x, y, radius) {
+    explosionFlashTimer = 0.09;
+    screenShakeTimer = Math.max(screenShakeTimer, 0.28);
+    screenShakeIntensity = Math.max(screenShakeIntensity, 9);
+    scorchMarks.push({ x, y, radius, life: 7.0, maxLife: 7.0 });
+
+    const smokes = [];
+    for (let i = 0; i < 8; i++) {
+        smokes.push({ ang: (Math.PI * 2 * i) / 8 + Math.random() * 0.4, r: radius * (0.28 + Math.random() * 0.16) });
+    }
+    const debris = [];
+    for (let i = 0; i < 16; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = 90 + Math.random() * (radius * 1.4);
+        debris.push({
+            x, y, z: 4,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd,
+            vz: 140 + Math.random() * 140,
+            size: 2.5 + Math.random() * 2.5,
+            isSpark: i % 2 === 0
+        });
+    }
+    explosions.push({ x, y, radius, timer: 0.65, maxTimer: 0.65, type: "mine_5step", smokes, debris });
+}
+
 function update(dt) {
     if (gate30kCutscene) {
         gate30kCutscene.timer += dt;
@@ -13940,8 +14083,10 @@ function gameLoop(timestamp) {
 function resetGame() {
     document.body.classList.remove("in-menu");
     elapsedTime = 0;
+    waveClock = 0;
+    wavePrevSurge = true;
     score = 0;
-    nextSkillScore = 40;
+    nextSkillScore = skillInterval;
     nextTrainingTime = 90;
     playerCoins = 0;
     nextSupportShopScore = 2000;
