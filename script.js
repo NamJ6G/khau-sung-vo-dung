@@ -282,7 +282,8 @@ bossBigAudio.loop = true;
 
 const sansAudio = new Audio("sans.mp3");
 sansAudio.preload = "auto";
-const SANS_LOOP_START = 16.0;
+sansAudio.loop = true;
+const SANS_LOOP_START = 31.5;
 const SANS_LOOP_END = 148.0;
 let currentCustomTrack = null;
 
@@ -293,7 +294,6 @@ function stopAllCustomBossMusic() {
     });
     currentCustomTrack = null;
 }
-
 
 function updateCustomBossMusic() {
     if (!gameRunning || gamePaused || !gameSettings.bgmEnabled || gameSettings.bgmVolume <= 0 || sansDeathCutscene) {
@@ -325,7 +325,8 @@ function updateCustomBossMusic() {
         if (currentCustomTrack !== desiredTrack) {
             stopAllCustomBossMusic();
             currentCustomTrack = desiredTrack;
-            sansAudio.currentTime = desiredTrack === "sans_drop" ? SANS_LOOP_START : 0;
+            const isIntroTalking = sansBoss && (sansBoss.introTimer || 0) > 0;
+            sansAudio.currentTime = (desiredTrack === "sans" && isIntroTalking) ? 0 : SANS_LOOP_START;
         }
         if (sansBoss && sansBoss.outroStarted) {
             if (!sansAudio.paused) sansAudio.pause();
