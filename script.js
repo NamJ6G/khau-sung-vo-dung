@@ -12732,38 +12732,107 @@ function drawWorld() {
         ctx.restore();
     }
 
-    if (!window._sageCastImg) {
-        window._sageCastImg = new Image();
-        window._sageCastImg.src = "magic-circle-cast.png";
-    }
     for (const orb of sageOrbs) {
-        const cols = 11, rows = 5, totalFrames = 55;
-        const progress = Math.min(0.999, Math.max(0, orb.timer / orb.duration));
-        const frameIdx = Math.floor(progress * totalFrames);
-        const col = frameIdx % cols;
-        const row = Math.floor(frameIdx / cols);
+        const p = Math.min(1, Math.max(0, orb.timer / orb.duration));
+        const r = orb.radius;
+
+        const drawMagicRing = (yOffset, scaleR, alpha, spinDir = 1) => {
+            if (alpha <= 0.01 || scaleR <= 0.02) return;
+            ctx.save();
+            ctx.translate(orb.x, orb.y + yOffset);
+            ctx.scale(1, 0.42);
+            ctx.rotate(elapsedTime * 5.5 * spinDir);
+
+            const rr = r * scaleR;
+            ctx.shadowColor = "#a855f7";
+            ctx.shadowBlur = 14;
+            ctx.strokeStyle = `rgba(192, 132, 252, ${alpha})`;
+            ctx.lineWidth = 2.6;
+            ctx.beginPath();
+            ctx.arc(0, 0, rr, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.strokeStyle = `rgba(245, 208, 254, ${alpha * 0.9})`;
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.arc(0, 0, rr * 0.72, 0, Math.PI * 2);
+            ctx.stroke();
+
+            // Sao 6 cánh bên trong vòng ma thuật
+            for (let t = 0; t < 2; t++) {
+                ctx.beginPath();
+                for (let k = 0; k < 3; k++) {
+                    const a = (Math.PI * 2 * k) / 3 + (t * Math.PI) / 3;
+                    const px = Math.cos(a) * rr * 0.94;
+                    const py = Math.sin(a) * rr * 0.94;
+                    if (k === 0) ctx.moveTo(px, py);
+                    else ctx.lineTo(px, py);
+                }
+                ctx.closePath();
+                ctx.stroke();
+            }
+            ctx.restore();
+        };
 
         ctx.save();
-        if (progress < 0.58) {
-            ctx.beginPath();
-            ctx.arc(orb.x, orb.y, orb.radius, 0, Math.PI * 2);
-            ctx.strokeStyle = "rgba(192, 132, 252, 0.55)";
-            ctx.lineWidth = 2;
-            ctx.setLineDash([8, 6]);
-            ctx.stroke();
-            ctx.setLineDash([]);
-        }
-        if (window._sageCastImg.complete && window._sageCastImg.naturalWidth > 0) {
-            const fw = window._sageCastImg.naturalWidth / cols;
-            const fh = window._sageCastImg.naturalHeight / rows;
-            const drawW = orb.radius * 3.1;
-            const drawH = drawW * (fh / fw);
-            ctx.globalCompositeOperation = "lighter";
-            ctx.drawImage(
-                window._sageCastImg,
-                col * fw, row * fh, fw, fh,
-                orb.x - drawW * 0.5, orb.y - drawH * 0.86, drawW, drawH
-            );
+        // Giai đoạn 1 (0% -> 58%): Vòng tròn ma thuật tím mở rộng dần dưới mặt đất
+        if (p < 0.58) {
+            const chargeP = p / 0.58;
+            const ringScale = 0.25 + 0.75 * (1 - Math.pow(1 - chargeP, 2));
+            drawMagicRing(0, ringScale, Math.min(1, chargeP * 2.2), 1);
+
+            // Tia dẫn năng lượng nhỏ giáng xuống trước khi bùng nổ (45% -> 58%)
+            if (p >= 0.45) {
+                const preP = (p - 0.45) / 0.13;
+                const h = 340 * preP;
+                ctx.strokeStyle = `rgba(245, 208, 254, ${preP})`;
+                ctx.lineWidth = 4;
+                ctx.beginPath();
+                ctx.moveTo(orb.x, orb.y - 340);
+                ctx.lineTo(orb.x, orb.y - 340 + h);
+                ctx.stroke();
+            }
+        } else {
+            // Giai đoạn 2 & 3 (58% -> 100%): Bùng nổ cột sáng 3 tầng vòng ma thuật rồi thu hẹp dần
+            const bp = (p - 0.58) / 0.42;
+            const widthFactor = bp < 0.25 ? (0.65 + (bp / 0.25) * 0.35) : Math.max(0.05, 1 - (bp - 0.25) / 0.75);
+            const alpha = bp < 0.7 ? 1 : Math.max(0, (1 - bp) / 0.3);
+            const beamW = r * 0.85 * widthFactor;
+            const beamTop = orb.y - 340;
+
+            // Quầng sáng tím bao quanh cột
+            const outerGrad = ctx.createLinearGradient(orb.x - beamW * 1.6, 0, orb.x + beamW * 1.6, 0);
+            outerGrad.addColorStop(0, "rgba(147, 51, 234, 0)");
+            outerGrad.addColorStop(0.25, `rgba(168, 85, 247, ${alpha * 0.65})`);
+            outerGrad.addColorStop(0.5, `rgba(232, 121, 249, ${alpha * 0.9})`);
+            outerGrad.addColorStop(0.75, `rgba(168, 85, 247, ${alpha * 0.65})`);
+            outerGrad.addColorStop(1, "rgba(147, 51, 234, 0)");
+            ctx.fillStyle = outerGrad;
+            ctx.fillRect(orb.x - beamW * 1.6, beamTop, beamW * 3.2, 340);
+
+            // Lõi cột sáng trắng tinh khiết ở giữa
+            const coreGrad = ctx.createLinearGradient(orb.x - beamW * 0.65, 0, orb.x + beamW * 0.65, 0);
+            coreGrad.addColorStop(0, "rgba(255, 255, 255, 0)");
+            coreGrad.addColorStop(0.35, `rgba(255, 255, 255, ${alpha})`);
+            coreGrad.addColorStop(0.65, `rgba(255, 255, 255, ${alpha})`);
+            coreGrad.addColorStop(1, "rgba(255, 255, 255, 0)");
+            ctx.fillStyle = coreGrad;
+            ctx.fillRect(orb.x - beamW * 0.65, beamTop, beamW * 1.3, 340);
+
+            // 3 vòng tròn ma thuật xếp tầng dọc theo cột sáng (giống hệt hàng 4-5 trong ảnh)
+            drawMagicRing(0, 1.05 * (0.4 + 0.6 * widthFactor), alpha, 1);
+            drawMagicRing(-115, 0.88 * (0.4 + 0.6 * widthFactor), alpha * 0.92, -1.3);
+            drawMagicRing(-230, 0.72 * (0.4 + 0.6 * widthFactor), alpha * 0.85, 1.6);
+
+            // Hạt năng lượng tím-trắng bay xoáy quanh cột sáng
+            for (let s = 0; s < 10; s++) {
+                const sy = orb.y - ((bp * 360 + s * 34) % 330);
+                const sx = orb.x + Math.sin(bp * 12 + s * 1.9) * (beamW * 1.35 + 10);
+                ctx.fillStyle = s % 2 === 0 ? `rgba(255, 255, 255, ${alpha})` : `rgba(216, 180, 254, ${alpha})`;
+                ctx.beginPath();
+                ctx.arc(sx, sy, 2.5 * alpha + 0.8, 0, Math.PI * 2);
+                ctx.fill();
+            }
         }
         ctx.restore();
     }
