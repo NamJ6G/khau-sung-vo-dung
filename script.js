@@ -272,13 +272,11 @@ function playTone(freq, duration = 0.08, type = "sine", volume = 0.08, slide = 0
     osc.start();
     osc.stop(audioCtx.currentTime + duration);
 }
-const bossNormalAudio = new Audio("boss_thuong.mp3");
+const bossNormalAudio = new Audio("boss.wav");
 bossNormalAudio.preload = "auto";
 bossNormalAudio.loop = true;
 
-const bossBigAudio = new Audio("boss_lon.mp3");
-bossBigAudio.preload = "auto";
-bossBigAudio.loop = true;
+const bossBigAudio = bossNormalAudio;
 
 const sansAudio = new Audio("sans.mp3");
 sansAudio.preload = "auto";
@@ -341,18 +339,16 @@ function updateCustomBossMusic() {
         }
         return;
     }
-
     const targetAudio = desiredTrack === "boss_lon" ? bossBigAudio : bossNormalAudio;
     if (currentCustomTrack !== desiredTrack) {
         stopAllCustomBossMusic();
         currentCustomTrack = desiredTrack;
         targetAudio.currentTime = 0;
     }
-    targetAudio.volume = vol;
+    targetAudio.volume = vol * 0.38;
     if (targetAudio.paused) {
         targetAudio.play().catch(() => { currentCustomTrack = null; });
     }
-
 }
 
 function startBGM() {
@@ -10669,7 +10665,725 @@ enemyPixelSilCv.width = enemyPixelSilCv.height = ENEMY_PIXEL_MAX;
 const enemyPixelCtx = enemyPixelCv.getContext("2d");
 const enemyPixelSilCtx = enemyPixelSilCv.getContext("2d");
 
+
+// ===== Sprite quái pixel 16x16 (mỗi quái một hình riêng, có đổ bóng & đặc điểm nhận diện) =====
+// 16x16, '.' = trong suốt. Viền tối được game tự thêm.
+const ENEMY_SPRITE_DEFS = {
+normal:{anim:'hop',p:{h:'#14532d',g:'#44ef69',G:'#22a84a',w:'#f8fafc',e:'#09090b',m:'#3b0a0a',t:'#fef9c3',r:'#64748b',R:'#475569',D:'#334155',b:'#b91c1c'},r:[
+"................",
+".....hh.hhh.....",
+"....hggggggh....",
+"....gggggggg....",
+"....gwwggwwg....",
+"....gwegggew....",
+"....gggGGggg....",
+"....gmmmmmmg....",
+".....mtmtmtm....",
+"..gg.rrrrrr.gg..",
+"..gg.rRbrrR.gg..",
+"..g..rrrrbr..g..",
+"......rRRRr.....",
+".....DD..DD.....",
+".....DD..DD.....",
+"....DDD..DDD...."]},
+gunner:{anim:'hop',p:{h:'#1e293b',H:'#0f172a',s:'#fcd5b0',S:'#e8b48a',v:'#38bdf8',V:'#0ea5e9',e:'#09090b',c:'#0e7490',C:'#155e75',d:'#1e293b',m:'#94a3b8',M:'#475569',y:'#fde047'},r:[
+"................",
+"....hhhhhhhh....",
+"...hHhhhhhhHh...",
+"...hvvvvvvvvh...",
+"....sevsssevs...",
+"....sssSSsss....",
+".....sssssss....",
+"...cccccccc.....",
+"..ccCccccCcmmmmm",
+"..sccCccCccMMMMy",
+"..s.ccccccc.mm..",
+"....cCccccC.....",
+".....cccccc.....",
+".....dd..dd.....",
+".....dd..dd.....",
+"....ddd..ddd...."]},
+reaper:{anim:'float',p:{h:'#27272a',H:'#18181b',a:'#3f3f46',y:'#fef08a',Y:'#facc15',m:'#e2e8f0',M:'#94a3b8',w:'#78350f',b:'#f1f5f9'},r:[
+"..........mmmm..",
+".....hhhh.mMMMm.",
+"....hHHHHhwm....",
+"...hHHHHHHhw....",
+"...hHyyHHyyhw...",
+"...hHYyHHYyhw...",
+"...hHHHHHHhhw...",
+"....hHbbbbHhw...",
+"...hhHHHHHHhw...",
+"..hhhhaHHahhhw..",
+"..hhhhhaahhhhw..",
+"..hHhhhhhhhhHh..",
+".hHhhhhhhhhhhHh.",
+".hhHhhhhhhhhHhh.",
+"hhHhhhHhhHhhhHhh",
+"h.hh.hhh.hhh.hh."]},
+tanker:{anim:'hop',p:{h:'#64748b',H:'#94a3b8',D:'#334155',s:'#fcd5b0',e:'#09090b',o:'#f97316',O:'#c2410c',m:'#cbd5e1',k:'#475569'},r:[
+"................",
+".....hhhhhh.....",
+"....hHHHHHHh....",
+"...hhHHHHHHhh...",
+"...hDDDDDDDDh...",
+"...hDsesssesDh..",
+"...hhssssssshh..",
+"....hhhhhhhhh...",
+".mmhhhHHHHhhhmm.",
+"mmHhhhhooohhhHmm",
+"mHHhhhhoOohhhHHm",
+"mmHhhhhhooohhHmm",
+".mm.hhhhhhhh.mm.",
+"....kkk..kkk....",
+"...hhhh..hhhh...",
+"..DDDDD..DDDDD.."]},
+witch:{anim:'float',p:{h:'#7c3aed',H:'#5b21b6',B:'#3b0764',y:'#facc15',s:'#fbcfe8',S:'#f9a8d4',e:'#09090b',c:'#ec4899',C:'#be185d',z:'#fef08a',w:'#92400e',a:'#38bdf8'},r:[
+"......hh........",
+".....hHhh.......",
+"....hHhhh.......",
+"....hhhyhh......",
+"...hHHHHHHh.....",
+"..BhhhhhhhhB....",
+"..BBBBBBBBBB....",
+"....sesssesS....",
+".....sssSsS.....",
+"....cccccccc.zw.",
+"...ccCccccCcczw.",
+"...ccccccccccw..",
+"..ccCcccccccCcw.",
+"..ccccccccccccw.",
+".cCccccCccccCccw",
+".BBBBBBBBBBBBBBB"]},
+cowboy:{anim:'hop',p:{h:'#92400e',H:'#78350f',Y:'#fbbf24',s:'#fcd5b0',S:'#e8b48a',e:'#09090b',c:'#b9731e',C:'#92400e',d:'#44403c',b:'#7c2d12',g:'#94a3b8',G:'#475569',r:'#dc2626'},r:[
+"................",
+".....hhhhh......",
+"....hhHHHhh.....",
+"....hhYYYhh.....",
+"hhhhhhhhhhhhhhh.",
+".HHHHHHHHHHHHH..",
+"....sesssesS....",
+"....sssSSsss....",
+"....SSSSSSSS....",
+"...rrrrrrrr.....",
+"..cccCccCccc....",
+".gGccCccCccGg...",
+".gG.ccccccc.gG..",
+"....dd....dd....",
+"....dd....dd....",
+"...bbb....bbb..."]},
+knight:{anim:'hop',p:{r:'#ef4444',R:'#b91c1c',h:'#cbd5e1',H:'#f8fafc',D:'#64748b',k:'#1e293b',e:'#fde047',c:'#94a3b8',C:'#64748b',s:'#e2e8f0',b:'#475569',y:'#facc15'},r:[
+".......rr.......",
+"......rRr.......",
+".....hhhhhh.....",
+"....hHHHHHHh....",
+"....hHhhhhhh....",
+"....hkkkkkkh....",
+"....hkeekeeh....",
+"....hhhhhhhh....",
+".s..cCHHHHCc....",
+".ss.cccyycc.c...",
+".ss.cCcyycCc....",
+".sD.cccccccc....",
+"..D.cCccccCc....",
+"....bbb..bbb....",
+"....hhh..hhh....",
+"...DDDD..DDDD..."]},
+destroyer:{anim:'wobble',p:{a:'#dc2626',A:'#991b1b',e:'#fde047',E:'#f59e0b',k:'#1c1917',g:'#78716c',G:'#44403c',w:'#fecaca'},r:[
+".g....gg....g...",
+"..g..gAAg..g....",
+"..gg.AaaA.gg....",
+"...gAaaaaAg.....",
+"..gAaaaaaaAg....",
+".ggAaeEaaEeAgg..",
+"gGAaaeEaaEeaAGg.",
+".ggAaaaaaaaAgg..",
+"..gAaakkkkaAg...",
+"...AAwkwkwAA....",
+"..gAaakkkkaAg...",
+".ggAaaaaaaaAgg..",
+"gG.gAaaaaaAg.Gg.",
+"g...gAAAAAAg...g",
+"......GGGG......",
+".....GG..GG....."]},
+summoner:{anim:'float',p:{g:'#e9d5ff',G:'#c084fc',h:'#8b5cf6',H:'#6d28d9',s:'#fcd5b0',e:'#09090b',c:'#7c3aed',C:'#4c1d95',y:'#fde047',o:'#a78bfa',w:'#78350f'},r:[
+".....gGGg.......",
+"......yy.....o..",
+".....hhhh...oOo.",
+"....hHHHHh...o..",
+"...hhhhhhhh.w...",
+"...hhssssshhw...",
+"....sessesw.w...",
+".....ssssS..w...",
+"....cccccccsw...",
+"...ccCccccCcs...",
+"..cccCccccCcc...",
+"..ccccyyyccc....",
+".cCcccyyycccCc..",
+".ccCcccccccCcc..",
+"cCcccCccccCcccC.",
+"CCCCCCCCCCCCCCCC"]},
+slime:{anim:'squash',p:{a:'#4f4ade',A:'#3730a3',w:'#c7d2fe',e:'#09090b',E:'#f8fafc',m:'#1e1b4b',b:'#818cf8'},r:[
+"................",
+"................",
+"................",
+"................",
+".......bb.......",
+".....aaaaaa.....",
+"....awwaaaaa....",
+"...aawaaaaaaa...",
+"..aaaEEaaEEaaa..",
+"..aaaEeaaEeaaa..",
+".aaaaaaaaaaaaaa.",
+".aabaaammaaaabaa",
+".aaaaaammmaaaaaA",
+".AaaaaaaaaaaaaAA",
+"AAAAaaaaaaaaAAAA",
+".AAAAAAAAAAAAAA."]},
+ghost:{anim:'float',p:{w:'#f1f5f9',W:'#cbd5e1',s:'#94a3b8',e:'#1e293b',o:'#334155',b:'#fda4af'},r:[
+"................",
+".....wwwwww.....",
+"....wwwwwwww....",
+"...wwwwwwwwww...",
+"...wwWwwwwWww...",
+"...wweewweeww...",
+"...wweewweeww...",
+"..wwwwwwwwwwww..",
+"..wbwwooooowbw..",
+"..wwwwoooowwww..",
+"..WwwwwooowwwW..",
+"..WwwwwwwwwwwW..",
+".sWwwwwwwwwwwWs.",
+".sWWwwWWwwWWwWs.",
+"..sWWwswWwsWWs..",
+"...sss.ss.sss..."]},
+bishop:{anim:'float',p:{y:'#facc15',Y:'#ca8a04',h:'#fef08a',s:'#fcd5b0',e:'#09090b',c:'#fefce8',C:'#e7e5a1',r:'#dc2626',w:'#fff'},r:[
+"......yy........",
+".....yyyy.......",
+"......yy........",
+".....hyyh.......",
+"....hhyyhh......",
+"...hhhyyhhh.....",
+"....ssssss......",
+"....sessess.....",
+".....ssSss......",
+"...cccrrcccc....",
+"..ccCcrrcCccc...",
+"..ccccrrccccc...",
+".yccCccccccCccy.",
+".yccccccccccccy.",
+"..CccccCcccccC..",
+"..yyyyyyyyyyyy.."]},
+doctor:{anim:'hop',p:{w:'#f8fafc',W:'#cbd5e1',s:'#fcd5b0',e:'#09090b',m:'#7dd3fc',r:'#ef4444',g:'#10b981',G:'#047857',h:'#78350f',k:'#1e293b'},r:[
+"................",
+"....hhhhhhhh....",
+"...hhhhhhhhhh...",
+"....rrrrrrrr....",
+"....wwwrrwww....",
+"....wwwrrwww....",
+"....sesssesS....",
+"....ssssssss....",
+".....sssSss.....",
+"...wwwwwwwwww...",
+"..wWwwwrrwwwWw..",
+"..wWwwrrrrwwWw..",
+"..sWwwwrrwwwWs..",
+"...wwwgggwwww...",
+"....kk....kk....",
+"...kkk....kkk..."]},
+tank:{anim:'still',p:{a:'#4d7c0f',A:'#65a30d',b:'#365314',B:'#1a2e05',m:'#a3e635',k:'#27272a',K:'#52525b',y:'#fde047',w:'#d9f99d',r:'#dc2626'},r:[
+"................",
+"................",
+".......bbbb.....",
+"......bAAAbmmmmm",
+"......bAyAbmwwwm",
+".....bbAAAbbmmmm",
+"....bAAAAAAAb...",
+"..bbbbbbbbbbbbb.",
+".baaaaAaaaaAaaab",
+".baarraaaaaaarab",
+"bbbbbbbbbbbbbbbb",
+"KkKkKkKkKkKkKkKk",
+"kKKkKKkKKkKKkKKk",
+"KkKkKkKkKkKkKkKk",
+".kKkKkKkKkKkKkk.",
+"................"]},
+wolf:{anim:'run',p:{a:'#a16207',A:'#713f12',L:'#d6a65a',e:'#fde047',k:'#1c1917',w:'#ffffff',r:'#be123c',n:'#292524'},r:[
+"................",
+"................",
+"..A..........A..",
+"..AA........AA..",
+".AaA.aaaaaa.AaA.",
+".AaaaaaaaaaaaaA.",
+"..aaaaaaaaaaaa..",
+"..aaekaaaaekaa..",
+"..aaeeaaaaeeaa..",
+"..aaaaLLLLaaaa..",
+"...aaLLnnLLaa...",
+"...aLLnnnnLLa...",
+"....LwrrrrwL....",
+"....Lw.rr.wL....",
+".....wL..Lw.....",
+"................"]},
+curse:{anim:'float',p:{a:'#7c3aed',A:'#4c1d95',b:'#c084fc',B:'#e9d5ff',e:'#fde047',k:'#1e1b4b',m:'#f0abfc'},r:[
+".....A....A.....",
+"....AAA..AAA....",
+"...AaAA..AAaA...",
+"..AaabAAAAbaaA..",
+".AaabbaaaabbaaA.",
+".AabBbaaaabBbaA.",
+"AaabeeAaaAeebaaA",
+"AaabeekaakeebaaA",
+"AaabbbaaaabbbaaA",
+".AaabaakkaabaaA.",
+".AaabakmmkabaaA.",
+"..AaabaaaabaaA..",
+"...AaabbbbaaA...",
+"....AAaaaaAA....",
+".....AA..AA.....",
+"......A..A......"]},
+enchanter:{anim:'float',p:{g:'#fef08a',G:'#facc15',h:'#e11d48',H:'#9f1239',s:'#fcd5b0',e:'#09090b',c:'#e11d48',C:'#be123c',y:'#fde047',w:'#78350f',m:'#fb7185'},r:[
+"......gg........",
+".....gGGg....m..",
+"......hh....mMm.",
+".....hhhh....m..",
+"....hHHHHh...w..",
+"...hhhhhhhh..w..",
+"..hHHHHHHHHh.w..",
+"....sesssesS.w..",
+".....ssSss...w..",
+"...cccyyccc.sw..",
+"..ccCcyycCccs...",
+"..ccccccccccc...",
+".cCccccCccccCc..",
+".ccCcccccccCcc..",
+"cCccccCccCccccC.",
+"HHHHHHHHHHHHHHHH"]},
+atk_tower:{anim:'still',p:{a:'#f97316',A:'#c2410c',b:'#9a3412',B:'#7c2d12',y:'#fde047',Y:'#f59e0b',k:'#1c1917',r:'#ef4444',s:'#78716c',S:'#44403c'},r:[
+"....y..yy..y....",
+"....y..yy..y....",
+"...yYyyYYyyYy...",
+"...bbbbbbbbbb...",
+"..bAAAaaaaAAAb..",
+"..bAaaaaaaaaAb..",
+"..bAaakkkkaaAb..",
+"..bAaakyykaaAb..",
+"..bAaakkkkaaAb..",
+"..bAaaaaaaaaAb..",
+"..bAAaaaaaaAAb..",
+".sSbbbbbbbbbbSs.",
+".sSbAAaaaaAAbSs.",
+".sSbAaaaaaaAbSs.",
+"SSSSbAAAAAAbSSSS",
+"SSSSSSSSSSSSSSSS"]},
+def_tower:{anim:'still',p:{a:'#0284c7',A:'#075985',b:'#0c4a6e',w:'#e0f2fe',W:'#7dd3fc',s:'#94a3b8',S:'#64748b',k:'#1e293b',c:'#38bdf8'},r:[
+"..s.s..ss..s.s..",
+"..sSsSSssSSsS...",
+"..ssssssssssss..",
+"...bbbbbbbbbb...",
+"..bAAAAAAAAAAb..",
+"..bAwwwwwwwwAb..",
+"..bAwWWWWWWwAb..",
+"..bAwWccccWwAb..",
+"..bAwWcwwcWwAb..",
+"..bAwWccccWwAb..",
+"..bAwWWWWWWwAb..",
+"..bAAwwwwwwAAb..",
+".SSbbAAAAAAbbSS.",
+"SSssbAaaaaAbssSS",
+"SSSSbAAAAAAbSSSS",
+"SSSSSSSSSSSSSSSS"]},
+absorb_tower:{anim:'still',p:{a:'#7c3aed',A:'#4c1d95',b:'#2e1065',p:'#e879f9',P:'#f5d0fe',m:'#a855f7',s:'#6d28d9',k:'#0f0720'},r:[
+".....pP..pP.....",
+"....pPP..PPp....",
+".....pPPPPp.....",
+".....mmmmmm.....",
+"....mppPPppm....",
+"...bmpPPPPpmb...",
+"...bAmppppmAb...",
+"..bAAAmmmmAAAb..",
+"..bAaaAAAAaaAb..",
+"..bAaakkkkaaAb..",
+"..bAaakPPkaaAb..",
+"..bAaakkkkaaAb..",
+".sbAAaaaaaaAAbs.",
+"sssbAAAAAAAAbsss",
+"ssssbbbbbbbbssss",
+"kkkkkkkkkkkkkkkk"]},
+weakness_seeker:{anim:'float',p:{a:'#f43f5e',A:'#be123c',B:'#881337',w:'#ffffff',W:'#fecdd3',p:'#09090b',y:'#fde047',r:'#fb7185'},r:[
+".......y........",
+"......yyy.......",
+"....AAAAAA......",
+"...AaaaaaaA.....",
+"..AaaWwwwWaaA...",
+".AaaWwwwwwwWaaA.",
+".AaWwwppppwwWaA.",
+"AaaWwwppppwwWaaA",
+"AaaWwwppyppwWaaA",
+".AaWwwppppwwWaA.",
+".AaaWwwwwwwWaaA.",
+"..AaaWwwwwWaaA..",
+"...AaaaaaaaaA...",
+"....AAaaaaAA....",
+".....rAAAAr.....",
+"......r..r......"]},
+mirror_enemy:{anim:'hop',p:{s:'#cbd5e1',S:'#94a3b8',D:'#475569',c:'#e0f2fe',C:'#bae6fd',w:'#ffffff',e:'#0369a1',m:'#38bdf8',k:'#1e293b'},r:[
+"................",
+"..sssssssssss...",
+".sSSSSSSSSSSSs..",
+".sSwwcccccCCSs..",
+".sSwcccccccCSs..",
+".sScceeccceeSs..",
+".sSccceccceeSs..",
+".sSccccccccCSs..",
+".sSwcccccccCSs..",
+".sSccccccccCSs..",
+".sSSSSSSSSSSSs..",
+"..sssssssssss...",
+"....SS....SS....",
+"....SS....SS....",
+"...DDD....DDD...",
+"................"]},
+suicide_bomber:{anim:'run',p:{a:'#f97316',A:'#c2410c',w:'#fed7aa',e:'#09090b',y:'#fde047',Y:'#ef4444',m:'#78716c',k:'#18181b',K:'#3f3f46',r:'#dc2626',s:'#fcd5b0'},r:[
+"........y.Y.....",
+".......yYy......",
+"......mm........",
+".....kkkk.......",
+"....kKkkkk......",
+"...kkkkkkkk.....",
+"...kKkkkkkk.....",
+"....kkkkkk......",
+"..rr.ssss.rr....",
+"..rr.sese.rr....",
+"..aa.sssss.aa...",
+"..aaaaaaaaaa....",
+"...aAaaaaAaa....",
+"...ar.rrr.ra....",
+"....AA...AA.....",
+"...AAA...AAA...."]},
+coin_thief:{anim:'run',p:{h:'#1f2937',H:'#111827',s:'#fcd5b0',e:'#fde047',E:'#09090b',c:'#374151',C:'#1f2937',y:'#fde047',Y:'#ca8a04',b:'#a16207',B:'#eab308',d:'#111827',t:'#6b7280'},r:[
+"................",
+"....hhhhhhhh....",
+"...hHhhhhhhHh...",
+"...hhhhhhhhhh...",
+"...hHHHHHHHHh...",
+"...hHeEHHeEHh...",
+"....hHHHHHHh....",
+"....ss....ss....",
+"..yy.cccccc.....",
+".yYYycCccCcc.bb.",
+".yYyycccccc.bBBb",
+"..yy.cCccCc.bBYb",
+"......cccc..bBBb",
+"....dd....dd.bb.",
+"....dd....dd....",
+"...ddd....ddd..."]},
+soul_linker:{anim:'float',p:{a:'#a855f7',A:'#7e22ce',b:'#581c87',m:'#e9d5ff',M:'#c084fc',e:'#fde047',k:'#1e1b4b',w:'#f5d0fe'},r:[
+"................",
+"....AAAAAAAA....",
+"...AaaaaaaaaA...",
+"..AaabaaaabaaA..",
+"..AaaeeaaeeaaA..",
+"..AaaekaaekaaA..",
+"..AaaaaaaaaaaA..",
+"..AaabkkkkbaaA..",
+"...AaakwwkaaA...",
+".m..AaaaaaaA..m.",
+"MmM..AAaaAA..MmM",
+".mw..aAaaAa..wm.",
+"..M..a.AA.a..M..",
+"...M.A.aa.A.M...",
+"....M..AA..M....",
+".....M.AA.M....."]},
+chaos_jester:{anim:'hop',p:{y:'#fde047',Y:'#f59e0b',h:'#ec4899',H:'#9d174d',v:'#7c3aed',V:'#4c1d95',s:'#fcd5b0',e:'#09090b',r:'#dc2626',w:'#ffffff'},r:[
+".yy........yy...",
+".yYh......hYy...",
+"..hHh....hHh....",
+"...hHhhhhHh.....",
+"...hvhvhvhvh....",
+"....ssssssss....",
+"....sesssses....",
+"....rssrrssr....",
+".....swwwws.....",
+"..yy.hvhvhv.yy..",
+".yYyhvvhhvvhyYy.",
+"..ss.hvvhhvv.ss.",
+"....VhhvvhhV....",
+"....hh....vv....",
+"....hh....vv....",
+"...yyy....yyy..."]},
+frost_wisp:{anim:'float',p:{a:'#38bdf8',A:'#0284c7',w:'#e0f2fe',W:'#f8fafc',c:'#7dd3fc',e:'#0c4a6e',s:'#bae6fd',k:'#1e3a8a'},r:[
+".....W....W.....",
+"....wWw..wWw....",
+".W...W....W...W.",
+"wWw..AAAAAA..wWw",
+".W..AaaaaaaA..W.",
+"ssw.AaWwwWaA.wss",
+"scwAaawwwwaaAwcs",
+"sccAaaeewweaAccs",
+".scAaaeeaaeeaAcs",
+"..sAaaaaaaaaAs..",
+"...AAaaccaaAA...",
+"....AaacccaA....",
+".....AacccA.....",
+"......AccA......",
+".......AA.......",
+"................"]},
+web_weaver:{anim:'scuttle',p:{a:'#475569',A:'#1e293b',s:'#94a3b8',r:'#ef4444',R:'#b91c1c',e:'#f87171',w:'#f1f5f9',y:'#fde047'},r:[
+"s..............s",
+".s............s.",
+"..s..AAAAAA..s..",
+"s.s.AaaaaaaA.s.s",
+".s.AaaRRRRaaA.s.",
+"..sAaRrrrrRaAs..",
+"s.sAaRrAArRaAs.s",
+".ssAaRrAArRaAss.",
+"..sAaaRrrRaaAs..",
+".s..AaaRRaaA..s.",
+"s...sAAeeAAs...s",
+"s..s.AaeeaA.s..s",
+".s.s..AAAA..s.s.",
+"..s.s......s.s..",
+"...s..........s.",
+"................"]},
+chrono_mage:{anim:'float',p:{h:'#115e59',H:'#134e4a',a:'#99f6e4',e:'#09090b',c:'#0d9488',C:'#0f766e',y:'#fde047',Y:'#ca8a04',g:'#e2e8f0',m:'#5eead4',s:'#f0fdfa'},r:[
+".....hhhhhh.....",
+"....hHHHHHHh....",
+"...hHhhhhhhHh...",
+"..hHhaaaaaahHh..",
+"..hHhaeaaeahHh..",
+"..hHhaaaaaahHh..",
+"..hHhhaaaahhHh..",
+"...hhHhhhhHhh.gg",
+"..cccCcmmcCccgyg",
+".ccCccmmmmccCgYg",
+".ccccCcmmcCcc.gg",
+".cCccccccccCc.yy",
+".ccCcccccccCc.Yy",
+"cCcccCccccCcccC.",
+"CCcccccccccccCC.",
+"CCCCCCCCCCCCCCC."]},
+mother_slime:{anim:'squash',p:{a:'#22c55e',A:'#15803d',l:'#86efac',w:'#dcfce7',y:'#facc15',Y:'#a16207',e:'#09090b',E:'#f8fafc',m:'#052e16',b:'#4ade80',B:'#bef264'},r:[
+"..y..y..y..y....",
+"..yYyyYyyYyy....",
+"..yyyyyyyyyy....",
+"...bbbbbbbb.....",
+"..aaaawwaaaaa...",
+".aaaaawaaaaaaa..",
+".aaaEEaaaEEaaa..",
+".aaaEeaaaEeaaa..",
+"aaaaaaaaaaaaaaaa",
+"aabaaaaaaaaaabaa",
+"aaaaammmmmmaaaaa",
+"aaBaaammmmaaaBaA",
+"aaaalllllllllaaA",
+"AaalllllllllllaA",
+"AAAlllllllllllAA",
+".AAAAAAAAAAAAAA."]},
+fallen_angel:{anim:'float',p:{y:'#fde047',Y:'#ca8a04',a:'#c4b5fd',A:'#8b5cf6',u:'#4c1d95',U:'#2e1065',e:'#09090b',s:'#ede9fe',r:'#dc2626',k:'#1e1b4b'},r:[
+"....yyyyyy......",
+"...yY....Yy.....",
+"....YyyyyY......",
+"................",
+".u....AAAA....u.",
+"uUu..AaaaaA..uUu",
+"uUUu.AseaesA.uUUu",
+"uUUuuAaaaaaAuuUu",
+".uUUuAarraaAuUu.",
+".uUUuuAaaaAuuUu.",
+"..uUUuAAAAAuUu..",
+"...uUuuaaaauUu..",
+"....uUuAaaAuu...",
+".....u.AaaA.u...",
+"........AA......",
+"................"]},
+};
+// trộm xu / vài biến thể
+ENEMY_SPRITE_DEFS.mid_slime=ENEMY_SPRITE_DEFS.mother_slime;
+ENEMY_SPRITE_DEFS.mini_slime=ENEMY_SPRITE_DEFS.slime;
+
+const enemySpriteCache = new Map();
+function enemySpriteBlend(hex, to, f) {
+    const a = parseInt(hex.slice(1), 16), b = parseInt(to.slice(1), 16);
+    const mix = (s) => Math.round(((a >> s) & 255) * (1 - f) + ((b >> s) & 255) * f);
+    return "rgb(" + mix(16) + "," + mix(8) + "," + mix(0) + ")";
+}
+// variant: 0 = bình thường, 1 = trúng độc (ngả xanh lá), 2 = nhấp nháy đỏ (bom sắp nổ)
+function getEnemySprite(type, variant) {
+    const key = type + "|" + variant;
+    let cv = enemySpriteCache.get(key);
+    if (cv) return cv;
+    const def = ENEMY_SPRITE_DEFS[type];
+    cv = document.createElement("canvas");
+    cv.width = cv.height = 18;
+    const c = cv.getContext("2d");
+    const grid = Array.from({ length: 18 }, () => Array(18).fill(null));
+    const off = 16 - def.r.length;
+    def.r.forEach((row, y) => {
+        for (let x = 0; x < 16; x++) {
+            const ch = row[x];
+            if (!ch || ch === ".") continue;
+            let col = def.p[ch] || "#ff00ff";
+            if (variant === 1) col = enemySpriteBlend(col, "#22c55e", 0.45);
+            else if (variant === 2) col = enemySpriteBlend(col, "#ef4444", 0.55);
+            grid[y + off + 1][x + 1] = col;
+        }
+    });
+    for (let y = 0; y < 18; y++) {
+        for (let x = 0; x < 18; x++) {
+            let col = grid[y][x];
+            if (!col) {
+                const nb = (y > 0 && grid[y - 1][x]) || (y < 17 && grid[y + 1][x]) || (x > 0 && grid[y][x - 1]) || (x < 17 && grid[y][x + 1]);
+                if (nb) col = "#0b1020";
+            }
+            if (col) { c.fillStyle = col; c.fillRect(x, y, 1, 1); }
+        }
+    }
+    enemySpriteCache.set(key, cv);
+    return cv;
+}
+
+function drawEnemySprite(e) {
+    const def = ENEMY_SPRITE_DEFS[e.type];
+    const R = e.radius;
+    const cell = Math.max(2, Math.round(R * 2.3 / 16));
+    const dw = 18 * cell;
+    const t = elapsedTime;
+    const phase = e.x * 0.03 + e.y * 0.02;
+    const moving = (e.speed || 0) > 0;
+
+    ctx.save();
+    if (e.type === "ghost" && e.ghostInvisible) ctx.globalAlpha = 0.2;
+    ctx.translate(e.x, e.y);
+
+    // Hướng nhìn: lật sprite theo hướng người chơi (hiệp sĩ theo hướng khiên)
+    let fx = Math.cos(e.type === "knight" ? (e.facingAngle ?? Math.atan2(player.y - e.y, player.x - e.x)) : Math.atan2(player.y - e.y, player.x - e.x));
+    if (Math.abs(fx) > 0.12) e.sprFlip = fx >= 0 ? 1 : -1;
+    const flip = e.sprFlip || 1;
+
+    const feetY = 7.5 * cell;
+
+    // Vòng phạm vi / hiệu ứng nền (giữ nguyên lối chơi)
+    if (e.type === "def_tower" || e.type === "absorb_tower") {
+        ctx.beginPath();
+        ctx.arc(0, 0, 500, 0, Math.PI * 2);
+        ctx.strokeStyle = e.type === "def_tower" ? "rgba(56,189,248,0.28)" : "rgba(168,85,247,0.32)";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([8, 8]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+    } else if (e.type === "summoner" || e.type === "curse") {
+        ctx.save();
+        ctx.rotate(t * (e.type === "curse" ? 3 : 2.5));
+        ctx.strokeStyle = "#c084fc";
+        ctx.lineWidth = e.type === "curse" ? 3 : 2;
+        ctx.setLineDash(e.type === "curse" ? [7, 5] : [6, 4]);
+        ctx.beginPath();
+        ctx.arc(0, 0, R + 7, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+    }
+
+    // Bóng đổ
+    ctx.fillStyle = "rgba(0,0,0,0.35)";
+    ctx.beginPath();
+    ctx.ellipse(0, feetY, R * 0.9, R * 0.3, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Chuyển động theo từng loại
+    let ox = 0, oy = 0, sx = 1, sy = 1;
+    switch (def.anim) {
+        case "float": oy = Math.round(Math.sin(t * 3 + phase) * cell * 1.2) - cell; break;
+        case "squash": { const s = Math.sin(t * 5 + phase); sx = 1 - 0.07 * s; sy = 1 + 0.09 * s; break; }
+        case "run": if (moving && Math.floor(t * 14 + phase) % 2 === 0) oy = -cell; break;
+        case "scuttle": if (moving) { ox = Math.floor(t * 18 + phase) % 2 === 0 ? cell * 0.5 : -cell * 0.5; } break;
+        case "wobble": ox = Math.round(Math.sin(t * 2 + phase) * cell * 0.6); break;
+        case "still": break;
+        default: if (moving && Math.floor(t * 7 + phase) % 2 === 0) oy = -cell;
+    }
+
+    let variant = e.poisonTimer > 0 ? 1 : 0;
+    if (e.type === "suicide_bomber" && e.bomberTriggered && Math.floor(t * 12) % 2 === 0) variant = 2;
+    const spr = getEnemySprite(e.type, variant);
+
+    if (e.type === "mirror_enemy" && e.mirrorActive) ctx.globalAlpha *= 0.3;
+
+    ctx.imageSmoothingEnabled = false;
+    ctx.save();
+    ctx.translate(ox, oy + feetY + cell * 1.5);
+    ctx.scale(flip * sx, sy);
+    ctx.drawImage(spr, -dw / 2, -dw, dw, dw);
+    ctx.restore();
+
+    if (e.type === "mirror_enemy") {
+        ctx.globalAlpha = e.type === "ghost" && e.ghostInvisible ? 0.2 : 1;
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = e.mirrorActive ? 3.5 : 2;
+        ctx.strokeRect(-8 * cell + cell * 0.5, -8 * cell + cell, 16 * cell - cell, 14 * cell);
+        if (e.mirrorActive) {
+            ctx.strokeStyle = "rgba(255,255,255,0.9)";
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.moveTo(-8, -9); ctx.lineTo(-1, -1); ctx.lineTo(7, -7);
+            ctx.moveTo(-1, -1); ctx.lineTo(-6, 8);
+            ctx.moveTo(2, 2); ctx.lineTo(10, 6);
+            ctx.stroke();
+        }
+    }
+
+    // Khiên hiệp sĩ (vẫn là hộp chặn đạn phía trước như cũ)
+    if (e.type === "knight") {
+        const faceAng = e.facingAngle ?? Math.atan2(player.y - e.y, player.x - e.x);
+        if ((e.shieldHp || 0) > 0) {
+            ctx.save();
+            ctx.rotate(faceAng);
+            ctx.fillStyle = "#38bdf8";
+            ctx.strokeStyle = "#0f172a";
+            ctx.lineWidth = 2;
+            ctx.fillRect(R + 2, -16, 7, 32);
+            ctx.strokeRect(R + 2, -16, 7, 32);
+            ctx.restore();
+            if (e.maxShieldHp > 0) {
+                const sw = R * 2;
+                ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+                ctx.fillRect(-R, -R - 16, sw, 4);
+                ctx.fillStyle = "#38bdf8";
+                ctx.fillRect(-R, -R - 16, sw * (e.shieldHp / e.maxShieldHp), 4);
+            }
+        }
+    }
+
+    if (e.enchanted) {
+        ctx.beginPath();
+        ctx.arc(0, 0, R + 5, 0, Math.PI * 2);
+        ctx.strokeStyle = "#ef4444";
+        ctx.lineWidth = 3;
+        ctx.stroke();
+    }
+    if (e.angelInvulnTimer > 0) {
+        ctx.beginPath();
+        ctx.arc(0, 0, R + 7, 0, Math.PI * 2);
+        ctx.strokeStyle = "#facc15";
+        ctx.lineWidth = 3;
+        ctx.setLineDash([6, 4]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+    }
+
+    // Thanh máu rõ nét
+    if (e.maxHp > 1 && !(e.type === "ghost" && e.ghostInvisible)) {
+        const w = R * 2;
+        const by = Math.min(-R - 11, -8 * cell - 9);
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+        ctx.fillRect(-R, by, w, 4);
+        ctx.fillStyle = "#22c55e";
+        ctx.fillRect(-R, by, w * Math.max(0, e.hp / e.maxHp), 4);
+    }
+    ctx.restore();
+}
+
 function drawDetailedEnemy(e) {
+    if (ENEMY_SPRITE_DEFS[e.type]) { drawEnemySprite(e); return; }
     // Quá đông quái hoặc quái quá to thì vẽ kiểu cũ để game không bị giật
     if (enemies.length > 150) { drawDetailedEnemyVector(e); return; }
     const cell = e.radius > 20 ? 3 : 2;
