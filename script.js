@@ -1,5 +1,5 @@
 const canvas = document.getElementById("gameCanvas");
-const ctx = canvas.getContext("2d");
+let ctx = canvas.getContext("2d");
 const isTouchDevice = ("ontouchstart" in window) || (navigator.maxTouchPoints > 0);
 const scoreEl = document.getElementById("score");
 const timeEl = document.getElementById("time");
@@ -10658,7 +10658,78 @@ function drawPolygon(sides, radius, rotation = 0) {
     ctx.closePath();
 }
 
+
+// ===== Quái pixel: vẽ quái thu nhỏ rồi phóng to bằng các ô vuông (kiểu game thời xưa) + viền tối =====
+let enemyHudSkip = false;
+const ENEMY_PIXEL_MAX = 96;
+const enemyPixelCv = document.createElement("canvas");
+const enemyPixelSilCv = document.createElement("canvas");
+enemyPixelCv.width = enemyPixelCv.height = ENEMY_PIXEL_MAX;
+enemyPixelSilCv.width = enemyPixelSilCv.height = ENEMY_PIXEL_MAX;
+const enemyPixelCtx = enemyPixelCv.getContext("2d");
+const enemyPixelSilCtx = enemyPixelSilCv.getContext("2d");
+
 function drawDetailedEnemy(e) {
+    // Quá đông quái hoặc quái quá to thì vẽ kiểu cũ để game không bị giật
+    if (enemies.length > 150) { drawDetailedEnemyVector(e); return; }
+    const cell = e.radius > 20 ? 3 : 2;
+    const half = Math.ceil((e.radius * 1.9 + 34) / cell);
+    const size = half * 2;
+    if (size > ENEMY_PIXEL_MAX) { drawDetailedEnemyVector(e); return; }
+
+    const real = ctx;
+    enemyPixelCtx.setTransform(1, 0, 0, 1, 0, 0);
+    enemyPixelCtx.clearRect(0, 0, ENEMY_PIXEL_MAX, ENEMY_PIXEL_MAX);
+    enemyPixelCtx.setTransform(1 / cell, 0, 0, 1 / cell, half - e.x / cell, half - e.y / cell);
+    ctx = enemyPixelCtx;
+    enemyHudSkip = true;
+    try {
+        drawDetailedEnemyVector(e);
+    } catch (err) {
+        ctx = real;
+        enemyHudSkip = false;
+        enemyPixelCv.width = ENEMY_PIXEL_MAX; // đặt lại trạng thái canvas phụ
+        throw err;
+    }
+    ctx = real;
+    enemyHudSkip = false;
+
+    // Bóng viền: bản sao tô màu tối của chính quái
+    const sc = enemyPixelSilCtx;
+    sc.setTransform(1, 0, 0, 1, 0, 0);
+    sc.globalCompositeOperation = "source-over";
+    sc.clearRect(0, 0, ENEMY_PIXEL_MAX, ENEMY_PIXEL_MAX);
+    sc.drawImage(enemyPixelCv, 0, 0);
+    sc.globalCompositeOperation = "source-in";
+    sc.fillStyle = "#0b1020";
+    sc.fillRect(0, 0, ENEMY_PIXEL_MAX, ENEMY_PIXEL_MAX);
+    sc.globalCompositeOperation = "source-over";
+
+    // Nhún nhẹ theo nhịp bước cho quái biết di chuyển
+    const hop = (e.speed || 0) > 0 && Math.floor(elapsedTime * 7 + e.x * 0.03 + e.y * 0.02) % 2 === 0 ? -cell : 0;
+    const dx = e.x - half * cell;
+    const dy = e.y - half * cell + hop;
+    const dw = size * cell;
+    real.save();
+    real.imageSmoothingEnabled = false;
+    real.drawImage(enemyPixelSilCv, 0, 0, size, size, dx - cell, dy, dw, dw);
+    real.drawImage(enemyPixelSilCv, 0, 0, size, size, dx + cell, dy, dw, dw);
+    real.drawImage(enemyPixelSilCv, 0, 0, size, size, dx, dy - cell, dw, dw);
+    real.drawImage(enemyPixelSilCv, 0, 0, size, size, dx, dy + cell, dw, dw);
+    real.drawImage(enemyPixelCv, 0, 0, size, size, dx, dy, dw, dw);
+
+    // Thanh máu vẽ rõ nét, không bị pixel hóa
+    if (e.maxHp > 1 && !(e.type === "ghost" && e.ghostInvisible)) {
+        const w = e.radius * 2;
+        real.fillStyle = "rgba(15, 23, 42, 0.85)";
+        real.fillRect(e.x - e.radius, e.y - e.radius - 11, w, 4);
+        real.fillStyle = "#22c55e";
+        real.fillRect(e.x - e.radius, e.y - e.radius - 11, w * Math.max(0, e.hp / e.maxHp), 4);
+    }
+    real.restore();
+}
+
+function drawDetailedEnemyVector(e) {
     ctx.save();
     if (e.type === "ghost" && e.ghostInvisible) {
         ctx.globalAlpha = 0.2;
@@ -11226,7 +11297,7 @@ function drawDetailedEnemy(e) {
 
 
     // Thanh máu gọn cho quái nhiều máu
-    if (e.maxHp > 1 && !(e.type === "ghost" && e.ghostInvisible)) {
+    if (e.maxHp > 1 && !(e.type === "ghost" && e.ghostInvisible) && !enemyHudSkip) {
         const w = e.radius * 2;
         ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
         ctx.fillRect(-e.radius, -e.radius - 11, w, 4);
@@ -14719,33 +14790,91 @@ function update(dt) {
     updateHUD();
 }
 
+// ===== Chống đứng game: lỗi trong 1 khung hình không được làm dừng cả vòng lặp =====
+let loopErrorCount = 0;
+let lastLoopErrorLog = 0;
+const lastGoodPos = { x: 0, y: 0 };
+
+function reportLoopError(where, err) {
+    loopErrorCount += 1;
+    const nowT = performance.now();
+    if (nowT - lastLoopErrorLog > 2500) {
+        lastLoopErrorLog = nowT;
+        console.error("[Vòng lặp game - " + where + "]", err);
+        try { showToast("⚠️ Có lỗi nhỏ (" + where + ") đã được bỏ qua, game vẫn chạy", "#f59e0b"); } catch (e2) { /* bỏ qua */ }
+    }
+}
+
+function trimArrayTo(arr, max) {
+    if (arr.length > max) arr.splice(0, arr.length - max);
+}
+
+function sanitizeWorldState() {
+    if (Number.isFinite(player.x) && Number.isFinite(player.y)) {
+        lastGoodPos.x = player.x;
+        lastGoodPos.y = player.y;
+    } else {
+        player.x = lastGoodPos.x;
+        player.y = lastGoodPos.y;
+    }
+    if (!Number.isFinite(player.hp)) player.hp = Number.isFinite(player.maxHp) ? player.maxHp : 100;
+    for (let i = enemies.length - 1; i >= 0; i--) {
+        const en = enemies[i];
+        if (!en || !Number.isFinite(en.x) || !Number.isFinite(en.y)) enemies.splice(i, 1);
+    }
+    // Giới hạn số hiệu ứng để game không bị giật/đứng khi quá nhiều hiệu ứng cùng lúc
+    trimArrayTo(floatingTexts, 140);
+    trimArrayTo(lightningFX, 90);
+    trimArrayTo(dragonEffects, 420);
+    trimArrayTo(explosions, 30);
+    trimArrayTo(scorchMarks, 60);
+}
+
 function gameLoop(timestamp) {
     if (!gameRunning) return;
+    // Lên lịch khung kế tiếp NGAY từ đầu: dù khung này có lỗi, vòng lặp vẫn không bị chết
+    requestAnimationFrame(gameLoop);
     const dt = Math.min(0.05, Math.max(0.001, (timestamp - lastTime) / 1000));
     lastTime = timestamp;
 
-    if (isOnline && socket && gamePaused !== lastSentPauseState) {
-        lastSentPauseState = gamePaused;
-        let reason = "đang tạm dừng";
-        if (!skillScreen.classList.contains("hidden")) reason = "đang chọn kỹ năng";
-        else if (!trainingScreen.classList.contains("hidden")) reason = "đang rèn luyện";
-        else if (!bossRewardScreen.classList.contains("hidden")) reason = "đang chọn trang bị Boss";
-        else if (!itemModal.classList.contains("hidden")) reason = "đang xem túi đồ";
-        socket.emit("clientPauseState", { paused: gamePaused, reason });
-
+    try {
+        if (isOnline && socket && gamePaused !== lastSentPauseState) {
+            lastSentPauseState = gamePaused;
+            let reason = "đang tạm dừng";
+            if (!skillScreen.classList.contains("hidden")) reason = "đang chọn kỹ năng";
+            else if (!trainingScreen.classList.contains("hidden")) reason = "đang rèn luyện";
+            else if (!bossRewardScreen.classList.contains("hidden")) reason = "đang chọn trang bị Boss";
+            else if (!itemModal.classList.contains("hidden")) reason = "đang xem túi đồ";
+            socket.emit("clientPauseState", { paused: gamePaused, reason });
+        }
+    } catch (err) {
+        reportLoopError("đồng bộ tạm dừng", err);
     }
 
     const effectivePaused = gamePaused || (isOnline && remoteTeamPaused);
     const hitStopFrozen = hitStopTimer > 0 && !isOnline && !effectivePaused;
     if (hitStopFrozen) hitStopTimer = Math.max(0, hitStopTimer - dt);
-    if (!effectivePaused && !hitStopFrozen) {
-        update(dt);
-    } else if (isOnline) {
-        updateOnlineSync(dt);
+    try {
+        if (!effectivePaused && !hitStopFrozen) {
+            update(dt);
+        } else if (isOnline) {
+            updateOnlineSync(dt);
+        }
+    } catch (err) {
+        reportLoopError("cập nhật", err);
     }
-    drawWorld();
-
-    requestAnimationFrame(gameLoop);
+    try {
+        sanitizeWorldState();
+    } catch (err) {
+        reportLoopError("dọn trạng thái", err);
+    }
+    try {
+        drawWorld();
+    } catch (err) {
+        reportLoopError("vẽ", err);
+        // Đặt lại toàn bộ trạng thái canvas (save/restore bị lệch sau lỗi) để khung sau vẽ lại bình thường
+        canvas.width = canvas.width;
+    }
 }
 
 function resetGame() {
@@ -18693,6 +18822,7 @@ document.addEventListener("keydown", (e) => {
         { label: "🪙 +10k Xu", code: "playerCoins += 10000; updateCoinHudUI();" },
         { label: "⭐ +1k Điểm", code: "addScore(1000, true);" },
         { label: "❤️ Hồi Full", code: "player.hp = player.maxHp; player.energy = player.maxEnergy;" },
+        { label: "✨ Hồi sinh", code: "if (!gameRunning) { gameRunning = true; gameOverScreen.classList.add('hidden'); lastTime = performance.now(); requestAnimationFrame(gameLoop); } player.alive = true; player.reviveProgress = 0; player.hp = player.maxHp; player.energy = player.maxEnergy; player.invuln = 3;" },
         { label: "🛡️ Bất tử", code: "activeEffects.god = 999999;" },
         { label: "💀 Diệt quái", code: "enemies.slice().forEach(e => killEnemy(e));" },
         { label: "🎰 Jackpot ∞", code: "characterCombatState.hakariDomainTimer = 0; characterCombatState.hakariJackpotTimer = 999999; if (!characterCombatState.hakariJackpotBonusHp) { const bHp = Math.round(player.maxHp * 2.0); characterCombatState.hakariJackpotBonusHp = bHp; player.maxHp += bHp; } player.hp = player.maxHp; hakariMusic.currentTime = 0; hakariMusic.volume = gameSettings.hakariMusicEnabled ? Math.pow(gameSettings.hakariMusicVolume, 2) : 0; hakariMusic.play().catch(() => { window._hakariSynthFallback = true; });" }
