@@ -14361,11 +14361,11 @@ function drawWorld() {
             return s;
         };
         window._fxSheets = {
-            bullet: mkSheet("enemy_bullet.png", 4, 9, 36),
-            angel: mkSheet("angel_shield.png", 8, 8, 64),
-            portal: mkSheet("dragon_portal.png", 8, 9, 72),
-            laser: mkSheet("charge_laser.png", 4, 9, 36),
-            meteor: mkSheet("meteor_fall.png", 12, 12, 132)
+            bullet: mkSheet("danquai.png", 4, 9, 36),
+            angel: mkSheet("vongbanphuoc.png", 8, 8, 64),
+            portal: mkSheet("congdichchuyen.png", 8, 9, 72),
+            laser: mkSheet("laser.png", 4, 9, 36),
+            meteor: mkSheet("Thienthach.png", 12, 12, 132)
         };
     }
 
