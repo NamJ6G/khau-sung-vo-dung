@@ -14383,12 +14383,13 @@ function drawWorld() {
         ctx.restore();
     }
 
-    // Nạp 5 sprite sheet hiệu ứng (tự động cache 1 lần)
+    // Nạp 5 sprite sheet hiệu ứng trực tiếp
     if (!window._fxSheets) {
         const mkSheet = (src, cols, rows, frames) => {
             const s = { img: new Image(), ready: false, cols, rows, frames };
-            s.img.onload = () => { s.ready = true; };
-            s.img.src = src;
+            s.img.onload = () => { s.ready = true; console.log("Đã nạp:", src); };
+            s.img.onerror = () => { console.error("Không tìm thấy ảnh:", src); };
+            s.img.src = "./" + src + "?v=" + Date.now();
             return s;
         };
         window._fxSheets = {
@@ -14399,6 +14400,7 @@ function drawWorld() {
             meteor: mkSheet("Thienthach.png", 12, 12, 132)
         };
     }
+
 
     // Đạn người chơi & Đạn quái (bao gồm xương của Sans)
     for (const b of bullets) {
