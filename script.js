@@ -7631,7 +7631,7 @@ function updateActiveEntities(dt) {
         if (m.timer <= 0) {
             sfx.bossSpawn();
             damageEnemiesInRadius(m.x, m.y, m.radius, m.damage);
-            explosions.push({ x: m.x, y: m.y, radius: m.radius, timer: 0.55, maxTimer: 0.55, type: "meteor" });
+            { const bt = meteorBlastTime(0.55); explosions.push({ x: m.x, y: m.y, radius: m.radius, timer: bt, maxTimer: bt, type: "meteor", sheet: bt > 1 }); }
             meteors.splice(i, 1);
         }
     }
@@ -7700,7 +7700,7 @@ function updateActiveEntities(dt) {
         em.timer -= dt;
         if (em.timer <= 0) {
             sfx.bossSpawn();
-            explosions.push({ x: em.x, y: em.y, radius: em.radius, timer: 0.45, maxTimer: 0.45, type: "meteor" });
+            { const bt = meteorBlastTime(0.45); explosions.push({ x: em.x, y: em.y, radius: em.radius, timer: bt, maxTimer: bt, type: "meteor", sheet: bt > 1 }); }
             if (player.alive && Math.hypot(player.x - em.x, player.y - em.y) <= em.radius + player.radius) {
                 damagePlayer(em.damage, null, true);
             }
@@ -10679,6 +10679,27 @@ const enemyPixelCtx = enemyPixelCv.getContext("2d");
 const enemyPixelSilCtx = enemyPixelSilCv.getContext("2d");
 
 
+// ===== Hiệu ứng từ sprite sheet PNG: thiên thạch, cổng dịch chuyển, vòng bất tử, laser đầy nạp =====
+const FX_METEOR_IMPACT = 19;   // khung thiên thạch chạm đất
+const FX_METEOR_END = 140;     // khung cuối (khói tan hết)
+function fxFrameRect(s, f) {
+    const cw = s.img.width / s.cols, ch = s.img.height / s.rows;
+    return [(f % s.cols) * cw, Math.floor(f / s.cols) * ch, cw, ch];
+}
+// Vẽ 1 khung thiên thạch: điểm chạm đất trong ảnh (150,193) đặt đúng tại (x,y)
+function drawMeteorSheet(x, y, radius, frame) {
+    const s = window._fxSheets && window._fxSheets.meteor;
+    if (!s || !s.ready) return false;
+    const k = Math.min(2.6, Math.max(0.5, radius * 2 / 170));
+    const r = fxFrameRect(s, frame);
+    ctx.drawImage(s.img, r[0], r[1], r[2], r[3], x - 150 * k, y - 193 * k, r[2] * k, r[3] * k);
+    return true;
+}
+function meteorBlastTime(base) {
+    const s = window._fxSheets && window._fxSheets.meteor;
+    return s && s.ready ? 1.9 : base;
+}
+
 // ===== Sprite quái pixel 16x16 (mỗi quái một hình riêng, có đổ bóng & đặc điểm nhận diện) =====
 // 16x16, '.' = trong suốt. Viền tối được game tự thêm.
 const ENEMY_SPRITE_DEFS = {
@@ -11375,15 +11396,13 @@ function drawEnemySprite(e) {
     if (e.angelInvulnTimer > 0) {
         const as = window._fxSheets && window._fxSheets.angel;
         if (as && as.ready) {
-            const cw = as.img.width / as.cols;
-            const ch = as.img.height / as.rows;
             const f = Math.floor(elapsedTime * 32) % as.frames;
-            const sx = (f % as.cols) * cw;
-            const sy = Math.floor(f / as.cols) * ch;
-            const size = (R + 14) * 2.4;
+            const fr = fxFrameRect(as, f);
+            // Quả cầu trong ảnh chiếm ~68% khung, tâm tại (43.5, 44.5) / (88 x 84)
+            const dwA = (R + 9) * 2 / 0.68;
+            const dhA = dwA * fr[3] / fr[2];
             ctx.save();
-            ctx.globalCompositeOperation = "multiply";
-            ctx.drawImage(as.img, sx, sy, cw, ch, -size * 0.5, -size * 0.5, size, size);
+            ctx.drawImage(as.img, fr[0], fr[1], fr[2], fr[3], -dwA * (43.5 / 88), -dhA * (44.5 / 84), dwA, dhA);
             ctx.restore();
         } else {
             ctx.beginPath();
@@ -13406,14 +13425,7 @@ function drawWorld() {
         ctx.strokeStyle = "#f97316"; ctx.lineWidth = 2; ctx.stroke();
         const ms = window._fxSheets && window._fxSheets.meteor;
         if (ms && ms.ready) {
-            const cw = ms.img.width / ms.cols;
-            const ch = ms.img.height / ms.rows;
-            const f = Math.min(ms.frames - 1, Math.floor(prog * ms.frames));
-            const sx = (f % ms.cols) * cw;
-            const sy = Math.floor(f / ms.cols) * ch;
-            const size = m.radius * 2.4;
-            ctx.globalCompositeOperation = "multiply";
-            ctx.drawImage(ms.img, sx, sy, cw, ch, m.x - size * 0.5, m.y - size * 0.65, size, size);
+            drawMeteorSheet(m.x, m.y, m.radius, Math.min(FX_METEOR_IMPACT - 1, Math.floor(prog * FX_METEOR_IMPACT)));
         } else {
             const dropY = m.y - (1 - prog) * 380;
             const dropX = m.x + (1 - prog) * 140;
@@ -13442,6 +13454,8 @@ function drawWorld() {
         ctx.save();
         if (ex.type === "mine_5step") {
             drawMineBlast(ex);
+        } else if (ex.sheet && drawMeteorSheet(ex.x, ex.y, ex.radius, Math.min(FX_METEOR_END - 1, FX_METEOR_IMPACT + Math.floor(p * (FX_METEOR_END - FX_METEOR_IMPACT))))) {
+            // đã vẽ bằng sprite thiên thạch (nổ + khói)
         } else {
             ctx.beginPath(); ctx.arc(ex.x, ex.y, ex.radius * (0.35 + p * 0.65), 0, Math.PI * 2);
             ctx.fillStyle = ex.type === "angel"
@@ -13529,10 +13543,12 @@ function drawWorld() {
         ctx.beginPath(); ctx.arc(em.x, em.y, em.radius, 0, Math.PI * 2);
         ctx.fillStyle = `rgba(220, 38, 38, ${0.15 + prog * 0.25})`; ctx.fill();
         ctx.strokeStyle = "#ef4444"; ctx.lineWidth = 2.5; ctx.stroke();
-        const dropY = em.y - (1 - prog) * 360;
-        ctx.beginPath(); ctx.arc(em.x, dropY, 18, 0, Math.PI * 2);
-        ctx.fillStyle = "#7f1d1d"; ctx.fill();
-        ctx.strokeStyle = "#fca5a5"; ctx.lineWidth = 2; ctx.stroke();
+        if (!drawMeteorSheet(em.x, em.y, em.radius, Math.min(FX_METEOR_IMPACT - 1, Math.floor(prog * FX_METEOR_IMPACT)))) {
+            const dropY = em.y - (1 - prog) * 360;
+            ctx.beginPath(); ctx.arc(em.x, dropY, 18, 0, Math.PI * 2);
+            ctx.fillStyle = "#7f1d1d"; ctx.fill();
+            ctx.strokeStyle = "#fca5a5"; ctx.lineWidth = 2; ctx.stroke();
+        }
         ctx.restore();
     }
 
@@ -13995,8 +14011,8 @@ function drawWorld() {
             const f = Math.floor(elapsedTime * 36) % ps.frames;
             const sx = (f % ps.cols) * cw;
             const sy = Math.floor(f / ps.cols) * ch;
-            ctx.globalCompositeOperation = "multiply";
-            ctx.drawImage(ps.img, sx, sy, cw, ch, -56, -64, 112, 128);
+            const pk = 1.2; // giữ đúng tỉ lệ ảnh, tâm cổng (77,64) đặt tại điểm sinh rồng
+            ctx.drawImage(ps.img, sx, sy, cw, ch, -77 * pk, -64 * pk, cw * pk, ch * pk);
         } else {
             ctx.beginPath();
             ctx.arc(0, 0, 38, 0, Math.PI * 2);
@@ -14281,7 +14297,20 @@ function drawWorld() {
         ctx.translate(player.x, player.y);
         ctx.rotate(player.angle);
         const ls = window._fxSheets && window._fxSheets.laser;
-        if (ls && ls.ready) {
+        const lm = window._fxSheets && window._fxSheets.laserMega;
+        if (laserSkillState.isMega && lm && lm.ready) {
+            // Tia đầy nạp: ghép 3 đoạn (đầu - thân kéo dài - đuôi tia lửa) để không bị méo
+            const fr = fxFrameRect(lm, Math.floor(elapsedTime * 36) % lm.frames);
+            const cw = fr[2], chh = fr[3];
+            const s = 185 / chh;
+            const y0 = -47 * s;
+            const leftX = -12 - 32 * s;
+            const leftW = 40 * s;
+            const capX = 1350 - 20 * s;
+            ctx.drawImage(lm.img, fr[0], fr[1], 40, chh, leftX, y0, leftW, chh * s);
+            ctx.drawImage(lm.img, fr[0] + 40, fr[1], 165, chh, leftX + leftW, y0, capX - (leftX + leftW), chh * s);
+            ctx.drawImage(lm.img, fr[0] + 205, fr[1], cw - 205, chh, capX, y0, (cw - 205) * s, chh * s);
+        } else if (ls && ls.ready) {
             const cw = ls.img.width / ls.cols;
             const ch = ls.img.height / ls.rows;
             const f = Math.floor(elapsedTime * 36) % ls.frames;
@@ -20070,12 +20099,21 @@ window.addEventListener("touchcancel", stopTouchLaserHold);
         }
     });
 
+    // Các hiệu ứng dùng ảnh PNG thật (đặt cùng thư mục với index.html). Chưa tải xong thì dùng hình dự phòng.
+    const loadPngSheet = (src, cols, rows, frames) => {
+        const s = { img: new Image(), ready: false, cols, rows, frames };
+        s.img.onload = () => { s.ready = true; };
+        s.img.onerror = () => console.warn("Không tải được " + src);
+        s.img.src = src;
+        return s;
+    };
     window._fxSheets = {
         bullet: bulletSheet,
-        angel: angelSheet,
-        portal: portalSheet,
+        angel: loadPngSheet("vongbanphuoc.png", 9, 8, 72),
+        portal: loadPngSheet("congdichchuyen.png", 8, 9, 72),
         laser: laserSheet,
-        meteor: meteorSheet
+        laserMega: loadPngSheet("lazer.png", 4, 9, 36),
+        meteor: loadPngSheet("thienthach.png", 12, 13, 140)
     };
 
     const origDesc = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, "globalCompositeOperation");
