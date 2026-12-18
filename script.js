@@ -19899,3 +19899,190 @@ window.addEventListener("touchcancel", stopTouchLaserHold);
         });
     }
 })();
+// === TẠO SẴN 5 HIỆU ỨNG TRONG SUỐT CHUẨN 100% (KHÔNG LỖI TẢI ẢNH / KHÔNG NỀN TRẮNG) ===
+(function () {
+    const buildSheet = (cols, rows, frames, cw, ch, drawFn) => {
+        const c = document.createElement("canvas");
+        c.width = cols * cw;
+        c.height = rows * ch;
+        const g = c.getContext("2d");
+        for (let f = 0; f < frames; f++) {
+            const sx = (f % cols) * cw;
+            const sy = Math.floor(f / cols) * ch;
+            g.save();
+            g.translate(sx + cw * 0.5, sy + ch * 0.5);
+            drawFn(g, f, frames, cw, ch);
+            g.restore();
+        }
+        return { img: c, ready: true, cols, rows, frames };
+    };
+
+    // 1. Đạn quái xanh lục đuôi khói xám (y hệt danquai.png)
+    const bulletSheet = buildSheet(4, 9, 36, 136, 60, (g, f, total) => {
+        const t = (f / total) * Math.PI * 2;
+        for (let i = 0; i < 10; i++) {
+            const p = i / 10;
+            const px = -12 - i * 4.5 + Math.sin(t + i * 1.3) * 3;
+            const py = Math.cos(t * 2 + i * 1.1) * (3 + p * 6);
+            g.fillStyle = `rgba(110, 118, 125, ${0.42 * (1 - p)})`;
+            g.beginPath(); g.arc(px, py, 3.2 + p * 3.5, 0, Math.PI * 2); g.fill();
+        }
+        for (let i = 0; i < 6; i++) {
+            const px = 8 - i * 5.2;
+            const py = Math.sin(t * 3 + i) * 2.5;
+            g.fillStyle = i < 2 ? "#a3e635" : "#22c55e";
+            g.beginPath(); g.arc(px, py, 7.5 - i * 0.7, 0, Math.PI * 2); g.fill();
+        }
+        const grd = g.createRadialGradient(18, 0, 2, 18, 0, 16);
+        grd.addColorStop(0, "#ffffff");
+        grd.addColorStop(0.35, "#bef264");
+        grd.addColorStop(0.75, "rgba(101, 163, 13, 0.7)");
+        grd.addColorStop(1, "rgba(101, 163, 13, 0)");
+        g.fillStyle = grd;
+        g.beginPath(); g.arc(18, 0, 16, 0, Math.PI * 2); g.fill();
+    });
+
+    // 2. Vòng cầu bất tử Thiên thần sa ngã vàng ánh kim (y hệt vongbanphuoc.png)
+    const angelSheet = buildSheet(8, 8, 64, 100, 100, (g, f, total) => {
+        const rot = (f / total) * Math.PI * 2;
+        const R = 36;
+        const grd = g.createRadialGradient(0, 0, R * 0.4, 0, 0, R + 8);
+        grd.addColorStop(0, "rgba(254, 240, 138, 0.08)");
+        grd.addColorStop(0.75, "rgba(250, 204, 21, 0.35)");
+        grd.addColorStop(1, "rgba(254, 249, 195, 0)");
+        g.fillStyle = grd;
+        g.beginPath(); g.arc(0, 0, R + 8, 0, Math.PI * 2); g.fill();
+
+        g.strokeStyle = "rgba(254, 240, 138, 0.9)";
+        g.lineWidth = 2;
+        g.beginPath(); g.arc(0, 0, R, 0, Math.PI * 2); g.stroke();
+        for (let i = -2; i <= 2; i++) {
+            const rx = Math.abs(Math.cos(rot + i * 0.52)) * R;
+            g.strokeStyle = "rgba(253, 224, 71, 0.65)";
+            g.lineWidth = 1.4;
+            g.beginPath(); g.ellipse(0, 0, Math.max(2, rx), R, 0, 0, Math.PI * 2); g.stroke();
+        }
+        for (let j = -1; j <= 1; j++) {
+            const y = j * (R * 0.48);
+            const w = Math.sqrt(Math.max(0, R * R - y * y));
+            g.beginPath(); g.ellipse(0, y, w, w * 0.24, 0, 0, Math.PI * 2); g.stroke();
+        }
+    });
+
+    // 3. Cổng dịch chuyển rồng con xoáy tím (y hệt congdichchuyen.png)
+    const portalSheet = buildSheet(8, 9, 72, 120, 140, (g, f, total) => {
+        const rot = (f / total) * Math.PI * 4;
+        const grd = g.createRadialGradient(0, 0, 8, 0, 0, 52);
+        grd.addColorStop(0, "#1e0538");
+        grd.addColorStop(0.45, "#7e22ce");
+        grd.addColorStop(0.75, "rgba(192, 132, 252, 0.65)");
+        grd.addColorStop(1, "rgba(168, 85, 247, 0)");
+        g.fillStyle = grd;
+        g.beginPath(); g.ellipse(0, 0, 38, 52, 0, 0, Math.PI * 2); g.fill();
+
+        for (let k = 0; k < 4; k++) {
+            g.save();
+            g.scale(0.72, 1);
+            g.rotate(rot + k * (Math.PI / 2));
+            g.strokeStyle = k % 2 === 0 ? "#f5d0fe" : "#c084fc";
+            g.lineWidth = 3;
+            g.beginPath();
+            g.arc(0, 0, 26 - k * 3, 0, Math.PI * 1.15);
+            g.stroke();
+            g.restore();
+        }
+        g.fillStyle = "#120324";
+        g.beginPath(); g.ellipse(0, 0, 12, 19, 0, 0, Math.PI * 2); g.fill();
+    });
+
+    // 4. Tia Lazer xanh băng điện từ (y hệt laser.png)
+    const laserSheet = buildSheet(4, 9, 36, 300, 90, (g, f, total) => {
+        const phase = (f / total) * Math.PI * 6;
+        const grd = g.createLinearGradient(-130, 0, 130, 0);
+        grd.addColorStop(0, "rgba(56, 189, 248, 0.2)");
+        grd.addColorStop(0.5, "rgba(56, 189, 248, 0.55)");
+        grd.addColorStop(1, "rgba(186, 230, 253, 0.85)");
+        g.fillStyle = grd;
+        g.fillRect(-130, -18, 255, 36);
+
+        g.strokeStyle = "#38bdf8";
+        g.lineWidth = 7;
+        g.beginPath(); g.moveTo(-130, 0); g.lineTo(120, 0); g.stroke();
+
+        g.strokeStyle = "#e0f2fe";
+        g.lineWidth = 2.5;
+        g.beginPath();
+        for (let x = -125; x <= 115; x += 12) {
+            const y = Math.sin(x * 0.14 + phase) * 9;
+            if (x === -125) g.moveTo(x, y); else g.lineTo(x, y);
+        }
+        g.stroke();
+
+        g.strokeStyle = "#ffffff";
+        g.lineWidth = 3.5;
+        g.beginPath(); g.moveTo(-130, 0); g.lineTo(122, 0); g.stroke();
+
+        const tip = g.createRadialGradient(120, 0, 2, 120, 0, 26);
+        tip.addColorStop(0, "#ffffff");
+        tip.addColorStop(0.5, "rgba(125, 211, 252, 0.85)");
+        tip.addColorStop(1, "rgba(56, 189, 248, 0)");
+        g.fillStyle = tip;
+        g.beginPath(); g.arc(120, 0, 26, 0, Math.PI * 2); g.fill();
+    });
+
+    // 5. Thiên thạch rơi chéo -> nổ lửa -> cột khói tan (y hệt Thienthach.png)
+    const meteorSheet = buildSheet(12, 12, 132, 120, 120, (g, f, total) => {
+        const p = f / (total - 1);
+        const groundY = 26;
+        if (p < 0.22) {
+            const k = p / 0.22;
+            const x = -42 + k * 42;
+            const y = -48 + k * (groundY + 48);
+            const tail = g.createLinearGradient(x, y, x - 34, y - 40);
+            tail.addColorStop(0, "#fef08a");
+            tail.addColorStop(0.45, "#f97316");
+            tail.addColorStop(1, "rgba(239, 68, 68, 0)");
+            g.strokeStyle = tail; g.lineWidth = 10; g.lineCap = "round";
+            g.beginPath(); g.moveTo(x, y); g.lineTo(x - 34, y - 40); g.stroke();
+            g.fillStyle = "#fffbeb";
+            g.beginPath(); g.arc(x, y, 7, 0, Math.PI * 2); g.fill();
+        } else if (p < 0.48) {
+            const k = (p - 0.22) / 0.26;
+            g.strokeStyle = `rgba(251, 146, 60, ${1 - k * 0.7})`;
+            g.lineWidth = 2.5;
+            g.beginPath(); g.ellipse(0, groundY, 12 + k * 34, 4 + k * 10, 0, 0, Math.PI * 2); g.stroke();
+            const boom = g.createRadialGradient(0, groundY - 6, 2, 0, groundY - 6, 28 * (1 - k * 0.25));
+            boom.addColorStop(0, "#ffffff");
+            boom.addColorStop(0.4, "#facc15");
+            boom.addColorStop(0.8, "#ea580c");
+            boom.addColorStop(1, "rgba(234, 88, 12, 0)");
+            g.fillStyle = boom;
+            g.beginPath(); g.arc(0, groundY - 6, 28, 0, Math.PI * 2); g.fill();
+        } else {
+            const k = (p - 0.48) / 0.52;
+            const alpha = Math.max(0, 0.75 * (1 - k));
+            for (let i = 0; i < 7; i++) {
+                const sx = Math.sin(i * 2.1 + k * 2) * (8 + k * 12);
+                const sy = groundY - 8 - i * (5 + k * 5) - k * 16;
+                g.fillStyle = `rgba(90, 95, 102, ${alpha})`;
+                g.beginPath(); g.arc(sx, sy, 8 + k * 7, 0, Math.PI * 2); g.fill();
+            }
+        }
+    });
+
+    window._fxSheets = {
+        bullet: bulletSheet,
+        angel: angelSheet,
+        portal: portalSheet,
+        laser: laserSheet,
+        meteor: meteorSheet
+    };
+
+    const origDesc = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, "globalCompositeOperation");
+    if (origDesc && origDesc.set) {
+        Object.defineProperty(ctx, "globalCompositeOperation", {
+            get() { return origDesc.get.call(this); },
+            set(v) { origDesc.set.call(this, v === "multiply" ? "source-over" : v); }
+        });
+    }
+})();
