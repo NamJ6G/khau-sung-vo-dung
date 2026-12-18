@@ -19849,3 +19849,53 @@ const stopTouchLaserHold = (e) => {
 };
 window.addEventListener("touchend", stopTouchLaserHold);
 window.addEventListener("touchcancel", stopTouchLaserHold);
+// === BẢN VÁ HOÀN CHỈNH 5 HIỆU ỨNG SPRITE SHEET (TỰ XÓA NỀN TRẮNG & BỎ MULTIPLY) ===
+(function () {
+    const mkSheet = (src, cols, rows, frames, whiteMin, satMax) => {
+        const s = { img: null, ready: false, cols, rows, frames };
+        const tryLoad = (url, fallbackUrl) => {
+            const raw = new Image();
+            raw.crossOrigin = "anonymous";
+            raw.onload = () => {
+                try {
+                    const c = document.createElement("canvas");
+                    c.width = raw.width; c.height = raw.height;
+                    const g = c.getContext("2d");
+                    g.drawImage(raw, 0, 0);
+                    const d = g.getImageData(0, 0, c.width, c.height);
+                    const p = d.data;
+                    for (let i = 0; i < p.length; i += 4) {
+                        const r = p[i], gr = p[i + 1], b = p[i + 2];
+                        const maxC = Math.max(r, gr, b);
+                        const minC = Math.min(r, gr, b);
+                        if (minC >= whiteMin && (maxC - minC) <= satMax) p[i + 3] = 0;
+                    }
+                    g.putImageData(d, 0, 0);
+                    s.img = c;
+                } catch (e) { s.img = raw; }
+                s.ready = true;
+            };
+            raw.onerror = () => { if (fallbackUrl) tryLoad(fallbackUrl, null); };
+            raw.src = url;
+        };
+        tryLoad(src, "https://githubusercontent.com" + src);
+        return s;
+    };
+
+    window._fxSheets = {
+        bullet: mkSheet("danquai.png", 4, 9, 36, 232, 22),
+        angel: mkSheet("vongbanphuoc.png", 8, 8, 64, 248, 6),
+        portal: mkSheet("congdichchuyen.png", 8, 9, 72, 232, 22),
+        laser: mkSheet("laser.png", 4, 9, 36, 242, 12),
+        meteor: mkSheet("Thienthach.png", 12, 12, 132, 232, 22)
+    };
+
+    // Chặn chế độ multiply làm tối đen hiệu ứng trên nền tối
+    const origDesc = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, "globalCompositeOperation");
+    if (origDesc && origDesc.set) {
+        Object.defineProperty(ctx, "globalCompositeOperation", {
+            get() { return origDesc.get.call(this); },
+            set(v) { origDesc.set.call(this, v === "multiply" ? "source-over" : v); }
+        });
+    }
+})();
