@@ -665,9 +665,60 @@ const ancientBeams = [];
 const ancientTrails = [];
 const sageOrbs = [];
 const sageMarks = [];
+
+// Sprite vòng pháp thuật giáng xuống của Hiền Triết (12 cột x 10 hàng, mỗi ô 200x220, 106 khung)
+// Đặt file magic-circle-cast.png cùng thư mục với index.html / script.js
+const SAGE_CIRCLE = { img: null, ready: false, cw: 200, ch: 220, cols: 12, frames: 106, burstFrame: 46, ringCx: 100, ringCy: 191, ringW: 80 };
+(function loadSageCircleSprite() {
+    try {
+        const im = new Image();
+        im.onload = () => { SAGE_CIRCLE.ready = true; };
+        im.onerror = () => { SAGE_CIRCLE.ready = false; };
+        im.src = "magic-circle-cast.png";
+        SAGE_CIRCLE.img = im;
+    } catch (err) { SAGE_CIRCLE.ready = false; }
+})();
+
+function drawSageCircleSprite(orb, p) {
+    if (!SAGE_CIRCLE.ready || !SAGE_CIRCLE.img) return false;
+    const S = SAGE_CIRCLE;
+    const f = Math.min(S.frames - 1, Math.floor(p * S.frames));
+    const sx = (f % S.cols) * S.cw;
+    const sy = Math.floor(f / S.cols) * S.ch;
+    const scale = (orb.radius * 2.05) / S.ringW;
+    const dw = S.cw * scale;
+    const dh = S.ch * scale;
+    const dx = orb.x - S.ringCx * scale;
+    const dy = orb.y - S.ringCy * scale;
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    // Quầng sáng tím dưới đất khi vòng đang hình thành
+    const glowA = p < 0.43 ? 0.10 + 0.22 * (p / 0.43) : Math.max(0, 0.32 * (1 - (p - 0.43) / 0.5));
+    if (glowA > 0.01) {
+        const gr = orb.radius * 1.5;
+        const gg = ctx.createRadialGradient(orb.x, orb.y, 4, orb.x, orb.y, gr);
+        gg.addColorStop(0, `rgba(216, 180, 254, ${glowA})`);
+        gg.addColorStop(1, "rgba(147, 51, 234, 0)");
+        ctx.fillStyle = gg;
+        ctx.beginPath();
+        ctx.ellipse(orb.x, orb.y, gr, gr * 0.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+    }
+    ctx.drawImage(S.img, sx, sy, S.cw, S.ch, dx, dy, dw, dh);
+    // Lớp phát sáng cộng thêm lúc cột sáng bùng nổ
+    if (f >= S.burstFrame && f < 80) {
+        ctx.globalCompositeOperation = "lighter";
+        ctx.globalAlpha = 0.45;
+        ctx.drawImage(S.img, sx, sy, S.cw, S.ch, dx, dy, dw, dh);
+    }
+    ctx.restore();
+    return true;
+}
 let dragonDeathCutscene = null;
 let gate30kCutscene = null;
 let screenShakeTimer = 0;
+let hitStopTimer = 0;
+let lightningDrawClock = 0;
 let screenShakeIntensity = 0;
 // Thực thể Update 2.0
 const shurikens = [];
@@ -5905,6 +5956,35 @@ function updateBoss6Apocalypse(b, dx, dy, nx, ny, dt, targetPlayer = player) {
             sk.angle += diff * Math.min(1, 1.8 * dt);
             b.facingAngle = sk.angle;
 
+            // 4. Khói bị lửa nhuộm cam bay lên (khí nóng nâng khói)
+            if (Math.random() < 7 * dt) {
+                const sd = 110 + Math.random() * 330;
+                dragonEffects.push({
+                    type: "fire_smoke",
+                    x: b.x + Math.cos(sk.angle) * sd + (Math.random() - 0.5) * 50,
+                    y: b.y + Math.sin(sk.angle) * sd + (Math.random() - 0.5) * 50,
+                    vx: (Math.random() - 0.5) * 22,
+                    vy: -34 - Math.random() * 26,
+                    r: 5 + Math.random() * 4,
+                    life: 1.5,
+                    maxLife: 1.5
+                });
+            }
+            // 5. Vệt cháy bám trên mặt đất dọc đường lửa quét qua
+            sk.burnTick = (sk.burnTick || 0) - dt;
+            if (sk.burnTick <= 0 && dragonEffects.length < 320) {
+                sk.burnTick = 0.14;
+                const bd2 = 140 + Math.random() * 340;
+                dragonEffects.push({
+                    type: "burn_mark",
+                    x: b.x + Math.cos(sk.angle) * bd2 + (Math.random() - 0.5) * 40,
+                    y: b.y + Math.sin(sk.angle) * bd2 + (Math.random() - 0.5) * 40,
+                    r: 16 + Math.random() * 10,
+                    seed: Math.floor(Math.random() * 1000),
+                    life: 3.4,
+                    maxLife: 3.4
+                });
+            }
             if (Math.random() < 0.7) {
                 const rDist = 70 + Math.random() * 290;
                 const spread = (Math.random() - 0.5) * 65;
@@ -5925,7 +6005,13 @@ function updateBoss6Apocalypse(b, dx, dy, nx, ny, dt, targetPlayer = player) {
                 const endY = b.y + Math.sin(sk.angle) * 480;
                 if (distanceToSegment(player.x, player.y, b.x, b.y, endX, endY) <= 68 + player.radius) {
                     damagePlayer(35, b, true);
+                    player.burnFxTimer = 1.4;
+                    if (!sk.lastBurnPlayer || sk.lastBurnPlayer <= 0) {
+                        sk.lastBurnPlayer = 0.6;
+                        dragonEffects.push({ type: "burn_mark", x: player.x, y: player.y + 6, r: 22, seed: Math.floor(Math.random() * 1000), life: 4.0, maxLife: 4.0 });
+                    }
                 }
+                if (sk.lastBurnPlayer > 0) sk.lastBurnPlayer -= 0.16;
             }
             if (sk.duration <= 0) { b.activeSkill = null; b.skillCooldown = 0.95; }
         } else if (sk.type === "tail_sweep") {
@@ -6061,6 +6147,7 @@ function updateBoss6Apocalypse(b, dx, dy, nx, ny, dt, targetPlayer = player) {
 
 
 function updateDragonEntities(dt) {
+    if (player.burnFxTimer > 0) player.burnFxTimer = Math.max(0, player.burnFxTimer - dt);
     if (screenShakeTimer > 0) screenShakeTimer = Math.max(0, screenShakeTimer - dt);
 
     for (let i = dragonPortals.length - 1; i >= 0; i--) {
@@ -7158,6 +7245,210 @@ function canStrikeWithLightning(refObj) {
     return true;
 }
 
+
+
+// ===== Chiêu phun lửa pixel theo video: 1 Phun nón - 2 Lõi nhiệt - 3 Sóng cuộn - 4 Sáng & khói - 5 Bám cháy - 6 Hóa tro =====
+const FLAME_TIERS = ["#ffffff", "#fff4b8", "#ffd23f", "#ff9a1f", "#ea4a14", "#8c1d0e"];
+function flameHash(i, j, t) {
+    let h = Math.imul(i + 11, 73856093) ^ Math.imul(j + 57, 19349663) ^ Math.imul(t + 3, 83492791);
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    return ((h ^ (h >>> 16)) >>> 0) % 1000 / 1000;
+}
+
+// Vẽ trong hệ toạ độ đã xoay theo hướng phun (trục x = hướng lửa)
+function drawPixelFlame(x0, x1, hw0, hw1, cell, age) {
+    const cols = Math.ceil((x1 - x0) / cell);
+    const tms = Math.floor(elapsedTime * 14);
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+
+    // 4. Ánh sáng cam toả quanh luồng lửa
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    for (const f of [0.16, 0.42, 0.72]) {
+        const gx = x0 + (x1 - x0) * f;
+        const gr = hw0 + (hw1 - hw0) * f + 46;
+        const g = ctx.createRadialGradient(gx, 0, 4, gx, 0, gr * 1.5);
+        g.addColorStop(0, "rgba(255, 150, 40, 0.30)");
+        g.addColorStop(1, "rgba(255, 90, 10, 0)");
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(gx, 0, gr * 1.5, 0, Math.PI * 2);
+        ctx.fill();
+    }
+    ctx.restore();
+
+    // 1. Khai hoả: vòng xung kích pixel mở rộng ở miệng phun
+    if (age < 0.4) {
+        const rr = 10 + (age / 0.4) * (hw0 + 40);
+        ctx.fillStyle = "#fff1a8";
+        ctx.globalAlpha = 1 - age / 0.4;
+        const steps = 22;
+        for (let k = 0; k < steps; k++) {
+            const a = -Math.PI * 0.5 + (Math.PI * k) / (steps - 1);
+            ctx.fillRect(x0 + Math.cos(a) * rr - cell / 2, Math.sin(a) * rr - cell / 2, cell, cell);
+        }
+        ctx.globalAlpha = 1;
+    }
+
+    // 2. Lõi nhiệt 6 tầng (trắng -> đỏ sẫm) + 3. Sóng cuộn lượn theo dòng khí
+    for (let i = 0; i < cols; i++) {
+        const t = i / cols;
+        const hw = hw0 + (hw1 - hw0) * t;
+        const wave = Math.sin(elapsedTime * 10 - i * 0.32) * (3 + 15 * t) + Math.sin(elapsedTime * 17 - i * 0.7) * (1.5 + 5 * t);
+        const rows = Math.ceil(hw / cell);
+        const px = x0 + i * cell;
+        ctx.globalAlpha = 1 - t * 0.35;
+        for (let j = -rows; j <= rows; j++) {
+            const yy = j * cell;
+            const d = Math.abs(yy) / hw;
+            if (d > 1.05) continue;
+            const h = flameHash(i, j, tms);
+            if (d + (h - 0.5) * 0.45 + Math.pow(t, 3) * 0.9 > 1.0) continue;
+            const heat = (1 - d * 0.95) * (1 - t * 0.72) + (h - 0.5) * 0.2;
+            const idx = heat > 0.8 ? 0 : heat > 0.64 ? 1 : heat > 0.48 ? 2 : heat > 0.34 ? 3 : heat > 0.2 ? 4 : 5;
+            ctx.fillStyle = FLAME_TIERS[idx];
+            ctx.fillRect(px, yy + wave * (0.35 + t * 0.65) - cell / 2, cell, cell);
+        }
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();
+}
+
+// Lửa bám lên người (dùng khi trúng chiêu phun lửa)
+function drawBurningOverlay(radius, power) {
+    const tms = Math.floor(elapsedTime * 12);
+    const cell = 3.5;
+    ctx.save();
+    for (let f = -2; f <= 2; f++) {
+        const baseX = f * 5.5;
+        const hgt = (10 + flameHash(f, 1, tms) * 10) * power;
+        for (let k = 0; k < hgt / cell; k++) {
+            const t = k / Math.max(1, hgt / cell);
+            ctx.fillStyle = FLAME_TIERS[Math.min(5, Math.floor(1 + t * 4.4))];
+            const w = Math.max(1, 3 - Math.floor(t * 3));
+            ctx.fillRect(baseX - (w * cell) / 2, -radius * 0.2 - k * cell, w * cell, cell);
+        }
+    }
+    ctx.restore();
+}
+
+// ===== Tia sét theo video: 1 Zigzag - 2 Taper - 3 Glow - 4 White core - 5 Flicker =====
+function buildBoltPoints(x1, y1, x2, y2, amp) {
+    const len = Math.hypot(x2 - x1, y2 - y1) || 1;
+    const nx = -(y2 - y1) / len;
+    const ny = (x2 - x1) / len;
+    const n = Math.max(6, Math.round(len / 34));
+    const pts = [{ x: x1, y: y1 }];
+    let side = Math.random() < 0.5 ? 1 : -1;
+    for (let i = 1; i < n; i++) {
+        const t = i / n;
+        // Gấp khúc: đổi bên liên tục, góc nhọn, không dùng đường cong mềm
+        side = Math.random() < 0.8 ? -side : side;
+        const off = side * amp * (0.45 + Math.random() * 0.75) * (0.4 + Math.sin(Math.PI * t) * 0.8);
+        pts.push({ x: x1 + (x2 - x1) * t + nx * off, y: y1 + (y2 - y1) * t + ny * off });
+    }
+    pts.push({ x: x2, y: y2 });
+    return pts;
+}
+
+function fillTaperedPath(pts, maxW) {
+    // Dày ở giữa, nhọn hai đầu
+    const L = [];
+    const Rr = [];
+    const n = pts.length;
+    for (let i = 0; i < n; i++) {
+        const a = pts[Math.max(0, i - 1)];
+        const b = pts[Math.min(n - 1, i + 1)];
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const d = Math.hypot(dx, dy) || 1;
+        const w = maxW * Math.pow(Math.sin(Math.PI * (i / (n - 1))), 0.75) * 0.5 + 0.2;
+        L.push({ x: pts[i].x - (dy / d) * w, y: pts[i].y + (dx / d) * w });
+        Rr.push({ x: pts[i].x + (dy / d) * w, y: pts[i].y - (dx / d) * w });
+    }
+    ctx.beginPath();
+    ctx.moveTo(L[0].x, L[0].y);
+    for (let i = 1; i < n; i++) ctx.lineTo(L[i].x, L[i].y);
+    for (let i = n - 1; i >= 0; i--) ctx.lineTo(Rr[i].x, Rr[i].y);
+    ctx.closePath();
+    ctx.fill();
+}
+
+function drawLightningBolt(lx) {
+    const maxLife = lx.maxLife || lx.life;
+    const lifeP = Math.max(0, lx.life / maxLife);
+    const now = performance.now();
+    // 5. Flicker: đổi hình liên tục (khoảng mỗi 45ms), tắt sau chừng 1/4 giây
+    if (!lx.pts || now - (lx.lastGen || 0) > 45) {
+        const len = Math.hypot(lx.x2 - lx.x1, lx.y2 - lx.y1);
+        lx.pts = buildBoltPoints(lx.x1, lx.y1, lx.x2, lx.y2, Math.min(40, 8 + len * 0.09));
+        lx.lastGen = now;
+        lx.branches = [];
+        const bc = lx.isWitchStrike ? 3 : (len > 120 ? 2 : 1);
+        for (let k = 0; k < bc; k++) {
+            const base = lx.pts[1 + Math.floor(Math.random() * (lx.pts.length - 2))];
+            const ang = Math.atan2(lx.y2 - lx.y1, lx.x2 - lx.x1) + (Math.random() < 0.5 ? -1 : 1) * (0.5 + Math.random() * 0.6);
+            const bl = 36 + Math.random() * Math.min(110, len * 0.3);
+            lx.branches.push(buildBoltPoints(base.x, base.y, base.x + Math.cos(ang) * bl, base.y + Math.sin(ang) * bl, 9));
+        }
+    }
+    const flick = lifeP > 0.3 ? 1 : lifeP / 0.3;
+    const alpha = (Math.random() < 0.18 ? 0.55 : 1) * flick;
+    const col = lx.color || "#38bdf8";
+    const baseW = lx.isWitchStrike ? 15 : 9;
+    const wScale = lx.widthScale || 1;
+
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    // 3. Glow: lớp ngoài rộng mờ + lớp trong hẹp sáng hơn
+    ctx.fillStyle = col;
+    ctx.globalAlpha = 0.16 * alpha;
+    fillTaperedPath(lx.pts, baseW * 4.2 * wScale);
+    ctx.globalAlpha = 0.42 * alpha;
+    fillTaperedPath(lx.pts, baseW * 2.0 * wScale);
+    ctx.globalAlpha = 0.95 * alpha;
+    fillTaperedPath(lx.pts, baseW * 0.95 * wScale);
+    // Nhánh phụ
+    ctx.globalAlpha = 0.7 * alpha;
+    for (const br of lx.branches) fillTaperedPath(br, baseW * 0.5 * wScale);
+    // 4. Lõi trắng sáng nhất
+    ctx.fillStyle = "#ffffff";
+    ctx.globalAlpha = alpha;
+    fillTaperedPath(lx.pts, baseW * 0.4 * wScale);
+    for (const br of lx.branches) fillTaperedPath(br, baseW * 0.18 * wScale);
+
+    // Điểm chạm: loé sáng + tia lửa điện toả ra
+    const ir = (lx.isWitchStrike ? 30 : 16) * (0.5 + lifeP * 0.5);
+    const ig = ctx.createRadialGradient(lx.x2, lx.y2, 1, lx.x2, lx.y2, ir);
+    ig.addColorStop(0, `rgba(255,255,255,${alpha})`);
+    ig.addColorStop(0.45, col);
+    ig.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.globalAlpha = 0.85 * alpha;
+    ctx.fillStyle = ig;
+    ctx.beginPath();
+    ctx.arc(lx.x2, lx.y2, ir, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 1.5;
+    ctx.globalAlpha = alpha * 0.9;
+    for (let k = 0; k < 6; k++) {
+        const a = Math.random() * Math.PI * 2;
+        const r0 = ir * 0.4;
+        const r1 = ir * (0.9 + Math.random() * 0.9);
+        ctx.beginPath();
+        ctx.moveTo(lx.x2 + Math.cos(a) * r0, lx.y2 + Math.sin(a) * r0);
+        ctx.lineTo(lx.x2 + Math.cos(a) * r1, lx.y2 + Math.sin(a) * r1);
+        ctx.stroke();
+    }
+    ctx.restore();
+}
+
+function spawnCharredCorpse(x, y, radius) {
+    // Bonus: hết máu thì bị giật điện, cháy đen và bốc khói
+    dragonEffects.push({ type: "char_corpse", x, y, r: Math.max(8, radius || 14), life: 1.5, maxLife: 1.5 });
+}
+
 function strikeTargetWithLightning(target, rawDmg, color = "#38bdf8", isSkillLightning = false) {
     if (!target || !target.ref) return;
     if (!canStrikeWithLightning(target.ref)) return;
@@ -7169,7 +7460,8 @@ function strikeTargetWithLightning(target, rawDmg, color = "#38bdf8", isSkillLig
         y1: player.y - 12,
         x2: target.ref.x + (Math.random() - 0.5) * 18,
         y2: target.ref.y + (Math.random() - 0.5) * 18,
-        life: 0.22,
+        life: 0.26,
+        maxLife: 0.26,
         color
     });
     sfx.lightning();
@@ -7177,6 +7469,7 @@ function strikeTargetWithLightning(target, rawDmg, color = "#38bdf8", isSkillLig
     if (target.kind === "enemy") {
         const wasAlive = !target.ref.dead && target.ref.hp > 0;
         applyDamageToEnemy(target.ref, dmg);
+        if (wasAlive && (target.ref.dead || target.ref.hp <= 0)) spawnCharredCorpse(target.ref.x, target.ref.y, target.ref.radius);
         if (isSkillLightning && wasAlive && (target.ref.dead || target.ref.hp <= 0)) {
             if ((skillLevels.lightning || 0) >= 3) {
                 combatState.lightningKills = (combatState.lightningKills || 0) + 1;
@@ -7208,6 +7501,7 @@ function strikeHighestHpTargetWithLightning() {
         x2: highest.ref.x,
         y2: highest.ref.y,
         life: 0.35,
+        maxLife: 0.35,
         color: "#facc15",
         isWitchStrike: true
     });
@@ -7362,6 +7656,24 @@ function updateActiveEntities(dt) {
     }
 
     if (explosionFlashTimer > 0) explosionFlashTimer = Math.max(0, explosionFlashTimer - dt);
+    for (const se of enemies) {
+        if (se.kbVx || se.kbVy) {
+            se.x += (se.kbVx || 0) * dt;
+            se.y += (se.kbVy || 0) * dt;
+            const damp = Math.pow(0.02, dt);
+            se.kbVx *= damp;
+            se.kbVy *= damp;
+            if (Math.abs(se.kbVx) < 4 && Math.abs(se.kbVy) < 4) { se.kbVx = 0; se.kbVy = 0; }
+        }
+        if (se.scorchTimer > 0) {
+            se.scorchTimer = Math.max(0, se.scorchTimer - dt);
+            se.scorchPuff = (se.scorchPuff || 0) - dt;
+            if (se.scorchPuff <= 0 && !se.dead) {
+                se.scorchPuff = 0.28;
+                dragonEffects.push({ type: "char_smoke", x: se.x + (Math.random() - 0.5) * se.radius, y: se.y - se.radius * 0.4, vx: (Math.random() - 0.5) * 14, vy: -26 - Math.random() * 16, r: 3 + Math.random() * 3, life: 0.9, maxLife: 0.9 });
+            }
+        }
+    }
     for (let i = scorchMarks.length - 1; i >= 0; i--) {
         scorchMarks[i].life -= dt;
         if (scorchMarks[i].life <= 0) scorchMarks.splice(i, 1);
@@ -8108,12 +8420,12 @@ function updateBullets(dt) {
                     if (e.hp <= 0) {
                         e.dead = true;
                         e.pendingKillAt = performance.now();
-                        killCombo += 1;
-                        killComboTimer = 4.5;
-                        bestKillCombo = Math.max(bestKillCombo, killCombo);
-                        if (killCombo === 5 || killCombo === 10 || (killCombo >= 15 && killCombo % 5 === 0)) {
-                            sfx.combo(killCombo);
-                            addFloatingText(player.x, player.y - 34, `🔥 CHUỖI ${killCombo}!`, "#ffbe0b");
+                        // Sửa lỗi: biến killCombo/killComboTimer/bestKillCombo và sfx.combo không tồn tại (gây crash khi khách online hạ quái)
+                        combatState.killComboCount = combatState.killComboTimer > 0 ? (combatState.killComboCount || 0) + 1 : 1;
+                        combatState.killComboTimer = combatState.killComboMaxTime;
+                        const guestCombo = combatState.killComboCount;
+                        if (guestCombo === 5 || guestCombo === 10 || (guestCombo >= 15 && guestCombo % 5 === 0)) {
+                            addFloatingText(player.x, player.y - 34, `🔥 CHUỖI ${guestCombo}!`, "#ffbe0b");
                         }
                     }
                 }
@@ -9033,7 +9345,9 @@ function updateEnemies(dt) {
                     x2: wm.x + (Math.random() - 0.5) * 14,
                     y2: wm.y,
                     life: 0.3,
-                    color: b === 0 ? "#ffffff" : b === 1 ? "#e879f9" : "#38bdf8",
+                    maxLife: 0.3,
+                    widthScale: b === 0 ? 1 : 0.7,
+                    color: b === 0 ? "#f0abfc" : b === 1 ? "#e879f9" : "#7dd3fc",
                     isWitchStrike: true
                 });
             }
@@ -9574,8 +9888,9 @@ function updateBoss9SupremeSage(b, dx, dy, nx, ny, dist, dt, targetPlayer = play
             y: targetPlayer.y,
             radius: 56,
             timer: 0,
-            duration: 0.75,
-            hitDone: false
+            duration: 1.5,
+            hitDone: false,
+            burstDone: false
         });
     }
 }
@@ -9585,8 +9900,14 @@ function updateSupremeSageEntities(dt) {
         const orb = sageOrbs[i];
         orb.timer += dt;
         const progress = orb.timer / orb.duration;
-        // Cột sáng bùng nổ từ khung 32 -> 45 (khoảng 58% -> 82% thời gian hoạt ảnh)
-        if (!orb.hitDone && progress >= 0.58 && progress <= 0.82) {
+        // Cột sáng bùng nổ từ khung 46 -> 80 trong sprite (khoảng 43% -> 75% thời gian hoạt ảnh)
+        if (!orb.burstDone && progress >= 0.43) {
+            orb.burstDone = true;
+            sfx.dragonLightning();
+            screenShakeTimer = Math.max(screenShakeTimer, 0.18);
+            screenShakeIntensity = Math.max(screenShakeIntensity, 5);
+        }
+        if (!orb.hitDone && progress >= 0.43 && progress <= 0.75) {
             if (player.alive && Math.hypot(player.x - orb.x, player.y - orb.y) <= orb.radius + player.radius) {
                 orb.hitDone = true;
                 if (dashState.active <= 0) {
@@ -9764,6 +10085,179 @@ function drawGunBarrel(angle, length = 21, width = 6, color = "#94a3b8") {
     ctx.restore();
 }
 
+
+// ===== Nhân vật pixel (thời xưa): thân người dựng từ nhiều ô vuông nhỏ =====
+const heroSpriteCache = new Map();
+const heroMoveTrack = new Map();
+
+function heroShade(hex, f) {
+    if (typeof hex !== "string" || !/^#[0-9a-f]{6}$/i.test(hex)) return hex;
+    const n = parseInt(hex.slice(1), 16);
+    let r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+    const t = f < 0 ? 0 : 255;
+    const p = Math.abs(f);
+    r = Math.round((t - r) * p + r);
+    g = Math.round((t - g) * p + g);
+    b = Math.round((t - b) * p + b);
+    return "#" + [r, g, b].map((v) => v.toString(16).padStart(2, "0")).join("");
+}
+
+function buildHeroSprite(id, accent, frame) {
+    const W = 16, H = 20;
+    const cv = document.createElement("canvas");
+    cv.width = W + 2;
+    cv.height = H + 2;
+    const c = cv.getContext("2d");
+    const P = (x, y, w, h, col) => { c.fillStyle = col; c.fillRect(x + 1, y + 1, w, h); };
+
+    let skin = "#f2c6a0", hair = "#4a2f1a", shirt = accent, pants = "#1e293b", boots = "#0b1020";
+    switch (id) {
+        case "miner": shirt = "#a16207"; pants = "#44403c"; break;
+        case "baby": skin = "#ffd9c7"; hair = "#ffd9c7"; pants = "#ffffff"; boots = "#fda4af"; break;
+        case "engineer": shirt = "#9ca3af"; pants = heroShade(accent, -0.1); hair = "#78350f"; break;
+        case "bigbag": hair = "#78350f"; break;
+        case "genius": hair = "#e879f9"; shirt = "#f8fafc"; break;
+        case "negotiator": hair = "#111827"; shirt = heroShade(accent, -0.5); pants = "#0f172a"; break;
+        case "ninja": shirt = "#312e81"; pants = "#1e1b4b"; hair = "#111827"; skin = "#d9a477"; break;
+        case "madman": hair = "#1c1917"; skin = "#e8b896"; break;
+        case "hakari": hair = "#0f0f12"; skin = "#d9a477"; pants = "#1c1917"; break;
+        case "gojo": hair = "#f8fafc"; shirt = "#1e1b4b"; pants = "#0f172a"; skin = "#fde8d7"; break;
+    }
+    const dark = heroShade(shirt, -0.35);
+    const light = heroShade(shirt, 0.3);
+    const dk = "#0f172a";
+
+    // Chân (2 khung bước đi)
+    const lL = frame === 1 ? 1 : 0;
+    const lR = frame === 2 ? 1 : 0;
+    P(5, 15, 2, 3 - lL, pants);
+    P(5, 18 - lL, 3, 1, boots);
+    P(9, 15, 2, 3 - lR, pants);
+    P(9, 18 - lR, 3, 1, boots);
+    // Thân + tay
+    P(4, 9, 8, 6, shirt);
+    P(4, 13, 8, 2, dark);
+    P(4, 9, 8, 1, light);
+    P(3, 10, 1, 3, shirt);
+    P(3, 13, 1, 1, skin);
+    P(12, 10, 1, 3, shirt);
+    P(12, 13, 1, 1, skin);
+    // Đầu
+    P(4, 2, 8, 7, skin);
+    P(4, 8, 8, 1, heroShade(skin, -0.14));
+    P(4, 2, 8, 2, hair);
+    P(4, 4, 1, 2, hair);
+    // Mắt nhìn sang phải
+    P(8, 5, 1, 2, dk);
+    P(10, 5, 1, 2, dk);
+    P(8, 5, 1, 1, "#ffffff");
+    P(10, 5, 1, 1, "#ffffff");
+
+    switch (id) {
+        case "normal":
+            P(7, 10, 2, 2, light);
+            break;
+        case "miner":
+            P(5, 9, 1, 5, "#facc15"); P(10, 9, 1, 5, "#facc15");
+            P(3, 1, 10, 3, "#facc15"); P(2, 3, 12, 1, "#ca8a04");
+            P(10, 0, 2, 2, "#fef9c3"); P(12, 2, 1, 1, "#fff7ae");
+            break;
+        case "baby":
+            P(3, 1, 10, 3, accent); P(4, 0, 8, 1, accent); P(4, 8, 1, 2, heroShade(accent, -0.2));
+            P(11, 8, 2, 2, "#60a5fa"); P(7, 7, 1, 1, "#fda4af");
+            P(4, 14, 8, 1, "#ffffff");
+            break;
+        case "engineer":
+            P(5, 9, 1, 5, pants); P(10, 9, 1, 5, pants);
+            P(3, 1, 10, 3, "#ff9f1c"); P(2, 3, 12, 1, "#b45309");
+            P(4, 5, 8, 2, dk); P(8, 5, 1, 2, "#22d3ee"); P(10, 5, 1, 2, "#22d3ee");
+            P(12, 12, 1, 3, "#cbd5e1"); P(12, 11, 2, 1, "#94a3b8");
+            break;
+        case "bigbag":
+            P(0, 8, 4, 8, "#c2410c"); P(0, 8, 4, 1, "#fdba74"); P(1, 11, 2, 2, "#fdba74");
+            P(3, 9, 1, 6, "#7c2d12"); P(4, 9, 1, 4, "#7c2d12");
+            break;
+        case "genius":
+            P(4, 1, 2, 2, hair); P(6, 0, 2, 3, hair); P(8, 0, 2, 3, hair); P(10, 1, 2, 2, hair); P(3, 3, 1, 2, hair);
+            P(7, 4, 2, 3, "#bae6fd"); P(10, 4, 2, 3, "#bae6fd"); P(9, 5, 1, 1, "#e2e8f0");
+            P(8, 5, 1, 2, dk); P(11, 5, 1, 2, dk);
+            P(7, 10, 2, 4, accent); P(4, 9, 1, 6, "#e2e8f0");
+            break;
+        case "negotiator":
+            P(6, 9, 4, 1, "#f8fafc"); P(7, 9, 2, 5, "#ef4444"); P(6, 10, 1, 1, "#f8fafc"); P(9, 10, 1, 1, "#f8fafc");
+            P(4, 2, 8, 1, hair);
+            break;
+        case "ninja": {
+            P(3, 1, 10, 3, "#312e81"); P(4, 4, 8, 5, "#312e81");
+            P(5, 4, 7, 2, skin); P(8, 5, 1, 1, "#ffffff"); P(10, 5, 1, 1, "#ffffff");
+            P(3, 3, 10, 1, "#ef4444");
+            if (frame === 1) { P(0, 2, 3, 1, "#ef4444"); P(1, 4, 2, 1, "#dc2626"); }
+            else if (frame === 2) { P(0, 4, 3, 1, "#ef4444"); P(1, 2, 2, 1, "#dc2626"); }
+            else { P(0, 3, 3, 1, "#ef4444"); P(1, 4, 2, 1, "#dc2626"); }
+            break;
+        }
+        case "madman":
+            P(3, 1, 2, 3, hair); P(5, 0, 2, 3, hair); P(8, 0, 2, 3, hair); P(10, 1, 2, 3, hair);
+            P(7, 4, 2, 3, "#ffffff"); P(10, 4, 2, 3, "#ffffff");
+            P(8, 5, 1, 1, "#dc2626"); P(11, 5, 1, 1, "#dc2626");
+            P(8, 8, 3, 1, "#ffffff"); P(5, 5, 1, 3, "#be123c");
+            P(4, 11, 1, 1, "#7f1d1d"); P(9, 12, 2, 1, "#7f1d1d");
+            break;
+        case "hakari":
+            P(4, 1, 8, 1, "#facc15"); P(4, 0, 1, 1, "#facc15"); P(6, 0, 1, 1, "#facc15"); P(8, 0, 1, 1, "#facc15"); P(10, 0, 1, 1, "#facc15");
+            P(7, 1, 1, 1, "#ef4444"); P(9, 1, 1, 1, "#34d399");
+            P(8, 4, 2, 1, hair); P(10, 4, 2, 1, hair);
+            P(8, 7, 4, 1, "#facc15");
+            P(4, 9, 1, 6, "#facc15"); P(11, 9, 1, 6, "#facc15");
+            break;
+        case "gojo":
+            P(4, 1, 2, 1, hair); P(6, 0, 2, 2, hair); P(8, 0, 2, 2, hair); P(10, 1, 2, 1, hair); P(3, 3, 1, 2, hair);
+            P(4, 5, 8, 2, "#09090b");
+            P(4, 9, 8, 1, accent);
+            break;
+    }
+
+    // Viền ngoài 1 ô vuông cho nhân vật nổi bật trên nền
+    const outlineCol = id === "hakari" ? [52, 211, 153] : [11, 16, 32];
+    const w = cv.width, h = cv.height;
+    const src = c.getImageData(0, 0, w, h);
+    const out = c.createImageData(w, h);
+    out.data.set(src.data);
+    const A = (x, y) => (x < 0 || y < 0 || x >= w || y >= h) ? 0 : src.data[(y * w + x) * 4 + 3];
+    for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+            if (A(x, y) === 0 && (A(x - 1, y) || A(x + 1, y) || A(x, y - 1) || A(x, y + 1))) {
+                const o = (y * w + x) * 4;
+                out.data[o] = outlineCol[0]; out.data[o + 1] = outlineCol[1]; out.data[o + 2] = outlineCol[2]; out.data[o + 3] = 255;
+            }
+        }
+    }
+    c.putImageData(out, 0, 0);
+    return cv;
+}
+
+function getHeroSprite(id, accent, frame) {
+    const key = `${id}|${accent}|${frame}`;
+    let spr = heroSpriteCache.get(key);
+    if (!spr) {
+        if (heroSpriteCache.size > 160) heroSpriteCache.clear();
+        spr = buildHeroSprite(id, accent, frame);
+        heroSpriteCache.set(key, spr);
+    }
+    return spr;
+}
+
+function getHeroWalkFrame(pObj, isSelf) {
+    const key = isSelf ? "self" : (pObj.id || pObj.socketId || null);
+    if (key === null) return 0;
+    let tr = heroMoveTrack.get(key);
+    if (!tr) { tr = { x: pObj.x, y: pObj.y, until: 0 }; heroMoveTrack.set(key, tr); }
+    if (Math.hypot(pObj.x - tr.x, pObj.y - tr.y) > 0.3) tr.until = elapsedTime + 0.14;
+    tr.x = pObj.x;
+    tr.y = pObj.y;
+    return elapsedTime < tr.until ? (Math.floor(elapsedTime * 9) % 2) + 1 : 0;
+}
+
 function drawPlayerEntity(pObj, isSelf = true) {
     ctx.save();
     ctx.translate(pObj.x, pObj.y);
@@ -9857,163 +10351,46 @@ function drawPlayerEntity(pObj, isSelf = true) {
         accentColor = "#facc15";
     }
 
-    if (drawCharId !== "hakari") {
-        ctx.save();
-        ctx.rotate(pObj.angle);
-        ctx.strokeStyle = accentColor;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(0, 0, 20, -0.55, 0.55);
-        ctx.stroke();
-        ctx.restore();
-    }
-
-    // 6. Thân hình học 2 lớp (Ẩn vòng thân mặc định cho Hakari để không lộ viền tím)
-    if (drawCharId !== "hakari") {
-        ctx.beginPath();
-        ctx.arc(0, 0, 16, 0, Math.PI * 2);
-        ctx.fillStyle = "#0f172a";
-        ctx.fill();
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = accentColor;
-        ctx.stroke();
-
-        // Lõi năng lượng bên trong
-        ctx.beginPath();
-        ctx.arc(0, 0, 9, 0, Math.PI * 2);
+    // 5. Chấm định hướng pixel theo hướng ngắm (màu theo nhân vật)
+    {
+        const ca = Math.cos(pObj.angle);
+        const sa = Math.sin(pObj.angle);
         ctx.fillStyle = accentColor;
-        ctx.fill();
-    }
-    // Đôi mắt (Gojo đeo bịt mắt đen nên ẩn mắt thường)
-    if (drawCharId !== "gojo") {
-        const eyeOffX = Math.cos(pObj.angle) * 5.5;
-        const eyeOffY = Math.sin(pObj.angle) * 5.5;
-        const perpX = -Math.sin(pObj.angle) * 4.2;
-        const perpY = Math.cos(pObj.angle) * 4.2;
-
-        ctx.fillStyle = "#ffffff";
-        ctx.beginPath();
-        ctx.arc(eyeOffX + perpX, eyeOffY + perpY, 2.2, 0, Math.PI * 2);
-        ctx.arc(eyeOffX - perpX, eyeOffY - perpY, 2.2, 0, Math.PI * 2);
-        ctx.fill();
+        for (let k = 0; k < 3; k++) {
+            const d = 25 + k * 4;
+            const ps = k === 0 ? 4 : 3;
+            ctx.fillRect(Math.round((ca * d) / 2) * 2 - ps / 2, Math.round((sa * d) / 2) * 2 - ps / 2, ps, ps);
+        }
     }
 
-    // Ngoại hình đặc trưng từng nhân vật xoay chuẩn theo hướng ngắm pObj.angle
-    ctx.save();
-    ctx.rotate(pObj.angle);
-    if (drawCharId === "miner") {
-        ctx.fillStyle = "#facc15";
-        ctx.beginPath();
-        ctx.arc(0, 0, 14.5, -Math.PI * 0.45, Math.PI * 0.45);
-        ctx.fill();
-        ctx.fillStyle = "#fef9c3";
-        ctx.beginPath();
-        ctx.arc(13, 0, 3.6, 0, Math.PI * 2);
-        ctx.fill();
-    } else if (drawCharId === "bigbag") {
-        ctx.fillStyle = "#c2410c";
-        ctx.strokeStyle = "#fdba74";
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.roundRect(-21, -11, 10, 22, 4);
-        ctx.fill();
-        ctx.stroke();
-    } else if (drawCharId === "genius") {
-        ctx.fillStyle = "#e879f9";
-        ctx.beginPath();
-        ctx.moveTo(-12, -9);
-        ctx.lineTo(-20, -5);
-        ctx.lineTo(-14, 0);
-        ctx.lineTo(-20, 5);
-        ctx.lineTo(-12, 9);
-        ctx.closePath();
-        ctx.fill();
-    } else if (drawCharId === "negotiator") {
-        ctx.fillStyle = "#ef4444";
-        ctx.beginPath();
-        ctx.moveTo(4, 0);
-        ctx.lineTo(11, -3.5);
-        ctx.lineTo(15, 0);
-        ctx.lineTo(11, 3.5);
-        ctx.closePath();
-        ctx.fill();
-    } else if (drawCharId === "ninja") {
-        ctx.strokeStyle = "#ef4444";
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.arc(0, 0, 15, Math.PI * 0.72, Math.PI * 1.28);
-        ctx.moveTo(-14, -3);
-        ctx.lineTo(-23, -7);
-        ctx.moveTo(-14, 3);
-        ctx.lineTo(-23, 7);
-        ctx.stroke();
-    } else if (drawCharId === "madman") {
-        ctx.strokeStyle = "#ef4444";
-        ctx.lineWidth = 2.2;
-        ctx.beginPath();
-        ctx.moveTo(-5, -9);
-        ctx.lineTo(3, -3);
-        ctx.lineTo(-3, 5);
-        ctx.moveTo(5, 7);
-        ctx.lineTo(-2, 1);
-        ctx.stroke();
-    } else if (drawCharId === "gojo") {
-        ctx.fillStyle = "#09090b";
-        ctx.fillRect(2, -11, 6.5, 22);
-        ctx.strokeStyle = "rgba(192, 132, 252, 0.85)";
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(0, 0, 21, 0, Math.PI * 2);
-        ctx.stroke();
-    } else if (drawCharId === "hakari") {
-        ctx.rotate(-pObj.angle);
-        // Vòng mặt xanh lá ngọc ở giữa
-        ctx.beginPath();
-        ctx.arc(0, 2.2, 13.5, 0, Math.PI * 2);
-
-        ctx.fillStyle = "#0b1322";
-        ctx.fill();
-        ctx.lineWidth = 3.4;
-        ctx.strokeStyle = "#34d399";
-        ctx.stroke();
-
-        // 3. Đôi mắt trắng mí ngang đặc trưng (nửa dưới hình tròn)
-        ctx.fillStyle = "#ffffff";
-        ctx.beginPath();
-        ctx.arc(-4.2, 0.8, 2.8, 0, Math.PI, false);
-        ctx.closePath();
-        ctx.fill();
-        ctx.beginPath();
-        ctx.arc(4.2, 0.8, 2.8, 0, Math.PI, false);
-        ctx.closePath();
-        ctx.fill();
-
-        // 4. Ria vàng 2 cánh nhọn đối xứng dưới mắt
-        ctx.fillStyle = "#facc15";
-        ctx.beginPath();
-        ctx.moveTo(-0.7, 6.2); ctx.lineTo(-6.5, 7.6); ctx.lineTo(-2.6, 4.5); ctx.closePath();
-        ctx.moveTo(0.7, 6.2); ctx.lineTo(6.5, 7.6); ctx.lineTo(2.6, 4.5); ctx.closePath();
-        ctx.fill();
-
-        // 5. Vương miện vàng 5 đỉnh đội sát mép trên vòng mặt xanh
-        ctx.fillStyle = "#facc15";
-        ctx.beginPath();
-        ctx.moveTo(-10.5, -5.2);
-        ctx.lineTo(-12.2, -13.2);
-        ctx.lineTo(-6.6, -10.2);
-        ctx.lineTo(-4.4, -15.4);
-        ctx.lineTo(-1.8, -11.2);
-        ctx.lineTo(0, -17.4);
-        ctx.lineTo(1.8, -11.2);
-        ctx.lineTo(4.4, -15.4);
-        ctx.lineTo(6.6, -10.2);
-        ctx.lineTo(12.2, -13.2);
-        ctx.lineTo(10.5, -5.2);
-        ctx.closePath();
-        ctx.fill();
+    // 6. Thân người dựng từ nhiều ô vuông nhỏ (pixel art), quay mặt theo hướng ngắm + 2 khung bước đi
+    {
+        const frame = getHeroWalkFrame(pObj, isSelf);
+        const spr = getHeroSprite(drawCharId, accentColor, frame);
+        const cell = 2;
+        const bob = frame === 0 ? (Math.floor(elapsedTime * 2.4) % 2 === 0 ? 0 : -1) * 0 : (frame === 1 ? -2 : 0);
+        const faceLeft = Math.cos(pObj.angle) < -0.05;
+        ctx.save();
+        ctx.imageSmoothingEnabled = false;
+        if (drawCharId === "gojo") {
+            ctx.strokeStyle = "rgba(192, 132, 252, 0.85)";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(0, 0, 23, 0, Math.PI * 2);
+            ctx.stroke();
+        }
+        ctx.translate(0, 18 + bob);
+        if (faceLeft) ctx.scale(-1, 1);
+        ctx.drawImage(spr, -(spr.width * cell) / 2, -spr.height * cell, spr.width * cell, spr.height * cell);
+        ctx.restore();
+        if (isSelf && player.burnFxTimer > 0) {
+            ctx.save();
+            ctx.translate(0, 10);
+            drawBurningOverlay(16, Math.min(1, player.burnFxTimer));
+            ctx.restore();
+        }
     }
 
-    ctx.restore();
     // Ngọn lửa chú lực xanh bùng nổ mạnh quanh người chơi khi đạt Jackpot (mờ dần 3s cuối)
     if (isSelf && characterCombatState.hakariJackpotTimer > 0) {
         const jpFade = Math.min(1, characterCombatState.hakariJackpotTimer / 3.0);
@@ -11191,29 +11568,7 @@ function drawDetailedBoss(b) {
             } else if (sk.type === "flamethrower" && sk.charge <= 0) {
                 ctx.translate(b.x, b.y);
                 ctx.rotate(sk.angle);
-                const wave = Math.sin(elapsedTime * 28) * 14;
-                const flameGrad = ctx.createLinearGradient(0, 0, 500, 0);
-                flameGrad.addColorStop(0, "rgba(255, 255, 255, 0.98)");
-                flameGrad.addColorStop(0.25, "rgba(254, 240, 138, 0.95)");
-                flameGrad.addColorStop(0.65, "rgba(249, 115, 22, 0.85)");
-                flameGrad.addColorStop(1, "rgba(220, 38, 38, 0)");
-                ctx.fillStyle = flameGrad;
-                ctx.beginPath();
-                ctx.moveTo(55, -22);
-                ctx.quadraticCurveTo(260, -52 + wave, 500, -84 - wave);
-                ctx.lineTo(500, 84 + wave);
-                ctx.quadraticCurveTo(260, 52 - wave, 55, 22);
-                ctx.closePath();
-                ctx.fill();
-
-                ctx.fillStyle = "rgba(255, 251, 235, 0.78)";
-                ctx.beginPath();
-                ctx.moveTo(60, -8);
-                ctx.lineTo(390, -24 - wave * 0.5);
-                ctx.lineTo(390, 24 + wave * 0.5);
-                ctx.lineTo(60, 8);
-                ctx.closePath();
-                ctx.fill();
+                drawPixelFlame(55, 480, 22, 80, 8, 2.2 - sk.duration);
             } else if (sk.type === "cataclysm") {
                 const prog = 1 - Math.max(0, sk.charge / 0.625);
                 ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
@@ -12266,49 +12621,7 @@ function drawWorld() {
         const p = 1 - Math.max(0, ex.timer / ex.maxTimer);
         ctx.save();
         if (ex.type === "mine_5step") {
-            const easeOut = 1 - Math.pow(1 - p, 3);
-            // 1. Sóng xung kích (Shockwave)
-            ctx.beginPath();
-            ctx.arc(ex.x, ex.y, ex.radius * (0.2 + easeOut * 0.95), 0, Math.PI * 2);
-            ctx.strokeStyle = `rgba(254, 240, 138, ${(1 - p) * 0.85})`;
-            ctx.lineWidth = 5 * (1 - p);
-            ctx.stroke();
-
-            // 2. Khói đen cuộn tròn (Smoke)
-            if (p > 0.12) {
-                const sp = (p - 0.12) / 0.88;
-                ex.smokes.forEach((s) => {
-                    const sx = ex.x + Math.cos(s.ang) * ex.radius * 0.55 * sp;
-                    const sy = ex.y + Math.sin(s.ang) * ex.radius * 0.55 * sp - sp * 14;
-                    ctx.fillStyle = `rgba(24, 24, 27, ${(1 - sp) * 0.72})`;
-                    ctx.beginPath();
-                    ctx.arc(sx, sy, s.r * (0.6 + sp * 0.7), 0, Math.PI * 2);
-                    ctx.fill();
-                });
-            }
-
-            // 3. Cầu lửa 4 tầng nhiệt: Trắng -> Vàng -> Cam -> Đỏ sẫm (Fireball)
-            if (p < 0.75) {
-                const fp = p / 0.75;
-                const fr = ex.radius * (0.28 + (1 - Math.pow(1 - fp, 2.5)) * 0.68);
-                const fg = ctx.createRadialGradient(ex.x, ex.y, fr * 0.08, ex.x, ex.y, fr);
-                fg.addColorStop(0, `rgba(255, 255, 255, ${1 - fp * 0.8})`);
-                fg.addColorStop(0.3, `rgba(253, 224, 71, ${1 - fp * 0.7})`);
-                fg.addColorStop(0.68, `rgba(249, 115, 22, ${1 - fp * 0.85})`);
-                fg.addColorStop(1, "rgba(153, 27, 27, 0)");
-                ctx.fillStyle = fg;
-                ctx.beginPath();
-                ctx.arc(ex.x, ex.y, fr, 0, Math.PI * 2);
-                ctx.fill();
-            }
-
-            // 4. Mảnh văng & tia lửa nảy trên đất (Debris)
-            ex.debris.forEach((d) => {
-                ctx.fillStyle = d.isSpark ? "#fde047" : "#44403c";
-                ctx.beginPath();
-                ctx.arc(d.x, d.y - d.z, d.size * (1 - p * 0.5), 0, Math.PI * 2);
-                ctx.fill();
-            });
+            drawMineBlast(ex);
         } else {
             ctx.beginPath(); ctx.arc(ex.x, ex.y, ex.radius * (0.35 + p * 0.65), 0, Math.PI * 2);
             ctx.fillStyle = ex.type === "angel"
@@ -12625,6 +12938,19 @@ function drawWorld() {
             ctx.restore();
         }
         drawDetailedEnemy(e);
+        if (e.scorchTimer > 0) {
+            const sa = Math.min(0.82, e.scorchTimer * 0.7);
+            ctx.save();
+            const sgr = ctx.createRadialGradient(e.x, e.y, e.radius * 0.2, e.x, e.y, e.radius * 1.08);
+            sgr.addColorStop(0, `rgba(8, 8, 10, ${sa})`);
+            sgr.addColorStop(0.85, `rgba(20, 18, 18, ${sa * 0.9})`);
+            sgr.addColorStop(1, "rgba(0, 0, 0, 0)");
+            ctx.fillStyle = sgr;
+            ctx.beginPath();
+            ctx.arc(e.x, e.y, e.radius * 1.08, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        }
     }
     if (gate30kCutscene) {
         const g = gate30kCutscene;
@@ -12735,6 +13061,7 @@ function drawWorld() {
     for (const orb of sageOrbs) {
         const p = Math.min(1, Math.max(0, orb.timer / orb.duration));
         const r = orb.radius;
+        if (drawSageCircleSprite(orb, p)) continue;
 
         const drawMagicRing = (yOffset, scaleR, alpha, spinDir = 1) => {
             if (alpha <= 0.01 || scaleR <= 0.02) return;
@@ -12874,14 +13201,90 @@ function drawWorld() {
             ctx.beginPath();
             ctx.arc(px, py, 4.5 * alpha + 1.5, 0, Math.PI * 2);
             ctx.fill();
+        } else if (ef.type === "char_corpse") {
+            const age = ef.maxLife - ef.life;
+            const sh = age < 0.35 ? 3 : 0.6;
+            const cx = ef.x + (Math.random() - 0.5) * sh;
+            const cy = ef.y + (Math.random() - 0.5) * sh;
+            // 0.35s đầu: giật điện nhấp nháy trắng - đen, sau đó cháy đen hẳn rồi mờ dần
+            const shock = age < 0.35 && Math.floor(age * 36) % 2 === 0;
+            ctx.globalAlpha = Math.min(1, alpha * 1.6);
+            ctx.fillStyle = shock ? "#f8fafc" : "#0a0a0c";
+            ctx.beginPath();
+            ctx.arc(cx, cy, ef.r, 0, Math.PI * 2);
+            ctx.fill();
+            if (!shock) {
+                ctx.fillStyle = "rgba(250, 250, 250, 0.9)";
+                ctx.fillRect(cx - ef.r * 0.45, cy - ef.r * 0.15, ef.r * 0.28, ef.r * 0.28);
+                ctx.fillRect(cx + ef.r * 0.17, cy - ef.r * 0.15, ef.r * 0.28, ef.r * 0.28);
+            }
+            // Khói bốc lên
+            for (let k = 0; k < 3; k++) {
+                const kp = (age * 0.9 + k * 0.33) % 1;
+                ctx.globalAlpha = (1 - kp) * 0.6 * Math.min(1, alpha * 2);
+                ctx.fillStyle = "#52525b";
+                ctx.beginPath();
+                ctx.arc(cx + Math.sin(kp * 6 + k) * 5, cy - ef.r * 0.6 - kp * 34, 3 + kp * 6, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        } else if (ef.type === "char_smoke") {
+            ef.x += (ef.vx || 0) * 0.016;
+            ef.y += (ef.vy || 0) * 0.016;
+            ctx.globalAlpha = alpha * 0.7;
+            ctx.fillStyle = "#3f3f46";
+            ctx.beginPath();
+            ctx.arc(ef.x, ef.y, ef.r * (1.6 - alpha * 0.6), 0, Math.PI * 2);
+            ctx.fill();
         } else if (ef.type === "ember_spark") {
             ef.x += (ef.vx || 0) * 0.016;
             ef.y += (ef.vy || 0) * 0.016;
-            ctx.fillStyle = alpha > 0.5 ? "#fef08a" : "#f97316";
+            ctx.fillStyle = alpha > 0.66 ? "#fff4b8" : alpha > 0.33 ? "#ffa51f" : "#e0501a";
             ctx.globalAlpha = alpha;
-            ctx.beginPath();
-            ctx.arc(ef.x, ef.y, 4 * alpha + 1, 0, Math.PI * 2);
-            ctx.fill();
+            const es = Math.max(2, Math.round(4 * alpha + 1));
+            ctx.fillRect(Math.round(ef.x), Math.round(ef.y), es, es);
+        } else if (ef.type === "fire_smoke") {
+            ef.x += (ef.vx || 0) * 0.016;
+            ef.y += (ef.vy || 0) * 0.016;
+            const grow = 1 + (1 - alpha) * 1.2;
+            const sp = Math.max(3, Math.round(ef.r * 0.7 * grow));
+            const sx0 = Math.round(ef.x / sp) * sp;
+            const sy0 = Math.round(ef.y / sp) * sp;
+            ctx.globalAlpha = Math.min(1, alpha * 1.4) * 0.85;
+            // Cụm khói pixel: tối ở trên, đáy hắt sáng cam từ ngọn lửa
+            const cloud = [[0, 0], [1, 0], [-1, 0], [0, -1], [1, -1], [0, 1], [-1, 1], [1, 1]];
+            for (const [cx2, cy2] of cloud) {
+                const bottom = cy2 >= 1 || (cy2 === 0 && alpha > 0.55);
+                ctx.fillStyle = cy2 === -1 ? "#2b2527" : bottom ? "#8a4a22" : "#3d3436";
+                ctx.fillRect(sx0 + cx2 * sp, sy0 + cy2 * sp, sp, sp);
+            }
+        } else if (ef.type === "burn_mark") {
+            // 5. Bám cháy: mặt đất đỏ rực, 6. Hóa tro: tro xám còn đốm than hồng
+            const age = ef.maxLife - ef.life;
+            const glowP = Math.max(0, 1 - age / 1.3);
+            const cell = 3;
+            const rows = Math.ceil(ef.r / cell);
+            const tms = Math.floor(elapsedTime * 9);
+            ctx.globalAlpha = Math.min(1, alpha * 2.2);
+            for (let j = -rows; j <= rows; j++) {
+                for (let i = -rows; i <= rows; i++) {
+                    const d = Math.hypot(i, j * 1.25) * cell / ef.r;
+                    if (d > 1) continue;
+                    const h = flameHash(i + ef.seed, j, 7);
+                    if (h > 0.9 - (1 - d) * 0.5 + 0.2) continue;
+                    let col;
+                    if (glowP > 0.05 && h < 0.45 * glowP + 0.1) col = flameHash(i, j, tms) > 0.5 ? "#ff9a1f" : "#ea4a14";
+                    else if (age > 1.1 && h > 0.55) col = h > 0.78 ? "#8d867f" : "#6b6560";
+                    else col = "#1c1412";
+                    ctx.fillStyle = col;
+                    ctx.fillRect(ef.x + i * cell, ef.y + j * cell * 0.8, cell, cell * 0.8);
+                }
+            }
+            // Đốm than còn bay lên khi đã thành tro
+            if (age > 1.0 && alpha > 0.25) {
+                const k = Math.floor(elapsedTime * 3 + ef.seed) % 5;
+                ctx.fillStyle = "#ff9a1f";
+                ctx.fillRect(ef.x + (k - 2) * 5, ef.y - 6 - ((elapsedTime * 20 + ef.seed) % 18), 2, 2);
+            }
         } else if (ef.type === "lightning_zone") {
             ef.strikes.forEach((st) => {
                 if (st.warn > 0) {
@@ -13043,18 +13446,7 @@ function drawWorld() {
 
         if (bd.flameTimer > 0) {
             ctx.rotate(bd.flameAngle);
-            const fGrad = ctx.createLinearGradient(12, 0, 195, 0);
-            fGrad.addColorStop(0, "rgba(254, 240, 138, 0.95)");
-            fGrad.addColorStop(0.55, "rgba(249, 115, 22, 0.8)");
-            fGrad.addColorStop(1, "rgba(220, 38, 38, 0)");
-            ctx.fillStyle = fGrad;
-            ctx.beginPath();
-            ctx.moveTo(12, -6);
-            ctx.lineTo(195, -26);
-            ctx.lineTo(195, 26);
-            ctx.lineTo(12, 6);
-            ctx.closePath();
-            ctx.fill();
+            drawPixelFlame(12, 195, 6, 26, 5, 1);
         }
         ctx.restore();
     });
@@ -13255,48 +13647,19 @@ function drawWorld() {
     }
 
     // Tia sét (bao gồm tia sét đánh từ trên trời của Phù thủy)
+    const lfxNow = performance.now();
+    const lfxDt = lightningDrawClock ? Math.min(0.05, Math.max(0, (lfxNow - lightningDrawClock) / 1000)) : 0.016;
+    lightningDrawClock = lfxNow;
     for (let i = lightningFX.length - 1; i >= 0; i--) {
         const lx = lightningFX[i];
-        lx.life -= 0.016;
+        if (!lx.maxLife) lx.maxLife = lx.life;
+        lx.life -= lfxDt;
         if (lx.life <= 0) {
             lightningFX.splice(i, 1);
             continue;
         }
-        ctx.save();
-        if (lx.isWitchStrike) {
-            ctx.shadowColor = "#e879f9";
-            ctx.shadowBlur = 18;
-            ctx.strokeStyle = lx.color || "#e879f9";
-            ctx.lineWidth = 4;
-            ctx.beginPath();
-            ctx.moveTo(lx.x1, lx.y1);
-            const steps = 6;
-            for (let s = 1; s < steps; s++) {
-                const t = s / steps;
-                const px = lx.x1 + (lx.x2 - lx.x1) * t + (Math.random() - 0.5) * 28;
-                const py = lx.y1 + (lx.y2 - lx.y1) * t;
-                ctx.lineTo(px, py);
-            }
-            ctx.lineTo(lx.x2, lx.y2);
-            ctx.stroke();
-
-            // Lõi sét trắng sáng & điểm nổ cháy mặt đất
-            ctx.fillStyle = "rgba(250, 204, 21, 0.75)";
-            ctx.beginPath();
-            ctx.arc(lx.x2, lx.y2, 16 * (lx.life / 0.3), 0, Math.PI * 2);
-            ctx.fill();
-        } else {
-            ctx.strokeStyle = lx.color || "#38bdf8";
-            ctx.lineWidth = 3;
-            ctx.beginPath();
-            ctx.moveTo(lx.x1, lx.y1);
-            ctx.lineTo((lx.x1 + lx.x2) * 0.5 + (Math.random() - 0.5) * 24, (lx.y1 + lx.y2) * 0.5 + (Math.random() - 0.5) * 24);
-            ctx.lineTo(lx.x2, lx.y2);
-            ctx.stroke();
-        }
-        ctx.restore();
+        drawLightningBolt(lx);
     }
-
 
     // Chữ sát thương nổi
     for (let i = floatingTexts.length - 1; i >= 0; i--) {
@@ -13316,6 +13679,14 @@ function drawWorld() {
     }
 
     ctx.restore();
+
+    // Flash trắng loé cả màn hình khi mìn nổ
+    if (explosionFlashTimer > 0) {
+        ctx.save();
+        ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(0.85, explosionFlashTimer / 0.16 * 0.85)})`;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.restore();
+    }
 
     // Thanh máu Boss / Sans trên cùng màn hình
     const activeBoss = sansBoss || bosses[0];
@@ -13895,29 +14266,255 @@ function updateHUD() {
 }
 
 function spawnDetailedMineExplosion(x, y, radius) {
-    explosionFlashTimer = 0.09;
-    screenShakeTimer = Math.max(screenShakeTimer, 0.28);
-    screenShakeIntensity = Math.max(screenShakeIntensity, 9);
-    scorchMarks.push({ x, y, radius, life: 7.0, maxLife: 7.0 });
+    const R = Math.max(50, radius);
+    // Bước 1: Flash trắng loé cả màn hình, đứng hình một chút
+    explosionFlashTimer = 0.16;
+    hitStopTimer = Math.max(hitStopTimer, 0.06);
+    // Bước 5: Rung màn hình mạnh
+    screenShakeTimer = Math.max(screenShakeTimer, 0.55);
+    screenShakeIntensity = Math.max(screenShakeIntensity, 13);
+    scorchMarks.push({ x, y, radius: R, life: 9.0, maxLife: 9.0 });
 
+    // Bước 3: Khói đen cuộn lên hình nấm, bay chậm (thân khói + mũ khói)
     const smokes = [];
-    for (let i = 0; i < 8; i++) {
-        smokes.push({ ang: (Math.PI * 2 * i) / 8 + Math.random() * 0.4, r: radius * (0.28 + Math.random() * 0.16) });
-    }
-    const debris = [];
-    for (let i = 0; i < 16; i++) {
-        const ang = Math.random() * Math.PI * 2;
-        const spd = 90 + Math.random() * (radius * 1.4);
-        debris.push({
-            x, y, z: 4,
-            vx: Math.cos(ang) * spd,
-            vy: Math.sin(ang) * spd,
-            vz: 140 + Math.random() * 140,
-            size: 2.5 + Math.random() * 2.5,
-            isSpark: i % 2 === 0
+    for (let i = 0; i < 5; i++) {
+        smokes.push({
+            tx: (Math.random() - 0.5) * R * 0.18,
+            ty: R * (0.12 + i * 0.2),
+            r: R * (0.2 + Math.random() * 0.07),
+            delay: 0.05 + i * 0.045,
+            tone: Math.random()
         });
     }
-    explosions.push({ x, y, radius, timer: 0.65, maxTimer: 0.65, type: "mine_5step", smokes, debris });
+    for (let i = 0; i < 9; i++) {
+        const a = (Math.PI * 2 * i) / 9 + Math.random() * 0.3;
+        smokes.push({
+            tx: Math.cos(a) * R * 0.62,
+            ty: R * 1.12 + Math.sin(a) * R * 0.3,
+            r: R * (0.3 + Math.random() * 0.1),
+            delay: 0.2 + Math.random() * 0.12,
+            tone: Math.random()
+        });
+    }
+    smokes.push({ tx: 0, ty: R * 1.12, r: R * 0.46, delay: 0.24, tone: 0.5 });
+    smokes.sort((p, q) => p.ty - q.ty);
+
+    // Bước 4: Mảnh văng - đất đá bay vòng cung, rơi xuống và nảy trên mặt đất
+    const debris = [];
+    for (let i = 0; i < 18; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = 90 + Math.random() * (R * 1.5);
+        const spark = i % 3 === 0;
+        debris.push({
+            x, y, z: 6,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd * 0.8,
+            vz: 170 + Math.random() * 200,
+            size: spark ? 2 + Math.random() * 1.6 : 3.6 + Math.random() * 3.8,
+            rot: Math.random() * Math.PI * 2,
+            spin: (Math.random() - 0.5) * 12,
+            isSpark: spark
+        });
+    }
+
+    // Bước 5: Vòng sóng nổ cuốn bụi
+    const dust = [];
+    for (let i = 0; i < 22; i++) {
+        dust.push({ ang: (Math.PI * 2 * i) / 22 + (Math.random() - 0.5) * 0.12, k: 0.8 + Math.random() * 0.5 });
+    }
+    const lumps = [];
+    for (let i = 0; i < 6; i++) {
+        lumps.push({ a: (Math.PI * 2 * i) / 6 + Math.random(), d: 0.25 + Math.random() * 0.3, k: 0.4 + Math.random() * 0.25 });
+    }
+
+    // Quái trong tầm nổ: bị đẩy lùi + cháy đen, bốc khói (Bonus)
+    for (const e of enemies) {
+        if (e.dead) continue;
+        const dd = Math.hypot(e.x - x, e.y - y);
+        if (dd <= R + e.radius) {
+            e.scorchTimer = 3.4;
+            e.scorchPuff = 0;
+            const nx = dd > 1 ? (e.x - x) / dd : Math.cos(Math.random() * 6.28);
+            const ny = dd > 1 ? (e.y - y) / dd : Math.sin(Math.random() * 6.28);
+            const power = 190 * (1 - Math.min(1, dd / (R + e.radius)) * 0.6);
+            e.kbVx = (e.kbVx || 0) + nx * power;
+            e.kbVy = (e.kbVy || 0) + ny * power;
+        }
+    }
+    addFloatingText(x, y - R * 0.5, "BÙM!", "#fde047");
+    explosions.push({ x, y, radius: R, timer: 1.7, maxTimer: 1.7, type: "mine_5step", smokes, debris, dust, lumps });
+}
+
+function drawMineBlast(ex) {
+    const age = ex.maxTimer - ex.timer;
+    const R = ex.radius;
+    const x = ex.x;
+    const y = ex.y;
+
+    // Quầng sáng lửa trên mặt đất
+    if (age < 0.8) {
+        const ga = (1 - age / 0.8) * 0.42;
+        const gg = ctx.createRadialGradient(x, y, 4, x, y, R * 1.15);
+        gg.addColorStop(0, `rgba(253, 186, 116, ${ga})`);
+        gg.addColorStop(0.6, `rgba(234, 88, 12, ${ga * 0.6})`);
+        gg.addColorStop(1, "rgba(127, 29, 29, 0)");
+        ctx.fillStyle = gg;
+        ctx.beginPath();
+        ctx.arc(x, y, R * 1.15, 0, Math.PI * 2);
+        ctx.fill();
+    }
+
+    // Bước 5: Vòng sóng nổ cuốn bụi lan ra theo mặt đất
+    if (age > 0.08 && age < 0.85) {
+        const t = (age - 0.08) / 0.77;
+        const ease = 1 - Math.pow(1 - t, 2);
+        const ringR = R * (0.25 + 0.95 * ease);
+        ctx.strokeStyle = `rgba(255, 255, 255, ${(1 - t) * 0.55})`;
+        ctx.lineWidth = 3.5 * (1 - t) + 0.5;
+        ctx.beginPath();
+        ctx.ellipse(x, y, ringR, ringR * 0.82, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        for (const d of ex.dust) {
+            const px = x + Math.cos(d.ang) * ringR;
+            const py = y + Math.sin(d.ang) * ringR * 0.82;
+            const rr = R * (0.08 + 0.06 * t) * d.k;
+            ctx.globalAlpha = (1 - t) * 0.9;
+            ctx.fillStyle = "#d6d3d1";
+            ctx.strokeStyle = "#78716c";
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.arc(px, py - rr * 0.3, rr, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
+    }
+
+    // Bước 3: Khói xám cuộn lên hình nấm (bay chậm, viền đậm kiểu hoạt hình)
+    const smokeLife = 1.3;
+    for (const sm of ex.smokes) {
+        const local = (age - sm.delay) / smokeLife;
+        if (local <= 0) continue;
+        const e = 1 - Math.pow(1 - Math.min(1, local), 2.2);
+        const px = x + sm.tx * e;
+        const py = y - sm.ty * e - local * 10;
+        const rr = sm.r * (0.35 + 0.65 * Math.min(1, local * 1.7));
+        let alpha = Math.min(1, local * 7);
+        if (ex.timer < 0.6) alpha *= ex.timer / 0.6;
+        ctx.globalAlpha = alpha * 0.95;
+        const g = 105 + Math.floor(sm.tone * 38);
+        ctx.fillStyle = `rgb(${g}, ${g}, ${g + 8})`;
+        ctx.strokeStyle = "#27272a";
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.arc(px, py, rr, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        // Mảng sáng phía trên + mảng tối phía dưới cho khối khói
+        ctx.fillStyle = `rgba(212, 212, 222, ${0.38})`;
+        ctx.beginPath();
+        ctx.arc(px - rr * 0.2, py - rr * 0.28, rr * 0.62, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "rgba(24, 24, 27, 0.28)";
+        ctx.beginPath();
+        ctx.arc(px + rr * 0.18, py + rr * 0.34, rr * 0.5, 0, Math.PI * 2);
+        ctx.fill();
+        // Khói thấp còn bị lửa hắt màu cam
+        if (local < 0.45) {
+            ctx.fillStyle = `rgba(251, 146, 60, ${(0.45 - local) * 0.9})`;
+            ctx.beginPath();
+            ctx.arc(px, py + rr * 0.1, rr * 0.92, 0, Math.PI * 2);
+            ctx.fill();
+        }
+    }
+    ctx.globalAlpha = 1;
+
+    // Bước 2: Cầu lửa to nhanh rồi chậm lại, trắng -> vàng -> cam -> đỏ
+    if (age < 0.62) {
+        const t = age / 0.62;
+        const grow = t < 0.28 ? 1 - Math.pow(1 - t / 0.28, 3) : 1 - ((t - 0.28) / 0.72) * 0.92;
+        const fr = R * 0.82 * grow;
+        const fy = y - fr * 0.22 - t * R * 0.2;
+        const heat = 1 - t;
+        const stops = [
+            [255, 255, 255],
+            [255, 236, 130],
+            [251, 146, 60],
+            [185, 28, 28]
+        ];
+        // Càng về sau càng đỏ sẫm: dịch các tầng màu theo độ nóng
+        const shade = (c0, c1, k) => c0.map((v, i) => Math.round(v + (c1[i] - v) * k));
+        const cWhite = shade(stops[0], stops[1], t * 1.1 > 1 ? 1 : t * 1.1);
+        const cYellow = shade(stops[1], stops[2], Math.min(1, t * 1.2));
+        const cOrange = shade(stops[2], stops[3], Math.min(1, t * 1.1));
+        const fg = ctx.createRadialGradient(x, fy, fr * 0.05, x, fy, fr);
+        fg.addColorStop(0, `rgba(${cWhite.join(",")}, ${0.4 + heat * 0.6})`);
+        fg.addColorStop(0.35, `rgba(${cYellow.join(",")}, ${0.35 + heat * 0.6})`);
+        fg.addColorStop(0.72, `rgba(${cOrange.join(",")}, ${0.3 + heat * 0.65})`);
+        fg.addColorStop(1, "rgba(127, 29, 29, 0)");
+        ctx.fillStyle = fg;
+        ctx.beginPath();
+        ctx.arc(x, fy, fr, 0, Math.PI * 2);
+        ctx.fill();
+        // Các cục lửa phồng ra xung quanh cho cầu lửa trông gồ ghề
+        for (const lp of ex.lumps) {
+            const lx = x + Math.cos(lp.a) * fr * lp.d * 1.7;
+            const ly = fy + Math.sin(lp.a) * fr * lp.d * 1.3;
+            const lr = fr * lp.k;
+            const lg = ctx.createRadialGradient(lx, ly, 1, lx, ly, lr);
+            lg.addColorStop(0, `rgba(254, 240, 138, ${0.35 + heat * 0.5})`);
+            lg.addColorStop(0.6, `rgba(249, 115, 22, ${0.25 + heat * 0.5})`);
+            lg.addColorStop(1, "rgba(153, 27, 27, 0)");
+            ctx.fillStyle = lg;
+            ctx.beginPath();
+            ctx.arc(lx, ly, lr, 0, Math.PI * 2);
+            ctx.fill();
+        }
+    }
+
+    // Bước 1: Flash trắng loé
+    if (age < 0.1) {
+        ctx.fillStyle = `rgba(255, 255, 255, ${1 - age / 0.1})`;
+        ctx.beginPath();
+        ctx.arc(x, y - R * 0.1, R * (0.7 + age * 4), 0, Math.PI * 2);
+        ctx.fill();
+    }
+
+    // Bước 4: Mảnh văng - đá xám xoay tròn bay vòng cung + tia lửa
+    const fadeOut = ex.timer < 0.4 ? ex.timer / 0.4 : 1;
+    for (const d of ex.debris) {
+        if (d.isSpark && age > 0.7) continue;
+        ctx.globalAlpha = fadeOut;
+        // Bóng đổ trên mặt đất
+        ctx.fillStyle = `rgba(0, 0, 0, ${0.28 * (1 - Math.min(1, d.z / 140))})`;
+        ctx.beginPath();
+        ctx.ellipse(d.x, d.y + 2, d.size * 0.9, d.size * 0.4, 0, 0, Math.PI * 2);
+        ctx.fill();
+        if (d.isSpark) {
+            ctx.fillStyle = age < 0.35 ? "#fef9c3" : "#fb923c";
+            ctx.fillRect(d.x - d.size * 0.5, d.y - d.z - d.size * 0.5, d.size, d.size);
+            continue;
+        }
+        ctx.save();
+        ctx.translate(d.x, d.y - d.z);
+        ctx.rotate(d.rot + age * d.spin);
+        ctx.fillStyle = "#78716c";
+        ctx.strokeStyle = "#292524";
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.moveTo(-d.size, -d.size * 0.35);
+        ctx.lineTo(-d.size * 0.3, -d.size);
+        ctx.lineTo(d.size * 0.9, -d.size * 0.5);
+        ctx.lineTo(d.size * 0.7, d.size * 0.7);
+        ctx.lineTo(-d.size * 0.5, d.size * 0.9);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "rgba(231, 229, 228, 0.5)";
+        ctx.fillRect(-d.size * 0.5, -d.size * 0.6, d.size * 0.6, d.size * 0.3);
+        ctx.restore();
+    }
+    ctx.globalAlpha = 1;
 }
 
 function update(dt) {
@@ -14139,7 +14736,9 @@ function gameLoop(timestamp) {
     }
 
     const effectivePaused = gamePaused || (isOnline && remoteTeamPaused);
-    if (!effectivePaused) {
+    const hitStopFrozen = hitStopTimer > 0 && !isOnline && !effectivePaused;
+    if (hitStopFrozen) hitStopTimer = Math.max(0, hitStopTimer - dt);
+    if (!effectivePaused && !hitStopFrozen) {
         update(dt);
     } else if (isOnline) {
         updateOnlineSync(dt);
@@ -14779,120 +15378,20 @@ function drawCharacterPreviewIcon(cv, charObj) {
     if (!cv) return;
     const c = cv.getContext("2d");
     c.clearRect(0, 0, cv.width, cv.height);
+    const spr = getHeroSprite(charObj.id, charObj.color, 0);
+    const cell = Math.max(1, Math.floor(Math.min(cv.width / spr.width, cv.height / spr.height)));
+    const dw = spr.width * cell;
+    const dh = spr.height * cell;
+    const dx = Math.round((cv.width - dw) / 2);
+    const dy = Math.round((cv.height - dh) / 2);
     c.save();
-    c.translate(cv.width * 0.5, cv.height * 0.54);
-
-    if (charObj.id !== "hakari") {
-        c.beginPath();
-        c.arc(0, 0, 18, 0, Math.PI * 2);
-        c.fillStyle = "#0f172a";
-        c.fill();
-        c.lineWidth = 3;
-        c.strokeStyle = charObj.color;
-        c.stroke();
-
-        c.beginPath();
-        c.arc(0, 0, 10, 0, Math.PI * 2);
-        c.fillStyle = charObj.color;
-        c.fill();
-    }
-    if (charObj.id === "gojo") {
-        c.fillStyle = "#09090b";
-        c.fillRect(-13, -5, 26, 7);
-    } else {
-        c.fillStyle = "#ffffff";
-        c.beginPath();
-        c.arc(-5, -2, 2.5, 0, Math.PI * 2);
-        c.arc(5, -2, 2.5, 0, Math.PI * 2);
-        c.fill();
-    }
-
-    if (charObj.id === "miner") {
-        c.fillStyle = "#facc15";
-        c.beginPath();
-        c.arc(0, -6, 15, Math.PI, 0);
-        c.fill();
-    } else if (charObj.id === "bigbag") {
-        c.fillStyle = "#c2410c";
-        c.fillRect(-23, -10, 8, 20);
-    } else if (charObj.id === "genius") {
-        c.fillStyle = "#e879f9";
-        c.beginPath();
-        c.moveTo(-10, -17);
-        c.lineTo(-5, -26);
-        c.lineTo(0, -19);
-        c.lineTo(5, -26);
-        c.lineTo(10, -17);
-        c.closePath();
-        c.fill();
-    } else if (charObj.id === "negotiator") {
-        c.fillStyle = "#ef4444";
-        c.beginPath();
-        c.moveTo(0, 5);
-        c.lineTo(-4, 13);
-        c.lineTo(0, 18);
-        c.lineTo(4, 13);
-        c.closePath();
-        c.fill();
-    } else if (charObj.id === "ninja") {
-        c.strokeStyle = "#ef4444";
-        c.lineWidth = 3.5;
-        c.beginPath();
-        c.moveTo(-16, -8);
-        c.lineTo(16, -8);
-        c.stroke();
-    } else if (charObj.id === "madman") {
-        c.strokeStyle = "#ef4444";
-        c.lineWidth = 2.2;
-        c.beginPath();
-        c.moveTo(-8, -9);
-        c.lineTo(-1, 0);
-        c.lineTo(-7, 8);
-        c.stroke();
-    } else if (charObj.id === "hakari") {
-        c.beginPath();
-        c.arc(0, 1, 16, 0, Math.PI * 2);
-
-        c.fillStyle = "#0b1322";
-        c.fill();
-        c.lineWidth = 3.8;
-        c.strokeStyle = "#34d399";
-        c.stroke();
-
-        c.fillStyle = "#ffffff";
-        c.beginPath();
-        c.arc(-5, -1, 3.3, 0, Math.PI, false);
-        c.closePath();
-        c.fill();
-        c.beginPath();
-        c.arc(5, -1, 3.3, 0, Math.PI, false);
-        c.closePath();
-        c.fill();
-
-        c.fillStyle = "#facc15";
-        c.beginPath();
-        c.moveTo(-0.8, 5.8); c.lineTo(-7.8, 7.5); c.lineTo(-3.2, 3.8); c.closePath();
-        c.moveTo(0.8, 5.8); c.lineTo(7.8, 7.5); c.lineTo(3.2, 3.8); c.closePath();
-        c.fill();
-
-        c.fillStyle = "#facc15";
-        c.beginPath();
-        c.moveTo(-12.5, -8);
-        c.lineTo(-14.5, -17.5);
-        c.lineTo(-7.8, -14);
-        c.lineTo(-5.2, -20.2);
-        c.lineTo(-2.2, -15.2);
-        c.lineTo(0, -22.5);
-        c.lineTo(2.2, -15.2);
-        c.lineTo(5.2, -20.2);
-        c.lineTo(7.8, -14);
-        c.lineTo(14.5, -17.5);
-        c.lineTo(12.5, -8);
-        c.closePath();
-        c.fill();
-    }
+    c.imageSmoothingEnabled = false;
+    c.fillStyle = "rgba(2, 6, 23, 0.4)";
+    c.beginPath();
+    c.ellipse(cv.width / 2, dy + dh - cell * 2, cell * 7, cell * 2.2, 0, 0, Math.PI * 2);
+    c.fill();
+    c.drawImage(spr, dx, dy, dw, dh);
     c.restore();
-
 }
 
 function openCharacterSelectMenu() {
