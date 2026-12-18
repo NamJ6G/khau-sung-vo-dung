@@ -9873,22 +9873,35 @@ function updateBoss9SupremeSage(b, dx, dy, nx, ny, dist, dt, targetPlayer = play
             }
         }
     }
-
-    // 5. Ấn Nguyền Hư Không (Hồi chiêu 4s — triệu hồi cột sáng ma thuật tại vị trí mục tiêu)
+    // 5. Ấn Nguyền Hư Không (Hồi chiêu 4s — triệu hồi 5 vòng pháp thuật khổng lồ tại vị trí mục tiêu)
     b.sageEraseCd = (b.sageEraseCd ?? 4.0) - dt;
     if (b.sageEraseCd <= 0 && targetPlayer.alive) {
         b.sageEraseCd = 4.0;
         sfx.sansLaser();
+        const bigRadius = 112;
         sageOrbs.push({
             x: targetPlayer.x,
             y: targetPlayer.y,
-            radius: 56,
+            radius: bigRadius,
             timer: 0,
             duration: 1.5,
             hitDone: false,
             burstDone: false
         });
+        for (let k = 0; k < 4; k++) {
+            const ang = (Math.PI * 2 * k) / 4 + Math.PI * 0.25;
+            sageOrbs.push({
+                x: targetPlayer.x + Math.cos(ang) * 165,
+                y: targetPlayer.y + Math.sin(ang) * 165,
+                radius: bigRadius,
+                timer: 0,
+                duration: 1.5,
+                hitDone: false,
+                burstDone: false
+            });
+        }
     }
+
 }
 
 function updateSupremeSageEntities(dt) {
@@ -17718,8 +17731,24 @@ function renderCodexPreviewCanvas(canvasEl, item) {
     const h = canvasEl.height;
     c.clearRect(0, 0, w, h);
 
+    if (item.category === "monster" && typeof ENEMY_SPRITE_DEFS !== "undefined" && ENEMY_SPRITE_DEFS[item.id]) {
+        const spr = getEnemySprite(item.id, 0);
+        const scale = Math.min((w - 10) / 18, (h - 10) / 18);
+        const dw = 18 * scale;
+        c.save();
+        c.imageSmoothingEnabled = false;
+        c.fillStyle = "rgba(0, 0, 0, 0.35)";
+        c.beginPath();
+        c.ellipse(w * 0.5, h * 0.84, dw * 0.34, dw * 0.11, 0, 0, Math.PI * 2);
+        c.fill();
+        c.drawImage(spr, (w - dw) * 0.5, (h - dw) * 0.48, dw, dw);
+        c.restore();
+        return;
+    }
+
     c.save();
     c.translate(w * 0.5, h * 0.52);
+
 
     if (item.id === "sans") {
         c.fillStyle = "#cbd5e1";
