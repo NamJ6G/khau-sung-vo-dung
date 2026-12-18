@@ -11373,13 +11373,27 @@ function drawEnemySprite(e) {
         ctx.stroke();
     }
     if (e.angelInvulnTimer > 0) {
-        ctx.beginPath();
-        ctx.arc(0, 0, R + 7, 0, Math.PI * 2);
-        ctx.strokeStyle = "#facc15";
-        ctx.lineWidth = 3;
-        ctx.setLineDash([6, 4]);
-        ctx.stroke();
-        ctx.setLineDash([]);
+        const as = window._fxSheets && window._fxSheets.angel;
+        if (as && as.ready) {
+            const cw = as.img.width / as.cols;
+            const ch = as.img.height / as.rows;
+            const f = Math.floor(elapsedTime * 32) % as.frames;
+            const sx = (f % as.cols) * cw;
+            const sy = Math.floor(f / as.cols) * ch;
+            const size = (R + 14) * 2.4;
+            ctx.save();
+            ctx.globalCompositeOperation = "multiply";
+            ctx.drawImage(as.img, sx, sy, cw, ch, -size * 0.5, -size * 0.5, size, size);
+            ctx.restore();
+        } else {
+            ctx.beginPath();
+            ctx.arc(0, 0, R + 7, 0, Math.PI * 2);
+            ctx.strokeStyle = "#facc15";
+            ctx.lineWidth = 3;
+            ctx.setLineDash([6, 4]);
+            ctx.stroke();
+            ctx.setLineDash([]);
+        }
     }
 
     // Thanh máu rõ nét
@@ -13390,14 +13404,22 @@ function drawWorld() {
         ctx.beginPath(); ctx.arc(m.x, m.y, m.radius, 0, Math.PI * 2);
         ctx.fillStyle = `rgba(249, 115, 22, ${0.12 + prog * 0.18})`; ctx.fill();
         ctx.strokeStyle = "#f97316"; ctx.lineWidth = 2; ctx.stroke();
-        const dropY = m.y - (1 - prog) * 380;
-        const dropX = m.x + (1 - prog) * 140;
-        ctx.strokeStyle = "rgba(251, 146, 60, 0.7)"; ctx.lineWidth = 10;
-        ctx.beginPath(); ctx.moveTo(dropX + 35, dropY - 95); ctx.lineTo(dropX, dropY); ctx.stroke();
-        ctx.beginPath(); ctx.arc(dropX, dropY, 16, 0, Math.PI * 2);
-        ctx.fillStyle = "#ea580c"; ctx.fill();
-        ctx.beginPath(); ctx.arc(dropX, dropY, 9, 0, Math.PI * 2);
-        ctx.fillStyle = "#fef08a"; ctx.fill();
+        const ms = window._fxSheets && window._fxSheets.meteor;
+        if (ms && ms.ready) {
+            const cw = ms.img.width / ms.cols;
+            const ch = ms.img.height / ms.rows;
+            const f = Math.min(ms.frames - 1, Math.floor(prog * ms.frames));
+            const sx = (f % ms.cols) * cw;
+            const sy = Math.floor(f / ms.cols) * ch;
+            const size = m.radius * 2.4;
+            ctx.globalCompositeOperation = "multiply";
+            ctx.drawImage(ms.img, sx, sy, cw, ch, m.x - size * 0.5, m.y - size * 0.65, size, size);
+        } else {
+            const dropY = m.y - (1 - prog) * 380;
+            const dropX = m.x + (1 - prog) * 140;
+            ctx.beginPath(); ctx.arc(dropX, dropY, 16, 0, Math.PI * 2);
+            ctx.fillStyle = "#ea580c"; ctx.fill();
+        }
         ctx.restore();
     }
     // Vết cháy đen trên sàn sau khi nổ mìn
@@ -13966,24 +13988,21 @@ function drawWorld() {
         ctx.save();
         ctx.translate(p.x, p.y);
         ctx.scale(p.scale, p.scale);
-        ctx.rotate(elapsedTime * 3.5);
-        ctx.shadowColor = "#c084fc";
-        ctx.shadowBlur = 18;
-        ctx.fillStyle = "rgba(24, 6, 48, 0.9)";
-        ctx.strokeStyle = "#c084fc";
-        ctx.lineWidth = 3.5;
-        ctx.beginPath();
-        ctx.arc(0, 0, 42, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.rotate(-elapsedTime * 6.5);
-        ctx.strokeStyle = "#f97316";
-        ctx.lineWidth = 2.2;
-        ctx.setLineDash([10, 6]);
-        ctx.beginPath();
-        ctx.arc(0, 0, 27, 0, Math.PI * 2);
-        ctx.stroke();
+        const ps = window._fxSheets && window._fxSheets.portal;
+        if (ps && ps.ready) {
+            const cw = ps.img.width / ps.cols;
+            const ch = ps.img.height / ps.rows;
+            const f = Math.floor(elapsedTime * 36) % ps.frames;
+            const sx = (f % ps.cols) * cw;
+            const sy = Math.floor(f / ps.cols) * ch;
+            ctx.globalCompositeOperation = "multiply";
+            ctx.drawImage(ps.img, sx, sy, cw, ch, -56, -64, 112, 128);
+        } else {
+            ctx.beginPath();
+            ctx.arc(0, 0, 38, 0, Math.PI * 2);
+            ctx.fillStyle = "rgba(168, 85, 247, 0.75)";
+            ctx.fill();
+        }
         ctx.restore();
     });
 
@@ -14261,10 +14280,22 @@ function drawWorld() {
         ctx.save();
         ctx.translate(player.x, player.y);
         ctx.rotate(player.angle);
-        ctx.fillStyle = laserSkillState.isMega ? "rgba(56, 189, 248, 0.88)" : "rgba(96, 165, 250, 0.82)";
-        ctx.fillRect(0, -laserSkillState.beamWidth * 0.5, 1350, laserSkillState.beamWidth);
-        ctx.fillStyle = "#ffffff";
-        ctx.fillRect(0, -laserSkillState.beamWidth * 0.2, 1350, laserSkillState.beamWidth * 0.4);
+        const ls = window._fxSheets && window._fxSheets.laser;
+        if (ls && ls.ready) {
+            const cw = ls.img.width / ls.cols;
+            const ch = ls.img.height / ls.rows;
+            const f = Math.floor(elapsedTime * 36) % ls.frames;
+            const sx = (f % ls.cols) * cw;
+            const sy = Math.floor(f / ls.cols) * ch;
+            const bh = laserSkillState.isMega ? 185 : 95;
+            ctx.globalCompositeOperation = "multiply";
+            ctx.drawImage(ls.img, sx, sy, cw, ch, -24, -bh * 0.5, 1350, bh);
+        } else {
+            ctx.fillStyle = laserSkillState.isMega ? "rgba(56, 189, 248, 0.88)" : "rgba(96, 165, 250, 0.82)";
+            ctx.fillRect(0, -laserSkillState.beamWidth * 0.5, 1350, laserSkillState.beamWidth);
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(0, -laserSkillState.beamWidth * 0.2, 1350, laserSkillState.beamWidth * 0.4);
+        }
         ctx.restore();
     }
     if (goldCollectorBot) {
@@ -14441,12 +14472,12 @@ function drawWorld() {
                 const sx = (f % bs.cols) * cw;
                 const sy = Math.floor(f / bs.cols) * ch;
                 const ang = Math.atan2(eb.vy || 0, eb.vx || 1);
-                const dw = (eb.radius || 5) * 8.5;
+                const dw = Math.max(96, (eb.radius || 5) * 16);
                 const dh = dw * (ch / cw);
                 ctx.save();
                 ctx.translate(eb.x, eb.y);
                 ctx.rotate(ang);
-                ctx.drawImage(bs.img, sx, sy, cw, ch, -dw * 0.72, -dh * 0.5, dw, dh);
+                ctx.drawImage(bs.img, sx, sy, cw, ch, -dw * 0.78, -dh * 0.5, dw, dh);
                 ctx.restore();
             } else {
                 ctx.beginPath();
