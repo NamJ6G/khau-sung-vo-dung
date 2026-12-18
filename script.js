@@ -14383,58 +14383,22 @@ function drawWorld() {
         ctx.restore();
     }
 
-    // Nạp 5 sprite sheet hiệu ứng (tự dự phòng link GitHub nếu server tải lỗi + lọc nền trắng)
+    // Nạp 5 sprite sheet hiệu ứng (tự động cache 1 lần)
     if (!window._fxSheets) {
-        const mkSheet = (src, cols, rows, frames, satMin) => {
-            const s = { img: null, ready: false, cols, rows, frames, err: "" };
-            const tryLoad = (url, fallbackUrl) => {
-                const raw = new Image();
-                raw.crossOrigin = "anonymous";
-                raw.onload = () => {
-                    try {
-                        const c = document.createElement("canvas");
-                        c.width = raw.width; c.height = raw.height;
-                        const g = c.getContext("2d");
-                        g.drawImage(raw, 0, 0);
-                        const d = g.getImageData(0, 0, c.width, c.height);
-                        const p = d.data;
-                        for (let i = 0; i < p.length; i += 4) {
-                            const r = p[i], gr = p[i + 1], b = p[i + 2];
-                            const maxC = Math.max(r, gr, b);
-                            const minC = Math.min(r, gr, b);
-                            const diff = maxC - minC;
-                            if (minC > 235 && diff <= satMin) {
-                                p[i + 3] = 0;
-                            }
-                        }
-                        g.putImageData(d, 0, 0);
-                        s.img = c;
-                    } catch (err) {
-                        s.img = raw;
-                    }
-                    s.ready = true;
-                };
-                raw.onerror = () => {
-                    if (fallbackUrl) tryLoad(fallbackUrl, null);
-                    else s.err = "LOI_TAI_" + src;
-                };
-                raw.src = url;
-            };
-            tryLoad(
-                "/" + src,
-                "https://githubusercontent.com" + src
-            );
+        const mkSheet = (src, cols, rows, frames) => {
+            const s = { img: new Image(), ready: false, cols, rows, frames };
+            s.img.onload = () => { s.ready = true; };
+            s.img.src = src;
             return s;
         };
         window._fxSheets = {
-            bullet: mkSheet("danquai.png", 4, 9, 36, 18),
-            angel: mkSheet("vongbanphuoc.png", 8, 8, 64, 8),
-            portal: mkSheet("congdichchuyen.png", 8, 9, 72, 18),
-            laser: mkSheet("laser.png", 4, 9, 36, 10),
-            meteor: mkSheet("Thienthach.png", 12, 12, 132, 18)
+            bullet: mkSheet("danquai.png", 4, 9, 36),
+            angel: mkSheet("vongbanphuoc.png", 8, 8, 64),
+            portal: mkSheet("congdichchuyen.png", 8, 9, 72),
+            laser: mkSheet("laser.png", 4, 9, 36),
+            meteor: mkSheet("Thienthach.png", 12, 12, 132)
         };
     }
-
 
     // Đạn người chơi & Đạn quái (bao gồm xương của Sans)
     for (const b of bullets) {
