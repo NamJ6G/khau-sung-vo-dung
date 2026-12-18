@@ -14383,21 +14383,44 @@ function drawWorld() {
         ctx.restore();
     }
 
-    // Nạp 5 sprite sheet hiệu ứng trực tiếp
+    // Nạp 5 sprite sheet hiệu ứng & tự động tách nền trắng an toàn
     if (!window._fxSheets) {
-        const mkSheet = (src, cols, rows, frames) => {
-            const s = { img: new Image(), ready: false, cols, rows, frames };
-            s.img.onload = () => { s.ready = true; console.log("Đã nạp:", src); };
-            s.img.onerror = () => { console.error("Không tìm thấy ảnh:", src); };
-            s.img.src = "./" + src + "?v=" + Date.now();
+        const mkSheet = (src, cols, rows, frames, whiteCut) => {
+            const s = { img: null, ready: false, cols, rows, frames };
+            const raw = new Image();
+            raw.crossOrigin = "anonymous";
+            raw.onload = () => {
+                try {
+                    const c = document.createElement("canvas");
+                    c.width = raw.width; c.height = raw.height;
+                    const g = c.getContext("2d");
+                    g.drawImage(raw, 0, 0);
+                    const d = g.getImageData(0, 0, c.width, c.height);
+                    const p = d.data;
+                    for (let i = 0; i < p.length; i += 4) {
+                        const r = p[i], gr = p[i + 1], b = p[i + 2];
+                        const minC = Math.min(r, gr, b);
+                        const diff = Math.max(r, gr, b) - minC;
+                        if (minC > whiteCut && diff < 28) {
+                            p[i + 3] = Math.max(0, (255 - minC) * 8);
+                        }
+                    }
+                    g.putImageData(d, 0, 0);
+                    s.img = c;
+                } catch (err) {
+                    s.img = raw;
+                }
+                s.ready = true;
+            };
+            raw.src = "./" + src;
             return s;
         };
         window._fxSheets = {
-            bullet: mkSheet("danquai.png", 4, 9, 36),
-            angel: mkSheet("vongbanphuoc.png", 8, 8, 64),
-            portal: mkSheet("congdichchuyen.png", 8, 9, 72),
-            laser: mkSheet("laser.png", 4, 9, 36),
-            meteor: mkSheet("Thienthach.png", 12, 12, 132)
+            bullet: mkSheet("danquai.png", 4, 9, 36, 225),
+            angel: mkSheet("vongbanphuoc.png", 8, 8, 64, 246),
+            portal: mkSheet("congdichchuyen.png", 8, 9, 72, 225),
+            laser: mkSheet("laser.png", 4, 9, 36, 242),
+            meteor: mkSheet("Thienthach.png", 12, 12, 132, 225)
         };
     }
 
