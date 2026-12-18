@@ -14352,6 +14352,23 @@ function drawWorld() {
         ctx.restore();
     }
 
+    // Nạp 5 sprite sheet hiệu ứng (tự động cache 1 lần)
+    if (!window._fxSheets) {
+        const mkSheet = (src, cols, rows, frames) => {
+            const s = { img: new Image(), ready: false, cols, rows, frames };
+            s.img.onload = () => { s.ready = true; };
+            s.img.src = src;
+            return s;
+        };
+        window._fxSheets = {
+            bullet: mkSheet("enemy_bullet.png", 4, 9, 36),
+            angel: mkSheet("angel_shield.png", 8, 8, 64),
+            portal: mkSheet("dragon_portal.png", 8, 9, 72),
+            laser: mkSheet("charge_laser.png", 4, 9, 36),
+            meteor: mkSheet("meteor_fall.png", 12, 12, 132)
+        };
+    }
+
     // Đạn người chơi & Đạn quái (bao gồm xương của Sans)
     for (const b of bullets) {
         ctx.beginPath();
@@ -14416,10 +14433,27 @@ function drawWorld() {
             ctx.fill();
             ctx.restore();
         } else {
-            ctx.beginPath();
-            ctx.arc(eb.x, eb.y, (eb.radius || 5) * 1.45, 0, Math.PI * 2);
-            ctx.fillStyle = eb.color || "#ff4757";
-            ctx.fill();
+            const bs = window._fxSheets && window._fxSheets.bullet;
+            if (bs && bs.ready) {
+                const cw = bs.img.width / bs.cols;
+                const ch = bs.img.height / bs.rows;
+                const f = Math.floor(elapsedTime * 36) % bs.frames;
+                const sx = (f % bs.cols) * cw;
+                const sy = Math.floor(f / bs.cols) * ch;
+                const ang = Math.atan2(eb.vy || 0, eb.vx || 1);
+                const dw = (eb.radius || 5) * 8.5;
+                const dh = dw * (ch / cw);
+                ctx.save();
+                ctx.translate(eb.x, eb.y);
+                ctx.rotate(ang);
+                ctx.drawImage(bs.img, sx, sy, cw, ch, -dw * 0.72, -dh * 0.5, dw, dh);
+                ctx.restore();
+            } else {
+                ctx.beginPath();
+                ctx.arc(eb.x, eb.y, (eb.radius || 5) * 1.45, 0, Math.PI * 2);
+                ctx.fillStyle = eb.color || "#ff4757";
+                ctx.fill();
+            }
         }
     }
 
