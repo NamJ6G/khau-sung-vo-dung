@@ -3527,6 +3527,8 @@ function killEnemy(enemy) {
             combatState.vampireCooldown = cd;
             player.hp = Math.min(player.maxHp, player.hp + 2.5);
             addFloatingText(player.x, player.y - 22, "+2.5 HP", "#ff4757");
+            { const vdx = enemy.x - player.x, vdy = enemy.y - player.y;
+              spawnFx7("vamp", player.x, player.y, { scale: 0.9, flip: vdx < 0, tilt: Math.max(-0.7, Math.min(0.7, Math.atan2(vdy, Math.abs(vdx) + 1))) }); }
         }
     }
 
@@ -3682,6 +3684,7 @@ function openChest(chest) {
     }
 
     sfx.chest();
+    spawnFx7("chest" + (chest.tier || 1), chest.x, chest.y, { scale: (chest.radius * 2.2) / 26 });
     const chestLvl = skillLevels.chest || 0;
     const bonusPoints = chest.tier === 3 ? 30 : chest.tier === 2 ? 15 : 8 + chestLvl * 4;
     addScore(bonusPoints);
@@ -7277,6 +7280,211 @@ const spriteFx = [];
 const timeStopFx = { prev: false, rings: [], t: 0 };
 let fxLayerClock = 0;
 
+// ===== 7 hiệu ứng sprite mới: vụ nổ thiên thạch (tròn), bất tử, mở rương 1/2/3 sao, hút máu, vòng hồi phục bác sĩ =====
+// Đặt các file ảnh cùng thư mục với index.html: vunothienthach.png, battu.png, ruong1sao.png, ruong2sao.png,
+// ruong3sao.png, hutmau.png, bacsihoiphuc.png. Thiếu ảnh nào thì hiệu ứng đó tự dùng cách vẽ cũ, game không lỗi.
+function fx7AnalyzeRing(sh, opt) {
+    const W = sh.img.width, H = sh.img.height;
+    const cv = document.createElement("canvas");
+    cv.width = W; cv.height = H;
+    const g = cv.getContext("2d", { willReadFrequently: true });
+    g.drawImage(sh.img, 0, 0);
+    const d = g.getImageData(0, 0, W, H);
+    const p = d.data;
+    sh.a = new Float32Array(opt.frames);
+    sh.discA = new Float32Array(opt.frames);
+    for (let f = 0; f < opt.frames; f++) {
+        const col = f % sh.cols, row = Math.floor(f / sh.cols);
+        let x0 = 1e9, x1 = -1;
+        for (let y = 0; y < sh.ch; y++) {
+            const base = ((row * sh.ch + y) * W + col * sh.cw) * 4 + 3;
+            for (let x = 0; x < sh.cw; x++) {
+                if (p[base + x * 4] > 60) { if (x < x0) x0 = x; if (x > x1) x1 = x; }
+            }
+        }
+        sh.a[f] = x1 > x0 ? (x1 - x0) / 2 : 0;
+        const ci = ((row * sh.ch + Math.round(opt.cy)) * W + col * sh.cw + Math.round(opt.cx)) * 4 + 3;
+        sh.discA[f] = p[ci] / 255;
+    }
+    if (opt.declutter) {
+        // Bỏ mảng xám của nền đất (sẽ vẽ lại bằng hình tròn), chỉ giữ lửa và ánh sáng
+        for (let i = 0; i < p.length; i += 4) {
+            const mx = Math.max(p[i], p[i + 1], p[i + 2]), mn = Math.min(p[i], p[i + 1], p[i + 2]);
+            if (mx - mn < 34 && mx < 215) p[i + 3] = 0;
+        }
+        g.putImageData(d, 0, 0);
+        sh.clean = cv;
+    }
+}
+const FX7 = (() => {
+    const mk = (src, cols, cw, ch, opt) => {
+        const sh = { img: new Image(), ready: false, cols, cw, ch, a: null, discA: null, clean: null };
+        sh.img.onload = () => {
+            if (opt) { try { fx7AnalyzeRing(sh, opt); } catch (e) { sh.a = null; sh.discA = null; sh.clean = null; } }
+            sh.ready = true;
+        };
+        sh.img.onerror = () => console.warn("Không tải được " + src + " - dùng hiệu ứng cũ");
+        sh.img.src = src;
+        return sh;
+    };
+    return {
+        meteor: mk("vunothienthach.png", 9, 224, 128, { frames: 103, cx: 112, cy: 91.5, declutter: true }),
+        heal: mk("bacsihoiphuc.png", 7, 256, 136, { frames: 69, cx: 127.5, cy: 97, declutter: false }),
+        battu: mk("battu.png", 11, 192, 160),
+        vamp: mk("hutmau.png", 7, 184, 100),
+        chest1: mk("ruong1sao.png", 10, 176, 112),
+        chest2: mk("ruong2sao.png", 10, 176, 112),
+        chest3: mk("ruong3sao.png", 10, 176, 112)
+    };
+})();
+// Hình học vòng elip trong sprite (tâm, tỉ lệ cao/rộng, chiều cao lửa phía trên/dưới vòng)
+const FX7_RING = {
+    meteor: { cx: 112, cy: 91.5, ratio: 0.19, up: 56, down: 8, aMax: 96, F0: 9, F1: 102, defA: (f) => (f < 20 ? 40 + (f - 9) * 5 : 96) },
+    heal: { cx: 127.5, cy: 97, ratio: 0.257, up: 16, down: 6, aMax: 105, F0: 3, F1: 68, defA: (f) => Math.min(105, 30 + f * 4.5) }
+};
+const FX7_CFG = {
+    battu: { sh: "battu", f0: 10, f1: 130, fps: 40, ax: 96, ay: 138, follow: true },
+    chest1: { sh: "chest1", f0: 20, f1: 124, fps: 40, ax: 87, ay: 88 },
+    chest2: { sh: "chest2", f0: 20, f1: 124, fps: 40, ax: 87, ay: 88 },
+    chest3: { sh: "chest3", f0: 20, f1: 124, fps: 40, ax: 87, ay: 88 },
+    vamp: { sh: "vamp", f0: 0, f1: 54, fps: 40, ax: 35, ay: 72 },
+    heal: { sh: "heal", f0: 3, f1: 68, fps: 44, ring: true }
+};
+const fx7List = [];
+const fx7State = { god: false };
+
+// Vẽ vòng elip của sprite thành VÒNG TRÒN: cắt thành nhiều dải đứng, đặt quanh đường tròn, xoay lửa hướng ra ngoài
+function fx7DrawRingCircle(sh, key, f, x, y, R, kf) {
+    const geo = FX7_RING[key];
+    const src = sh.clean || sh.img;
+    const a = Math.max(10, (sh.a ? sh.a[f] : geo.defA(f)) - 2);
+    const b = a * geo.ratio;
+    const col = f % sh.cols, row = Math.floor(f / sh.cols);
+    const N = Math.min(220, Math.max(60, Math.round(R * 0.8)));
+    const w = (Math.PI * 2 * R / N) * 1.6;
+    const sw = Math.max(2, (Math.PI * 2 * a / N) * 1.6);
+    const sH = geo.up + geo.down;
+    for (let pass = 0; pass < 2; pass++) {
+        for (let i = 0; i < N; i++) {
+            const th = (i / N) * Math.PI * 2;
+            const s = Math.sin(th);
+            if ((s >= 0) !== (pass === 1)) continue;
+            const ex = geo.cx + a * Math.cos(th), ey = geo.cy + b * s;
+            ctx.save();
+            ctx.translate(x + R * Math.cos(th), y + R * s);
+            ctx.rotate(th + Math.PI / 2);
+            ctx.drawImage(src, col * sh.cw + ex - sw / 2, row * sh.ch + ey - geo.up, sw, sH, -w / 2, -geo.up * kf, w, sH * kf);
+            ctx.restore();
+        }
+    }
+}
+
+// Vụ nổ thiên thạch hình tròn: bán kính vòng lửa = bán kính sát thương
+function drawMeteorBlastCircle(ex, p) {
+    const sh = FX7.meteor;
+    if (!sh.ready) return false;
+    const geo = FX7_RING.meteor;
+    const f = Math.min(geo.F1, geo.F0 + Math.floor(p * (geo.F1 - geo.F0 + 1)));
+    const a = sh.a ? sh.a[f] : geo.defA(f);
+    const R = Math.max(14, ex.radius * Math.min(1, a / geo.aMax));
+    const kf = Math.min(2.0, Math.max(0.75, ex.radius / 115));
+    ctx.save();
+    // Mặt đất cháy xém hình tròn (độ đậm lấy theo ảnh gốc)
+    const da = (sh.discA ? sh.discA[f] : Math.max(0, 1 - p * 1.2)) * 0.8;
+    if (da > 0.01) {
+        const gr = ctx.createRadialGradient(ex.x, ex.y, R * 0.05, ex.x, ex.y, R);
+        gr.addColorStop(0, `rgba(40, 38, 44, ${da})`);
+        gr.addColorStop(0.75, `rgba(60, 58, 64, ${da * 0.7})`);
+        gr.addColorStop(1, `rgba(80, 78, 84, ${da * 0.25})`);
+        ctx.fillStyle = gr;
+        ctx.beginPath(); ctx.arc(ex.x, ex.y, R, 0, Math.PI * 2); ctx.fill();
+    }
+    // Chớp sáng lúc chạm đất
+    if (f < geo.F0 + 20) {
+        const t = (f - geo.F0) / 20;
+        const fr = R * (0.6 + t * 0.5);
+        const fg = ctx.createRadialGradient(ex.x, ex.y, 0, ex.x, ex.y, fr);
+        fg.addColorStop(0, `rgba(255, 252, 235, ${0.95 * (1 - t)})`);
+        fg.addColorStop(0.4, `rgba(253, 186, 80, ${0.6 * (1 - t)})`);
+        fg.addColorStop(1, "rgba(249, 115, 22, 0)");
+        ctx.fillStyle = fg;
+        ctx.beginPath(); ctx.arc(ex.x, ex.y, fr, 0, Math.PI * 2); ctx.fill();
+    }
+    fx7DrawRingCircle(sh, "meteor", f, ex.x, ex.y, R, kf);
+    ctx.restore();
+    return true;
+}
+
+function spawnFx7(kind, x, y, o) {
+    const cfg = FX7_CFG[kind];
+    if (!cfg || !FX7[cfg.sh] || !FX7[cfg.sh].ready) return;
+    if (fx7List.length > 40) fx7List.shift();
+    fx7List.push(Object.assign({ kind, x, y, age: 0 }, o || {}));
+}
+
+function drawFx7Layer(dt) {
+    // Bất tử: phát hoạt ảnh một lần ngay khi vừa bật
+    const godOn = activeEffects.god > 0 || activeEffects.buddhaTimer > 0;
+    if (godOn && !fx7State.god && player.alive) spawnFx7("battu", player.x, player.y + player.radius * 0.9, { scale: 1.15 });
+    fx7State.god = godOn;
+
+    for (let i = fx7List.length - 1; i >= 0; i--) {
+        const fx = fx7List[i];
+        const cfg = FX7_CFG[fx.kind];
+        const sh = FX7[cfg.sh];
+        fx.age += dt;
+        const f = cfg.f0 + Math.floor(fx.age * cfg.fps);
+        if (f > cfg.f1) { fx7List.splice(i, 1); continue; }
+        const tail = cfg.f1 - f;
+        const alpha = tail < 8 ? tail / 8 : 1;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, alpha);
+        if (cfg.ring) {
+            const geo = FX7_RING[cfg.sh];
+            const a = sh.a ? sh.a[f] : geo.defA(f);
+            const R = Math.max(10, fx.radius * Math.min(1, a / geo.aMax));
+            const kf = Math.min(1.7, Math.max(0.8, fx.radius / 100));
+            // Nền ánh sáng xanh trong vòng tròn
+            const gr = ctx.createRadialGradient(fx.x, fx.y, 0, fx.x, fx.y, R);
+            gr.addColorStop(0, "rgba(134, 239, 172, 0.05)");
+            gr.addColorStop(0.8, "rgba(74, 222, 128, 0.10)");
+            gr.addColorStop(1, "rgba(74, 222, 128, 0.22)");
+            ctx.fillStyle = gr;
+            ctx.beginPath(); ctx.arc(fx.x, fx.y, R, 0, Math.PI * 2); ctx.fill();
+            fx7DrawRingCircle(sh, cfg.sh, f, fx.x, fx.y, R, kf);
+            // Cột sáng ở giữa lúc bắt đầu
+            if (f <= 22) {
+                const bh = 70 * kf * (1 - (f - cfg.f0) / 24);
+                const bg = ctx.createLinearGradient(0, fx.y - bh, 0, fx.y);
+                bg.addColorStop(0, "rgba(187, 247, 208, 0)");
+                bg.addColorStop(1, "rgba(220, 252, 231, 0.85)");
+                ctx.fillStyle = bg;
+                ctx.fillRect(fx.x - 3 * kf, fx.y - bh, 6 * kf, bh);
+            }
+        } else {
+            if (cfg.follow) { fx.x = player.x; fx.y = player.y + player.radius * 0.9; }
+            const col = f % sh.cols, row = Math.floor(f / sh.cols);
+            const s = fx.scale || 1;
+            ctx.translate(fx.x, fx.y);
+            if (fx.flip) ctx.scale(-1, 1);
+            if (fx.tilt) ctx.rotate(fx.tilt);
+            ctx.drawImage(sh.img, col * sh.cw, row * sh.ch, sh.cw, sh.ch, -cfg.ax * s, -cfg.ay * s, sh.cw * s, sh.ch * s);
+        }
+        ctx.restore();
+    }
+}
+
+// Rương đứng yên: vẽ khung đầu của sprite (rương gỗ có viền vàng / xanh / tím) cho khớp hoạt ảnh mở rương
+function drawChestSprite(c) {
+    const sh = FX7["chest" + (c.tier || 1)];
+    if (!sh || !sh.ready) return false;
+    const f = Math.floor(elapsedTime * 10 + c.x * 0.01) % 20;
+    const col = f % sh.cols, row = Math.floor(f / sh.cols);
+    const k = (c.radius * 2.2) / 26;
+    ctx.drawImage(sh.img, col * sh.cw + 59, row * sh.ch + 66, 56, 44, c.x - 28 * k, c.y - 22 * k, 56 * k, 44 * k);
+    return true;
+}
+
 function drawFxFrame(sh, f, ax, ay, x, y, scale, rot, alpha) {
     const col = f % sh.cols;
     const row = Math.floor(f / sh.cols);
@@ -7315,6 +7523,7 @@ function drawSpriteFxLayer() {
     const dt = fxLayerClock ? Math.min(0.05, Math.max(0, (now - fxLayerClock) / 1000)) : 0.016;
     fxLayerClock = now;
 
+    drawFx7Layer(dt);
     for (let i = spriteFx.length - 1; i >= 0; i--) {
         const fx = spriteFx[i];
         const cfg = FX_CFG[fx.kind];
@@ -7941,6 +8150,7 @@ function updateActiveEntities(dt) {
                 if (player.alive && player.hp < player.maxHp && Math.hypot(player.x - sa.x, player.y - sa.y) <= 220) {
                     player.hp = Math.min(player.maxHp, player.hp + 5);
                     addFloatingText(player.x, player.y - 22, "+5 HP (Linh hồn Bác sĩ)", "#10b981");
+                    spawnFx7("heal", sa.x, sa.y, { radius: 220 });
                 }
                 soulAllies.forEach((ally) => {
                     if (ally.hp < ally.maxHp && Math.hypot(ally.x - sa.x, ally.y - sa.y) <= 220) {
@@ -9151,14 +9361,19 @@ function updateEnemies(dt) {
         }
 
         if (e.type === "doctor") {
-            let healedSomeone = false;
+            // Mỗi 1,5 giây phát một vòng hồi phục: +10 máu cho quái bị thương trong 180px
+            e.healTimer = (e.healTimer ?? 0) - dt;
+            const hurt = [];
             for (const ally of enemies) {
                 if (ally === e || ally.dead) continue;
-                if (ally.hp < ally.maxHp && Math.hypot(ally.x - e.x, ally.y - e.y) <= 180) {
-                    ally.hp = Math.min(ally.maxHp, ally.hp + 5 * dt);
-                    healedSomeone = true;
-                }
+                if (ally.hp < ally.maxHp && Math.hypot(ally.x - e.x, ally.y - e.y) <= 180) hurt.push(ally);
             }
+            if (hurt.length && e.healTimer <= 0) {
+                e.healTimer = 1.5;
+                for (const ally of hurt) ally.hp = Math.min(ally.maxHp, ally.hp + 10);
+                spawnFx7("heal", e.x, e.y, { radius: 180 });
+            }
+            const healedSomeone = hurt.length > 0;
             e.isHealing = healedSomeone;
             if (healedSomeone) spd = 0;
         }
@@ -10825,6 +11040,7 @@ function drawMeteorSheet(x, y, radius, frame) {
     return true;
 }
 function meteorBlastTime(base) {
+    if (FX7.meteor && FX7.meteor.ready) return 1.9;
     const s = window._fxSheets && window._fxSheets.meteor;
     return s && s.ready ? 1.9 : base;
 }
@@ -13490,7 +13706,7 @@ function drawWorld() {
 
     // Rương kho báu (2 sao viền xanh dương, 3 sao viền đỏ)
     for (const c of chests) {
-
+        if (drawChestSprite(c)) continue;
         ctx.fillStyle = c.tier === 3 ? "#b91c1c" : c.tier === 2 ? "#0284c7" : "#eab308";
         ctx.fillRect(c.x - c.radius, c.y - c.radius * 0.8, c.radius * 2, c.radius * 1.6);
         ctx.strokeStyle = c.tier === 3 ? "#ef4444" : c.tier === 2 ? "#38bdf8" : "#ffffff";
@@ -13585,6 +13801,8 @@ function drawWorld() {
             drawMineBlast(ex);
         } else if (ex.spriteBoom && FX5.boom.ready) {
             // đã vẽ bằng sprite đạn nổ
+        } else if (ex.sheet && ex.type === "meteor" && drawMeteorBlastCircle(ex, p)) {
+            // đã vẽ vụ nổ thiên thạch hình tròn
         } else if (ex.sheet && drawMeteorSheet(ex.x, ex.y, ex.radius, Math.min(FX_METEOR_END - 1, FX_METEOR_IMPACT + Math.floor(p * (FX_METEOR_END - FX_METEOR_IMPACT))))) {
             // đã vẽ bằng sprite thiên thạch (nổ + khói)
         } else {
