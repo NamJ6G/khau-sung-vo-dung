@@ -3135,8 +3135,10 @@ function computePlayerDamage(baseDamage) {
         totalBonus += sc.allyNearbyDmgBonus;
     }
     if (totalBonus > 0) dmg *= 1 + totalBonus;
+    lastCritRolled = false;
     if ((sc.critChance || 0) > 0 && Math.random() < sc.critChance) {
         dmg *= 1.5 + (sc.critDmgBonus || 0);
+        lastCritRolled = true;
     }
     const charId = getActiveCharacterId();
     if (charId === "baby") {
@@ -3196,6 +3198,7 @@ function shootGatlingPattern() {
     const hasInfiniteBounce = hasEffectiveEquip("myth_bounce");
     const hasPoison = hasEffectiveEquip("common_poison");
     const dmg = computePlayerDamage(1);
+    const shotCrit = lastCritRolled;
     const emittedBullets = [];
 
     let fireAngles = [];
@@ -3234,7 +3237,8 @@ function shootGatlingPattern() {
             poison: hasPoison,
             life: hasInfiniteBounce ? 3.2 : 2.0,
             hitIds: new Set(),
-            isRemote: false
+            isRemote: false,
+            isCrit: shotCrit
         };
         bullets.push(bulletObj);
         emittedBullets.push({
@@ -3260,6 +3264,7 @@ function shootBullet(customAngle = null, isAutoGun = false) {
     const hasInfiniteBounce = hasEffectiveEquip("myth_bounce");
     const hasPoison = hasEffectiveEquip("common_poison");
     const dmg = computePlayerDamage(1);
+    const shotCrit = lastCritRolled;
 
     const emittedBullets = [];
 
@@ -3280,7 +3285,8 @@ function shootBullet(customAngle = null, isAutoGun = false) {
             poison: hasPoison,
             life: hasInfiniteBounce ? 3.2 : 2.0,
             hitIds: new Set(),
-            isRemote: false
+            isRemote: false,
+            isCrit: shotCrit
         };
 
         bullets.push(bulletObj);
@@ -7243,6 +7249,124 @@ function canStrikeWithLightning(refObj) {
 
 
 
+// ===== 5 hiệu ứng sprite: đạn nổ, chí mạng, đạn quái, đạn người chơi, ngưng đọng thời gian =====
+// Đặt 5 file danno.png, chimang.png, danquai.png, dan.png, slowed.png cùng thư mục với index.html.
+// Chưa tải được ảnh thì game tự dùng hình cũ, không bị lỗi.
+let lastCritRolled = false;
+const FX5 = (() => {
+    const mk = (src, cols, cw, ch) => {
+        const sh = { img: new Image(), ready: false, cols, cw, ch };
+        sh.img.onload = () => { sh.ready = true; };
+        sh.img.onerror = () => console.warn("Không tải được " + src + " - dùng hiệu ứng cũ");
+        sh.img.src = src;
+        return sh;
+    };
+    return {
+        boom: mk("danno.png", 12, 300, 240),
+        crit: mk("chimang.png", 5, 216, 136),
+        enemyShot: mk("danquai.png", 4, 136, 56),
+        playerShot: mk("dan.png", 2, 200, 40),
+        clock: mk("slowed.png", 10, 64, 76)
+    };
+})();
+const FX_CFG = {
+    boom: { sheet: "boom", fps: 64, frames: 96, ax: 150, ay: 170 },
+    crit: { sheet: "crit", fps: 44, frames: 20, ax: 84, ay: 82 }
+};
+const spriteFx = [];
+const timeStopFx = { prev: false, rings: [], t: 0 };
+let fxLayerClock = 0;
+
+function drawFxFrame(sh, f, ax, ay, x, y, scale, rot, alpha) {
+    const col = f % sh.cols;
+    const row = Math.floor(f / sh.cols);
+    ctx.save();
+    ctx.translate(x, y);
+    if (rot) ctx.rotate(rot);
+    if (alpha !== undefined && alpha < 1) ctx.globalAlpha = Math.max(0, alpha);
+    ctx.drawImage(sh.img, col * sh.cw, row * sh.ch, sh.cw, sh.ch, -ax * scale, -ay * scale, sh.cw * scale, sh.ch * scale);
+    ctx.restore();
+}
+
+function spawnSpriteFx(kind, x, y, scale) {
+    const cfg = FX_CFG[kind];
+    if (!cfg || !FX5[cfg.sheet].ready) return;
+    if (spriteFx.length > 70) spriteFx.shift();
+    spriteFx.push({ kind, x, y, scale, age: 0 });
+}
+
+function drawEnemyShotSprite(eb) {
+    const ang = Math.atan2(eb.vy || 0, eb.vx || 1);
+    const f = (Math.floor(elapsedTime * 30) + Math.floor(Math.abs(eb.x) * 0.05)) % 36;
+    const dw = Math.max(80, (eb.radius || 5) * 13);
+    drawFxFrame(FX5.enemyShot, f, 112, 28, eb.x, eb.y, dw / 136, ang);
+}
+
+function drawPlayerShotSprite(b) {
+    const ang = Math.atan2(b.vy || 0, b.vx || 1);
+    const f = (Math.floor(elapsedTime * 30) + Math.floor(Math.abs(b.y) * 0.05)) % 18;
+    const dw = Math.max(84, (b.radius || 5) * 17);
+    drawFxFrame(FX5.playerShot, f, 186, 21, b.x, b.y, dw / 200, ang);
+}
+
+// Vẽ hiệu ứng nổ / chí mạng + vòng ngưng đọng thời gian + đồng hồ
+function drawSpriteFxLayer() {
+    const now = performance.now();
+    const dt = fxLayerClock ? Math.min(0.05, Math.max(0, (now - fxLayerClock) / 1000)) : 0.016;
+    fxLayerClock = now;
+
+    for (let i = spriteFx.length - 1; i >= 0; i--) {
+        const fx = spriteFx[i];
+        const cfg = FX_CFG[fx.kind];
+        fx.age += dt;
+        const f = Math.floor(fx.age * cfg.fps);
+        if (f >= cfg.frames) { spriteFx.splice(i, 1); continue; }
+        const tail = cfg.frames - f;
+        drawFxFrame(FX5[cfg.sheet], f, cfg.ax, cfg.ay, fx.x, fx.y, fx.scale, 0, tail < 8 ? tail / 8 : 1);
+    }
+
+    // Ngưng đọng thời gian: vòng tròn toả ra từ người chơi để ai cũng thấy thời gian đã dừng
+    const on = activeEffects.timestop > 0;
+    if (on && !timeStopFx.prev) timeStopFx.rings.push({ x: player.x, y: player.y, age: 0, dur: 1.15, maxR: 880, resume: false });
+    if (!on && timeStopFx.prev) timeStopFx.rings.push({ x: player.x, y: player.y, age: 0, dur: 0.7, maxR: 300, resume: true });
+    timeStopFx.prev = on;
+    for (let i = timeStopFx.rings.length - 1; i >= 0; i--) {
+        const rg = timeStopFx.rings[i];
+        rg.age += dt;
+        const t = rg.age / rg.dur;
+        if (t >= 1) { timeStopFx.rings.splice(i, 1); continue; }
+        const e = 1 - Math.pow(1 - t, 3);
+        const R = 24 + e * rg.maxR;
+        const col = rg.resume ? "253, 224, 71" : "103, 232, 249";
+        ctx.save();
+        const band = Math.min(R, 90 + (rg.resume ? 0 : 60));
+        const g = ctx.createRadialGradient(rg.x, rg.y, Math.max(0, R - band), rg.x, rg.y, R);
+        g.addColorStop(0, `rgba(${col}, 0)`);
+        g.addColorStop(1, `rgba(${col}, ${(1 - t) * 0.28})`);
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(rg.x, rg.y, R, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = `rgba(${col}, ${(1 - t) * 0.95})`;
+        ctx.lineWidth = 7 * (1 - t) + 1.5;
+        ctx.beginPath();
+        ctx.arc(rg.x, rg.y, R, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = `rgba(255, 255, 255, ${(1 - t) * 0.7})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(rg.x, rg.y, R * 0.84, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+    }
+    // Đồng hồ xoay trên đầu người chơi suốt thời gian ngưng đọng
+    if (on && FX5.clock.ready) {
+        timeStopFx.t += dt;
+        const blink = activeEffects.timestop < 1 && Math.floor(timeStopFx.t * 8) % 2 === 0 ? 0.35 : 1;
+        drawFxFrame(FX5.clock, Math.floor(timeStopFx.t * 24) % 72, 32, 32, player.x, player.y - player.radius - 38, 1.05, 0, blink);
+    }
+}
+
 // ===== Chiêu phun lửa pixel theo video: 1 Phun nón - 2 Lõi nhiệt - 3 Sóng cuộn - 4 Sáng & khói - 5 Bám cháy - 6 Hóa tro =====
 const FLAME_TIERS = ["#ffffff", "#fff4b8", "#ffd23f", "#ff9a1f", "#ea4a14", "#8c1d0e"];
 function flameHash(i, j, t) {
@@ -8410,6 +8534,10 @@ function updateBullets(dt) {
                 if (b.freeze) e.slowTimer = 2.5;
                 const hitAng = Math.atan2(b.y - e.y, b.x - e.x);
                 applyDamageToEnemy(e, b.damage, b.poison, hitAng);
+                if (b.isCrit) {
+                    spawnSpriteFx("crit", e.x, e.y - e.radius * 0.2, Math.min(1.5, Math.max(0.6, e.radius / 26)));
+                    addFloatingText(e.x, e.y - e.radius - 14, "CHÍ MẠNG!", "#fbbf24");
+                }
                 if (isOnline && !isRoomHost) {
                     e.hp -= b.damage;
                     addFloatingText(e.x, e.y - 8, `-${Math.round(b.damage * 100) / 100}`, "#ffd166");
@@ -8436,7 +8564,8 @@ function updateBullets(dt) {
                 if (expLvl > 0) {
                     const expR = expLvl === 1 ? 55 : expLvl === 2 ? 95 : 145;
                     const expD = expLvl === 3 ? 10 : 5;
-                    explosions.push({ x: b.x, y: b.y, radius: expR, timer: 0.25, maxTimer: 0.25, type: "bomb" });
+                    explosions.push({ x: b.x, y: b.y, radius: expR, timer: 0.25, maxTimer: 0.25, type: "bomb", spriteBoom: true });
+                    spawnSpriteFx("boom", b.x, b.y, expR / 82);
                     damageEnemiesInRadius(b.x, b.y, expR, expD);
                 }
                 b.hitIds.add(e.id);
@@ -13454,6 +13583,8 @@ function drawWorld() {
         ctx.save();
         if (ex.type === "mine_5step") {
             drawMineBlast(ex);
+        } else if (ex.spriteBoom && FX5.boom.ready) {
+            // đã vẽ bằng sprite đạn nổ
         } else if (ex.sheet && drawMeteorSheet(ex.x, ex.y, ex.radius, Math.min(FX_METEOR_END - 1, FX_METEOR_IMPACT + Math.floor(p * (FX_METEOR_END - FX_METEOR_IMPACT))))) {
             // đã vẽ bằng sprite thiên thạch (nổ + khói)
         } else {
@@ -14431,6 +14562,10 @@ function drawWorld() {
 
     // Đạn người chơi & Đạn quái (bao gồm xương của Sans)
     for (const b of bullets) {
+        if (FX5.playerShot.ready && !b.color && !b.infiniteBounce && !b.poison) {
+            drawPlayerShotSprite(b);
+            continue;
+        }
         ctx.beginPath();
         ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
         ctx.fillStyle = b.color || (b.infiniteBounce ? "#ff4757" : b.poison ? "#22c55e" : "#00f0ff");
@@ -14492,6 +14627,8 @@ function drawWorld() {
             ctx.arc(2, 0, eb.radius * 0.52, 0, Math.PI * 2);
             ctx.fill();
             ctx.restore();
+        } else if (FX5.enemyShot.ready) {
+            drawEnemyShotSprite(eb);
         } else {
             const bs = window._fxSheets && window._fxSheets.bullet;
             if (bs && bs.ready) {
@@ -14552,6 +14689,8 @@ function drawWorld() {
         }
         drawLightningBolt(lx);
     }
+
+    drawSpriteFxLayer();
 
     // Chữ sát thương nổi
     for (let i = floatingTexts.length - 1; i >= 0; i--) {
@@ -15769,6 +15908,9 @@ function resetGame() {
     scarecrows.length = 0;
     meteors.length = 0;
     explosions.length = 0;
+    spriteFx.length = 0;
+    timeStopFx.rings.length = 0;
+    timeStopFx.prev = false;
     floatingTexts.length = 0;
     lightningFX.length = 0;
     witchMarks.length = 0;
