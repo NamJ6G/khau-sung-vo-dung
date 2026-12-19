@@ -2405,7 +2405,7 @@ function renderPlayerStatsDrawer() {
     const barrels = barrelLvl === 0 ? 1 : barrelLvl === 1 ? 2 : barrelLvl === 2 ? 3 : 6;
 
     const vampLvl = getEffectiveSkillLevel("vampire");
-    const vampNeeded = vampLvl === 1 ? 10 : 7;
+    const vampNeeded = vampLvl === 1 ? 5 : 3;
     const vampCd = Math.max(0, combatState.vampireCooldown || 0);
     const vampText = vampLvl === 0
         ? "Chưa có (0%)"
@@ -3519,16 +3519,15 @@ function killEnemy(enemy) {
     // Cập nhật kỹ năng Ma cà rồng
     const vampLvl = getEffectiveSkillLevel("vampire");
     if (vampLvl > 0) {
-        combatState.vampireKills += 1;
-        const needed = vampLvl === 1 ? 10 : 7;
+        const needed = vampLvl === 1 ? 5 : 3;
         const cd = vampLvl === 1 ? 5 : vampLvl === 2 ? 3 : 0;
+        combatState.vampireKills = Math.min(needed, combatState.vampireKills + 1);
         if (combatState.vampireKills >= needed && combatState.vampireCooldown <= 0) {
             combatState.vampireKills = 0;
             combatState.vampireCooldown = cd;
             player.hp = Math.min(player.maxHp, player.hp + 2.5);
             addFloatingText(player.x, player.y - 22, "+2.5 HP", "#ff4757");
-            { const vdx = enemy.x - player.x, vdy = enemy.y - player.y;
-              spawnFx7("vamp", player.x, player.y, { scale: 0.9, flip: vdx < 0, tilt: Math.max(-0.7, Math.min(0.7, Math.atan2(vdy, Math.abs(vdx) + 1))) }); }
+            spawnBloodDrain(enemy.x, enemy.y);
         }
     }
 
@@ -7347,11 +7346,59 @@ const FX7_CFG = {
     chest1: { sh: "chest1", f0: 20, f1: 124, fps: 40, ax: 87, ay: 88 },
     chest2: { sh: "chest2", f0: 20, f1: 124, fps: 40, ax: 87, ay: 88 },
     chest3: { sh: "chest3", f0: 20, f1: 124, fps: 40, ax: 87, ay: 88 },
-    vamp: { sh: "vamp", f0: 0, f1: 54, fps: 40, ax: 35, ay: 72 },
+    vamp: { sh: "vamp", f0: 40, f1: 54, fps: 40, ax: 35, ay: 72 },
     heal: { sh: "heal", f0: 3, f1: 68, fps: 44, ring: true }
 };
 const fx7List = [];
 const fx7State = { god: false };
+const bloodDrops = [];
+// Máu bay thẳng từ chỗ quái chết về người chơi, tới nơi thì loé hiệu ứng hấp thụ trên người
+function spawnBloodDrain(x, y) {
+    if (bloodDrops.length > 60) bloodDrops.splice(0, 20);
+    const n = 9;
+    for (let i = 0; i < n; i++) {
+        const a = Math.random() * Math.PI * 2, sp = 60 + Math.random() * 110;
+        bloodDrops.push({
+            x: x + (Math.random() - 0.5) * 12, y: y + (Math.random() - 0.5) * 12,
+            vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, delay: i * 0.035, size: 3 + Math.random() * 2.5,
+            speed: 120, trail: [], first: i === 0
+        });
+    }
+}
+function updateBloodDrops(dt) {
+    for (let i = bloodDrops.length - 1; i >= 0; i--) {
+        const d = bloodDrops[i];
+        if (d.delay > 0) { d.delay -= dt; continue; }
+        const dx = player.x - d.x, dy = player.y - d.y;
+        const dist = Math.hypot(dx, dy) || 1;
+        if (dist <= player.radius + 6) {
+            if (d.first || Math.random() < 0.15) spawnFx7("vamp", player.x, player.y, { scale: 0.9 });
+            bloodDrops.splice(i, 1);
+            continue;
+        }
+        d.speed = Math.min(1250, d.speed + 2400 * dt);
+        const k = Math.min(1, dt * 9);
+        d.vx += ((dx / dist) * d.speed - d.vx) * k;
+        d.vy += ((dy / dist) * d.speed - d.vy) * k;
+        d.trail.push(d.x, d.y);
+        if (d.trail.length > 10) d.trail.splice(0, 2);
+        d.x += d.vx * dt; d.y += d.vy * dt;
+        // vệt máu
+        ctx.save();
+        ctx.lineCap = "round";
+        for (let t = 0; t + 3 < d.trail.length; t += 2) {
+            const al = (t / d.trail.length) * 0.7;
+            ctx.strokeStyle = `rgba(220, 38, 38, ${al})`;
+            ctx.lineWidth = d.size * (0.4 + t / d.trail.length);
+            ctx.beginPath(); ctx.moveTo(d.trail[t], d.trail[t + 1]); ctx.lineTo(d.trail[t + 2], d.trail[t + 3]); ctx.stroke();
+        }
+        ctx.fillStyle = "#b91c1c";
+        ctx.beginPath(); ctx.arc(d.x, d.y, d.size, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "rgba(254, 202, 202, 0.85)";
+        ctx.beginPath(); ctx.arc(d.x - d.size * 0.3, d.y - d.size * 0.3, d.size * 0.35, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+    }
+}
 
 // Vẽ vòng elip của sprite thành VÒNG TRÒN: cắt thành nhiều dải đứng, đặt quanh đường tròn, xoay lửa hướng ra ngoài
 function fx7DrawRingCircle(sh, key, f, x, y, R, kf) {
@@ -7423,9 +7470,10 @@ function spawnFx7(kind, x, y, o) {
 }
 
 function drawFx7Layer(dt) {
+    updateBloodDrops(dt);
     // Bất tử: phát hoạt ảnh một lần ngay khi vừa bật
     const godOn = activeEffects.god > 0 || activeEffects.buddhaTimer > 0;
-    if (godOn && !fx7State.god && player.alive) spawnFx7("battu", player.x, player.y + player.radius * 0.9, { scale: 1.15 });
+    if (godOn && !fx7State.god && player.alive) spawnFx7("battu", player.x, player.y + player.radius * 0.9, { scale: 1.9 });
     fx7State.god = godOn;
 
     for (let i = fx7List.length - 1; i >= 0; i--) {
@@ -7506,14 +7554,14 @@ function spawnSpriteFx(kind, x, y, scale) {
 function drawEnemyShotSprite(eb) {
     const ang = Math.atan2(eb.vy || 0, eb.vx || 1);
     const f = (Math.floor(elapsedTime * 30) + Math.floor(Math.abs(eb.x) * 0.05)) % 36;
-    const dw = Math.max(80, (eb.radius || 5) * 13);
+    const dw = Math.max(118, (eb.radius || 5) * 19);
     drawFxFrame(FX5.enemyShot, f, 112, 28, eb.x, eb.y, dw / 136, ang);
 }
 
 function drawPlayerShotSprite(b) {
     const ang = Math.atan2(b.vy || 0, b.vx || 1);
     const f = (Math.floor(elapsedTime * 30) + Math.floor(Math.abs(b.y) * 0.05)) % 18;
-    const dw = Math.max(84, (b.radius || 5) * 17);
+    const dw = Math.max(140, (b.radius || 5) * 28);
     drawFxFrame(FX5.playerShot, f, 186, 21, b.x, b.y, dw / 200, ang);
 }
 
@@ -9361,17 +9409,17 @@ function updateEnemies(dt) {
         }
 
         if (e.type === "doctor") {
-            // Mỗi 1,5 giây phát một vòng hồi phục: +10 máu cho quái bị thương trong 180px
+            // Mỗi 1,5 giây phát một vòng hồi phục (luôn hiện vòng), +10 máu cho quái bị thương trong 180px
             e.healTimer = (e.healTimer ?? 0) - dt;
             const hurt = [];
             for (const ally of enemies) {
                 if (ally === e || ally.dead) continue;
                 if (ally.hp < ally.maxHp && Math.hypot(ally.x - e.x, ally.y - e.y) <= 180) hurt.push(ally);
             }
-            if (hurt.length && e.healTimer <= 0) {
+            if (e.healTimer <= 0) {
                 e.healTimer = 1.5;
                 for (const ally of hurt) ally.hp = Math.min(ally.maxHp, ally.hp + 10);
-                spawnFx7("heal", e.x, e.y, { radius: 180 });
+                if (Math.hypot(player.x - e.x, player.y - e.y) <= 1100) spawnFx7("heal", e.x, e.y, { radius: 180 });
             }
             const healedSomeone = hurt.length > 0;
             e.isHealing = healedSomeone;
@@ -14785,7 +14833,7 @@ function drawWorld() {
             continue;
         }
         ctx.beginPath();
-        ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
+        ctx.arc(b.x, b.y, b.radius * 1.45, 0, Math.PI * 2);
         ctx.fillStyle = b.color || (b.infiniteBounce ? "#ff4757" : b.poison ? "#22c55e" : "#00f0ff");
         ctx.fill();
     }
