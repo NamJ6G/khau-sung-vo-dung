@@ -3525,7 +3525,9 @@ function killEnemy(enemy) {
         if (combatState.vampireKills >= needed && combatState.vampireCooldown <= 0) {
             combatState.vampireKills = 0;
             combatState.vampireCooldown = cd;
+            healFx.suppress++;
             player.hp = Math.min(player.maxHp, player.hp + 2.5);
+            healFx.suppress--;
             addFloatingText(player.x, player.y - 22, "+2.5 HP", "#ff4757");
             spawnBloodDrain(enemy.x, enemy.y);
         }
@@ -7309,7 +7311,7 @@ function fx7AnalyzeRing(sh, opt) {
         // Bỏ mảng xám của nền đất (sẽ vẽ lại bằng hình tròn), chỉ giữ lửa và ánh sáng
         for (let i = 0; i < p.length; i += 4) {
             const mx = Math.max(p[i], p[i + 1], p[i + 2]), mn = Math.min(p[i], p[i + 1], p[i + 2]);
-            if (mx - mn < 34 && mx < 215) p[i + 3] = 0;
+            if ((mx - mn < 34 && mx < 215) || p[i + 3] < 80) p[i + 3] = 0;
         }
         g.putImageData(d, 0, 0);
         sh.clean = cv;
@@ -7349,6 +7351,273 @@ const FX7_CFG = {
     vamp: { sh: "vamp", f0: 40, f1: 54, fps: 40, ax: 35, ay: 72 },
     heal: { sh: "heal", f0: 3, f1: 68, fps: 44, ring: true }
 };
+
+// ===== Hồi máu thường: nhân vật phát sáng xanh + dấu cộng bay lên (không tính hút máu ma cà rồng, tăng máu tối đa, Phật tổ, Jackpot) =====
+const healFx = { suppress: 0, last: -99, ring: -99, maxSeen: 0, plus: [], spawnAcc: 0 };
+(function hookPlayerHp() {
+    let hpVal = player.hp;
+    healFx.maxSeen = player.maxHp || 0;
+    Object.defineProperty(player, "hp", {
+        enumerable: true,
+        configurable: true,
+        get() { return hpVal; },
+        set(v) {
+            const old = hpVal;
+            hpVal = v;
+            if (typeof v === "number" && typeof old === "number" && v > old) onPlayerHealed(v - old);
+        }
+    });
+})();
+function onPlayerHealed(amount) {
+    if (healFx.suppress > 0 || !player.alive) return;
+    if (player.maxHp > healFx.maxSeen + 0.01) return;     // tăng máu tối đa không phải hồi máu
+    if (amount >= player.maxHp * 0.6) return;              // reset ván / hồi sinh
+    if (activeEffects.buddhaTimer > 0 || characterCombatState.hakariJackpotTimer > 0) return;
+    const now = performance.now() / 1000;
+    healFx.last = now;
+    if (amount >= 3 && now - healFx.ring > 1.2) {
+        healFx.ring = now;
+        spawnFx7("heal", player.x, player.y + 6, { radius: 46, follow: true });
+    }
+}
+function updateHealPlus(dt) {
+    healFx.maxSeen = player.maxHp || healFx.maxSeen;
+    const now = performance.now() / 1000;
+    if (now - healFx.last < 0.45 && !gamePaused) {
+        healFx.spawnAcc += dt;
+        while (healFx.spawnAcc > 0.11) {
+            healFx.spawnAcc -= 0.11;
+            healFx.plus.push({ x: player.x + (Math.random() - 0.5) * 26, y: player.y - 4 + (Math.random() - 0.5) * 10, life: 0.9, max: 0.9 });
+        }
+    }
+    if (!healFx.plus.length) return;
+    ctx.save();
+    for (let i = healFx.plus.length - 1; i >= 0; i--) {
+        const p = healFx.plus[i];
+        p.life -= dt;
+        if (p.life <= 0) { healFx.plus.splice(i, 1); continue; }
+        p.y -= 34 * dt;
+        const px = Math.round(p.x), py = Math.round(p.y);
+        ctx.globalAlpha = Math.min(1, (p.life / p.max) * 1.4);
+        ctx.fillStyle = "#14532d";
+        ctx.fillRect(px - 2, py - 5, 5, 11);
+        ctx.fillRect(px - 5, py - 2, 11, 5);
+        ctx.fillStyle = "#bbf7d0";
+        ctx.fillRect(px - 1, py - 4, 3, 9);
+        ctx.fillRect(px - 4, py - 1, 9, 3);
+    }
+    ctx.restore();
+}
+const heroTintCache = new WeakMap();
+function getHeroTint(spr, color) {
+    let m = heroTintCache.get(spr);
+    if (!m) { m = {}; heroTintCache.set(spr, m); }
+    if (!m[color]) {
+        const c = document.createElement("canvas");
+        c.width = spr.width; c.height = spr.height;
+        const g = c.getContext("2d");
+        g.drawImage(spr, 0, 0);
+        g.globalCompositeOperation = "source-in";
+        g.fillStyle = color;
+        g.fillRect(0, 0, c.width, c.height);
+        m[color] = c;
+    }
+    return m[color];
+}
+function heroHealStrength() {
+    const since = performance.now() / 1000 - healFx.last;
+    return since > 0.55 ? 0 : 1 - since / 0.55;
+}
+// Viền sáng xanh phía sau nhân vật (gọi trước khi vẽ thân)
+function drawHeroHealBack(spr, cell) {
+    const k = heroHealStrength();
+    if (k <= 0) return;
+    const tint = getHeroTint(spr, "#4ade80");
+    const w = spr.width * cell, h = spr.height * cell;
+    ctx.save();
+    ctx.globalAlpha = 0.75 * k;
+    for (const [dx, dy] of [[-cell, 0], [cell, 0], [0, -cell], [0, cell], [-cell, -cell], [cell, -cell]]) ctx.drawImage(tint, -w / 2 + dx, -h + dy, w, h);
+    ctx.restore();
+}
+// Phủ xanh nhấp nháy lên thân nhân vật (gọi sau khi vẽ thân)
+function drawHeroHealFront(spr, cell) {
+    const k = heroHealStrength();
+    if (k <= 0) return;
+    const pulse = 0.5 + 0.5 * Math.sin(elapsedTime * 16);
+    ctx.save();
+    ctx.globalAlpha = (0.14 + 0.24 * pulse) * k;
+    ctx.drawImage(getHeroTint(spr, "#86efac"), -(spr.width * cell) / 2, -spr.height * cell, spr.width * cell, spr.height * cell);
+    ctx.restore();
+}
+
+// ===== Lướt (Dash): bóng mờ xanh để lại phía sau, vạch tốc độ, bụi đất, thân nhân vật kéo giãn và nghiêng theo hướng lướt =====
+const dashFx = { ghosts: [], dust: [], lastGhost: 0, prev: false, clock: 0 };
+function dashFxSpawnDust(big, dx, dy) {
+    const n = big ? 8 : 2;
+    for (let i = 0; i < n; i++) {
+        dashFx.dust.push({
+            x: player.x - dx * 8 + (Math.random() - 0.5) * 14, y: player.y + 15 + (Math.random() - 0.5) * 5,
+            vx: -dx * (20 + Math.random() * 40) + (Math.random() - 0.5) * 40, vy: -8 - Math.random() * 22,
+            life: 0.5, max: 0.5, size: 4 + Math.floor(Math.random() * 3) * 2
+        });
+    }
+}
+function dashFxStep(spr, faceLeft, pObj) {
+    const nowT = performance.now() / 1000;
+    const dashing = dashState.active > 0;
+    const dx = dashState.dirX || 1, dy = dashState.dirY || 0;
+    if (dashing) {
+        if (!dashFx.prev) dashFxSpawnDust(true, dx, dy);
+        if (nowT - dashFx.lastGhost > 0.02) {
+            dashFx.lastGhost = nowT;
+            const horiz = Math.abs(dx) >= Math.abs(dy);
+            dashFx.ghosts.push({ x: pObj.x, y: pObj.y, spr, faceLeft, life: 0.34, max: 0.34, sx: horiz ? 1.3 : 0.86, sy: horiz ? 0.84 : 1.22, lean: 0.16 * Math.sign(dx || 1) });
+            if (dashFx.ghosts.length > 24) dashFx.ghosts.shift();
+            dashFxSpawnDust(false, dx, dy);
+        }
+    }
+    dashFx.prev = dashing;
+}
+function drawDashEffects() {
+    const now = performance.now();
+    const dt = dashFx.clock ? Math.min(0.05, Math.max(0, (now - dashFx.clock) / 1000)) : 0.016;
+    dashFx.clock = now;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    for (let i = dashFx.ghosts.length - 1; i >= 0; i--) {
+        const g = dashFx.ghosts[i];
+        g.life -= dt;
+        if (g.life <= 0) { dashFx.ghosts.splice(i, 1); continue; }
+        const k = g.life / g.max;
+        ctx.save();
+        ctx.translate(g.x, g.y + 18);
+        ctx.rotate(g.lean);
+        ctx.scale((g.faceLeft ? -1 : 1) * g.sx, g.sy);
+        const w = g.spr.width * 2, h = g.spr.height * 2;
+        ctx.globalAlpha = 0.6 * k;
+        ctx.drawImage(getHeroTint(g.spr, "#67e8f9"), -w / 2, -h, w, h);
+        ctx.globalAlpha = 0.3 * k;
+        ctx.drawImage(g.spr, -w / 2, -h, w, h);
+        ctx.restore();
+    }
+    // Vạch tốc độ sau lưng khi đang lướt
+    if (dashState.active > 0) {
+        const dx = dashState.dirX || 1, dy = dashState.dirY || 0;
+        const px = -dy, py = dx;
+        ctx.lineCap = "butt";
+        for (let k = 0; k < 5; k++) {
+            const off = (k - 2) * 8 + Math.sin(elapsedTime * 50 + k * 2) * 2;
+            const len = 44 + (k % 2) * 26 + Math.sin(elapsedTime * 37 + k) * 8;
+            const sx0 = player.x - dx * 16 + px * off, sy0 = player.y + 4 - dy * 16 + py * off;
+            ctx.strokeStyle = k % 2 ? "rgba(186, 230, 253, 0.55)" : "rgba(255, 255, 255, 0.5)";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(Math.round(sx0), Math.round(sy0));
+            ctx.lineTo(Math.round(sx0 - dx * len), Math.round(sy0 - dy * len));
+            ctx.stroke();
+        }
+    }
+    // Bụi đất pixel
+    for (let i = dashFx.dust.length - 1; i >= 0; i--) {
+        const d = dashFx.dust[i];
+        d.life -= dt;
+        if (d.life <= 0) { dashFx.dust.splice(i, 1); continue; }
+        d.x += d.vx * dt; d.y += d.vy * dt; d.vx *= 0.94;
+        const k = d.life / d.max;
+        const sz = Math.round(d.size * (1.4 - 0.5 * k));
+        ctx.globalAlpha = 0.7 * k;
+        ctx.fillStyle = k > 0.5 ? "#d6d3d1" : "#a8a29e";
+        ctx.fillRect(Math.round(d.x - sz / 2), Math.round(d.y - sz / 2), sz, sz);
+    }
+    ctx.restore();
+}
+
+// ===== Bản đồ pixel: nền cỏ dựng từ ô vuông + đốm đất, hoa, bụi cỏ, đá, nấm rải theo từng ô lớn (cố định theo toạ độ) =====
+const mapArt = { pattern: null, deco: null };
+function mapMakeSprite(rows, pal, cell) {
+    const c = document.createElement("canvas");
+    c.width = rows[0].length * cell; c.height = rows.length * cell;
+    const g = c.getContext("2d");
+    rows.forEach((r, y) => { for (let x = 0; x < r.length; x++) { const col = pal[r[x]]; if (col) { g.fillStyle = col; g.fillRect(x * cell, y * cell, cell, cell); } } });
+    return c;
+}
+function buildMapArt() {
+    const T = 256, P = 4, cells = T / P;
+    const c = document.createElement("canvas");
+    c.width = c.height = T;
+    const g = c.getContext("2d");
+    for (let y = 0; y < cells; y++) {
+        for (let x = 0; x < cells; x++) {
+            const h = fx7Hash(x * 131 + y, 21);
+            g.fillStyle = h < 0.56 ? "#16241f" : h < 0.8 ? "#1a2a24" : h < 0.93 ? "#12201a" : "#1e2f28";
+            g.fillRect(x * P, y * P, P, P);
+        }
+    }
+    for (let i = 0; i < 70; i++) {
+        const x = 1 + Math.floor(fx7Hash(i, 22) * (cells - 3)), y = 2 + Math.floor(fx7Hash(i, 23) * (cells - 4));
+        g.fillStyle = "#2a4435";
+        g.fillRect(x * P, y * P, P, P);
+        g.fillRect(x * P, (y - 1) * P, P, P);
+        if (i % 3 === 0) { g.fillStyle = "#35563f"; g.fillRect((x + 1) * P, (y - 1) * P, P, P); }
+    }
+    mapArt.pattern = ctx.createPattern(c, "repeat");
+    const C = 3;
+    const flower = (pc) => mapMakeSprite([".p.", "pyp", ".p.", ".s."], { p: pc, y: "#facc15", s: "#2f5a3d" }, C);
+    mapArt.deco = {
+        tuft: mapMakeSprite(["h..h..h", "gh.gh.g", "ggggggg"], { g: "#2f4c39", h: "#3d6249" }, C),
+        rock: mapMakeSprite(["..bbbb...", ".bhhhaab.", "bhhaaaaab", "baaaaaadb", ".bddddd.."], { b: "#232a35", h: "#7b8794", a: "#566170", d: "#3f4753" }, C),
+        mush: mapMakeSprite([".rrr.", "rwrwr", ".sss.", "..s.."], { r: "#b91c1c", w: "#f5f5f4", s: "#d6d3d1" }, C),
+        flowers: [flower("#f1f5f9"), flower("#f9a8d4"), flower("#93c5fd")],
+        dirt: [0, 1].map((v) => {
+            const w = 22 + v * 6, h = 12 + v * 3;
+            const cv = document.createElement("canvas");
+            cv.width = w * C; cv.height = h * C;
+            const gg = cv.getContext("2d");
+            for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+                const nx = (x - w / 2) / (w / 2), ny = (y - h / 2) / (h / 2);
+                const d = nx * nx + ny * ny + (fx7Hash(x * 37 + y + v * 91, 61) - 0.5) * 0.45;
+                if (d < 1) { gg.fillStyle = d < 0.55 ? "#261f1a" : "#2d251e"; gg.fillRect(x * C, y * C, C, C); }
+            }
+            return cv;
+        })
+    };
+}
+function drawPixelMap(camX, camY, viewW, viewH) {
+    if (!mapArt.pattern) buildMapArt();
+    ctx.save();
+    ctx.fillStyle = mapArt.pattern;
+    ctx.fillRect(camX - 8, camY - 8, viewW + 16, viewH + 16);
+    ctx.imageSmoothingEnabled = false;
+    const D = mapArt.deco;
+    const snap = (v) => Math.round(v / 3) * 3;
+    // Đốm đất (ô lớn 360px)
+    const DB = 360;
+    for (let cy = Math.floor(camY / DB) - 1; cy <= Math.floor((camY + viewH) / DB) + 1; cy++) {
+        for (let cx = Math.floor(camX / DB) - 1; cx <= Math.floor((camX + viewW) / DB) + 1; cx++) {
+            const base = Math.imul(cx, 73856093) ^ Math.imul(cy, 19349663);
+            if (fx7Hash(base, 71) < 0.45) continue;
+            const spr = D.dirt[fx7Hash(base, 72) < 0.5 ? 0 : 1];
+            ctx.drawImage(spr, snap(cx * DB + fx7Hash(base, 73) * (DB - 90)), snap(cy * DB + fx7Hash(base, 74) * (DB - 50)));
+        }
+    }
+    // Đồ vật nhỏ (ô 150px)
+    const CH = 150;
+    for (let cy = Math.floor(camY / CH) - 1; cy <= Math.floor((camY + viewH) / CH) + 1; cy++) {
+        for (let cx = Math.floor(camX / CH) - 1; cx <= Math.floor((camX + viewW) / CH) + 1; cx++) {
+            const base = Math.imul(cx, 73856093) ^ Math.imul(cy, 19349663);
+            const h = fx7Hash(base, 31);
+            if (h < 0.22) continue;
+            const n = h < 0.55 ? 1 : h < 0.88 ? 2 : 3;
+            for (let k = 0; k < n; k++) {
+                const t = fx7Hash(base, 40 + k);
+                const spr = t < 0.42 ? D.tuft : t < 0.64 ? D.flowers[Math.floor(fx7Hash(base, 90 + k) * 3) % 3] : t < 0.84 ? D.rock : D.mush;
+                ctx.drawImage(spr, snap(cx * CH + fx7Hash(base, 50 + k) * (CH - 30)), snap(cy * CH + fx7Hash(base, 60 + k) * (CH - 20)));
+            }
+        }
+    }
+    ctx.restore();
+}
+
 const fx7List = [];
 const fx7State = { god: false };
 const bloodDrops = [];
@@ -7400,30 +7669,45 @@ function updateBloodDrops(dt) {
     }
 }
 
-// Vẽ vòng elip của sprite thành VÒNG TRÒN: cắt thành nhiều dải đứng, đặt quanh đường tròn, xoay lửa hướng ra ngoài
+// Vẽ vòng elip của sprite thành VÒNG TRÒN: lấy các mảnh lửa từ viền elip gốc (giữ nguyên hình ngọn lửa, đứng thẳng như bản gốc)
+// rồi xếp quanh đường tròn: nửa sau vẽ trước, nửa trước vẽ sau nên nhìn như bức tường lửa dựng quanh vòng
+function fx7Hash(i, s) {
+    let h = Math.imul(i + 7, 374761393) ^ Math.imul((s | 0) + 13, 668265263);
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
 function fx7DrawRingCircle(sh, key, f, x, y, R, kf) {
     const geo = FX7_RING[key];
     const src = sh.clean || sh.img;
     const a = Math.max(10, (sh.a ? sh.a[f] : geo.defA(f)) - 2);
     const b = a * geo.ratio;
     const col = f % sh.cols, row = Math.floor(f / sh.cols);
-    const N = Math.min(220, Math.max(60, Math.round(R * 0.8)));
-    const w = (Math.PI * 2 * R / N) * 1.6;
-    const sw = Math.max(2, (Math.PI * 2 * a / N) * 1.6);
+    const k = R / a;
+    const hs = Math.min(k, Math.max(0.8, kf * 1.4));
+    const sw = 6;
     const sH = geo.up + geo.down;
-    for (let pass = 0; pass < 2; pass++) {
-        for (let i = 0; i < N; i++) {
-            const th = (i / N) * Math.PI * 2;
-            const s = Math.sin(th);
-            if ((s >= 0) !== (pass === 1)) continue;
-            const ex = geo.cx + a * Math.cos(th), ey = geo.cy + b * s;
-            ctx.save();
-            ctx.translate(x + R * Math.cos(th), y + R * s);
-            ctx.rotate(th + Math.PI / 2);
-            ctx.drawImage(src, col * sh.cw + ex - sw / 2, row * sh.ch + ey - geo.up, sw, sH, -w / 2, -geo.up * kf, w, sH * kf);
-            ctx.restore();
+    const w = sw * hs;
+    const ga = ctx.globalAlpha;
+    const layers = [{ rr: R, n: 1, al: 1, off: 0 }, { rr: R * 0.8, n: 0.6, al: 0.8, off: 0.4 }];
+    for (const L of layers) {
+        const N = Math.min(420, Math.max(48, Math.round(((Math.PI * 2 * L.rr) / (w * 0.5)) * L.n)));
+        for (let pass = 0; pass < 2; pass++) {
+            for (let i = 0; i < N; i++) {
+                const th = (i / N) * Math.PI * 2 + L.off;
+                const sn = Math.sin(th);
+                if ((sn >= 0) !== (pass === 1)) continue;
+                const hh = fx7Hash(i, key === "heal" ? 3 : 5);
+                let u = Math.cos(th) * 0.55 + (hh * 2 - 1) * 0.45;
+                u = Math.max(-0.96, Math.min(0.96, u));
+                if (key === "heal" && Math.abs(u) < 0.22) u = u < 0 ? -0.22 : 0.22; // tránh lấy cột sáng ở giữa ảnh gốc
+                const ex = geo.cx + a * u;
+                const ey = geo.cy + (sn >= 0 ? 1 : -1) * b * Math.sqrt(1 - u * u);
+                ctx.globalAlpha = ga * L.al;
+                ctx.drawImage(src, col * sh.cw + ex - sw / 2, row * sh.ch + ey - geo.up, sw, sH, x + L.rr * Math.cos(th) - w / 2, y + L.rr * sn - geo.up * hs, w, sH * hs);
+            }
         }
     }
+    ctx.globalAlpha = ga;
 }
 
 // Vụ nổ thiên thạch hình tròn: bán kính vòng lửa = bán kính sát thương
@@ -7436,15 +7720,28 @@ function drawMeteorBlastCircle(ex, p) {
     const R = Math.max(14, ex.radius * Math.min(1, a / geo.aMax));
     const kf = Math.min(2.0, Math.max(0.75, ex.radius / 115));
     ctx.save();
-    // Mặt đất cháy xém hình tròn (độ đậm lấy theo ảnh gốc)
-    const da = (sh.discA ? sh.discA[f] : Math.max(0, 1 - p * 1.2)) * 0.8;
+    // Mặt đất cháy xém hình tròn (độ đậm lấy theo ảnh gốc, nhạt hơn để không thành "lỗ đen")
+    const da = (sh.discA ? sh.discA[f] : Math.max(0, 1 - p * 1.2)) * 0.55;
+    const fire = f < 70 ? 1 : Math.max(0, (geo.F1 - f) / (geo.F1 - 70));
     if (da > 0.01) {
-        const gr = ctx.createRadialGradient(ex.x, ex.y, R * 0.05, ex.x, ex.y, R);
-        gr.addColorStop(0, `rgba(40, 38, 44, ${da})`);
-        gr.addColorStop(0.75, `rgba(60, 58, 64, ${da * 0.7})`);
-        gr.addColorStop(1, `rgba(80, 78, 84, ${da * 0.25})`);
+        const gr = ctx.createRadialGradient(ex.x, ex.y, R * 0.1, ex.x, ex.y, R * 1.02);
+        gr.addColorStop(0, `rgba(46, 38, 34, ${da * 0.85})`);
+        gr.addColorStop(0.8, `rgba(58, 48, 42, ${da * 0.6})`);
+        gr.addColorStop(1, "rgba(70, 58, 50, 0)");
         ctx.fillStyle = gr;
-        ctx.beginPath(); ctx.arc(ex.x, ex.y, R, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(ex.x, ex.y, R * 1.02, 0, Math.PI * 2); ctx.fill();
+    }
+    // Quầng sáng lửa quanh vòng
+    if (fire > 0.02) {
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        const og = ctx.createRadialGradient(ex.x, ex.y, R * 0.55, ex.x, ex.y, R * 1.25);
+        og.addColorStop(0, "rgba(251, 146, 60, 0)");
+        og.addColorStop(0.7, `rgba(251, 146, 60, ${0.22 * fire})`);
+        og.addColorStop(1, "rgba(220, 38, 38, 0)");
+        ctx.fillStyle = og;
+        ctx.beginPath(); ctx.arc(ex.x, ex.y, R * 1.25, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
     }
     // Chớp sáng lúc chạm đất
     if (f < geo.F0 + 20) {
@@ -7457,7 +7754,9 @@ function drawMeteorBlastCircle(ex, p) {
         ctx.fillStyle = fg;
         ctx.beginPath(); ctx.arc(ex.x, ex.y, fr, 0, Math.PI * 2); ctx.fill();
     }
-    fx7DrawRingCircle(sh, "meteor", f, ex.x, ex.y, R, kf);
+    // Các khung đầu chỉ là quầng sáng nên mờ dần vào, tránh vệt sọc dọc
+    ctx.globalAlpha = Math.max(0, Math.min(1, (f - (geo.F0 + 5)) / 9));
+    if (ctx.globalAlpha > 0.01) fx7DrawRingCircle(sh, "meteor", f, ex.x, ex.y, R, kf);
     ctx.restore();
     return true;
 }
@@ -7471,6 +7770,7 @@ function spawnFx7(kind, x, y, o) {
 
 function drawFx7Layer(dt) {
     updateBloodDrops(dt);
+    updateHealPlus(dt);
     // Bất tử: phát hoạt ảnh một lần ngay khi vừa bật
     const godOn = activeEffects.god > 0 || activeEffects.buddhaTimer > 0;
     if (godOn && !fx7State.god && player.alive) spawnFx7("battu", player.x, player.y + player.radius * 0.9, { scale: 1.9 });
@@ -7489,17 +7789,32 @@ function drawFx7Layer(dt) {
         ctx.globalAlpha = Math.max(0, alpha);
         if (cfg.ring) {
             const geo = FX7_RING[cfg.sh];
+            if (fx.follow) { fx.x = player.x; fx.y = player.y + 6; }
             const a = sh.a ? sh.a[f] : geo.defA(f);
             const R = Math.max(10, fx.radius * Math.min(1, a / geo.aMax));
             const kf = Math.min(1.7, Math.max(0.8, fx.radius / 100));
             // Nền ánh sáng xanh trong vòng tròn
             const gr = ctx.createRadialGradient(fx.x, fx.y, 0, fx.x, fx.y, R);
-            gr.addColorStop(0, "rgba(134, 239, 172, 0.05)");
-            gr.addColorStop(0.8, "rgba(74, 222, 128, 0.10)");
-            gr.addColorStop(1, "rgba(74, 222, 128, 0.22)");
+            gr.addColorStop(0, "rgba(134, 239, 172, 0.04)");
+            gr.addColorStop(0.8, "rgba(74, 222, 128, 0.12)");
+            gr.addColorStop(1, "rgba(74, 222, 128, 0.02)");
             ctx.fillStyle = gr;
             ctx.beginPath(); ctx.arc(fx.x, fx.y, R, 0, Math.PI * 2); ctx.fill();
             fx7DrawRingCircle(sh, cfg.sh, f, fx.x, fx.y, R, kf);
+            // Dấu cộng pixel bay lên trong vòng hồi phục
+            if (f > cfg.f0 + 6) {
+                ctx.fillStyle = "#dcfce7";
+                for (let j = 0; j < 9; j++) {
+                    const ang = fx7Hash(j, 11) * Math.PI * 2;
+                    const rr = Math.sqrt(fx7Hash(j, 12)) * R * 0.85;
+                    const rise = ((fx.age * 26 + fx7Hash(j, 13) * 60) % 60);
+                    const px = Math.round(fx.x + Math.cos(ang) * rr), py = Math.round(fx.y + Math.sin(ang) * rr * 0.9 - rise);
+                    ctx.globalAlpha = Math.max(0, alpha * (1 - rise / 60) * 0.95);
+                    ctx.fillRect(px - 1, py - 4, 3, 9);
+                    ctx.fillRect(px - 4, py - 1, 9, 3);
+                }
+                ctx.globalAlpha = Math.max(0, alpha);
+            }
             // Cột sáng ở giữa lúc bắt đầu
             if (f <= 22) {
                 const bh = 70 * kf * (1 - (f - cfg.f0) / 24);
@@ -8815,7 +9130,9 @@ function updateBullets(dt) {
                 if (b.isCloneBullet && getEffectiveSkillLevel("vampire") > 0) {
 
                     const heal = Math.max(0.5, Math.round(b.damage * 0.05 * 10) / 10);
+                    healFx.suppress++;
                     player.hp = Math.min(player.maxHp, player.hp + heal);
+                    healFx.suppress--;
                 }
 
                 const expLvl = getEffectiveSkillLevel("explosive_bullet");
@@ -10781,8 +11098,20 @@ function drawPlayerEntity(pObj, isSelf = true) {
             ctx.stroke();
         }
         ctx.translate(0, 18 + bob);
+        // Lướt: thân kéo giãn và nghiêng theo hướng lướt, để lại bóng mờ phía sau
+        if (isSelf) {
+            dashFxStep(spr, faceLeft, pObj);
+            if (dashState.active > 0) {
+                const ddx = dashState.dirX || 1, ddy = dashState.dirY || 0;
+                const horiz = Math.abs(ddx) >= Math.abs(ddy);
+                ctx.rotate(0.16 * Math.sign(ddx || 1));
+                ctx.scale(horiz ? 1.3 : 0.86, horiz ? 0.84 : 1.22);
+            }
+        }
         if (faceLeft) ctx.scale(-1, 1);
+        if (isSelf) drawHeroHealBack(spr, cell);
         ctx.drawImage(spr, -(spr.width * cell) / 2, -spr.height * cell, spr.width * cell, spr.height * cell);
+        if (isSelf) drawHeroHealFront(spr, cell);
         ctx.restore();
         if (isSelf && player.burnFxTimer > 0) {
             ctx.save();
@@ -13705,23 +14034,28 @@ function drawWorld() {
         ctx.fillStyle = "#f8fafc";
         ctx.fillRect(camX - 100, camY - 100, viewW + 200, viewH + 200);
     }
-    // Lưới nền bản đồ
-    const gridSize = 60;
-    const startX = Math.floor(camX / gridSize) * gridSize;
-    const startY = Math.floor(camY / gridSize) * gridSize;
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.04)";
-    ctx.lineWidth = 1;
-    for (let x = startX; x < camX + canvas.width + gridSize; x += gridSize) {
-        ctx.beginPath();
-        ctx.moveTo(x, camY);
-        ctx.lineTo(x, camY + canvas.height);
-        ctx.stroke();
-    }
-    for (let y = startY; y < camY + canvas.height + gridSize; y += gridSize) {
-        ctx.beginPath();
-        ctx.moveTo(camX, y);
-        ctx.lineTo(camX + canvas.width, y);
-        ctx.stroke();
+    // Nền bản đồ: cỏ pixel có hoa, đá, nấm (tắt bằng gameSettings.prettyMap = false thì dùng lưới cũ)
+    if (characterCombatState.hakariDomainTimer <= 0 && gameSettings.prettyMap !== false) {
+        drawPixelMap(camX, camY, viewW, viewH);
+    } else {
+        // Lưới nền bản đồ
+        const gridSize = 60;
+        const startX = Math.floor(camX / gridSize) * gridSize;
+        const startY = Math.floor(camY / gridSize) * gridSize;
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.04)";
+        ctx.lineWidth = 1;
+        for (let x = startX; x < camX + canvas.width + gridSize; x += gridSize) {
+            ctx.beginPath();
+            ctx.moveTo(x, camY);
+            ctx.lineTo(x, camY + canvas.height);
+            ctx.stroke();
+        }
+        for (let y = startY; y < camY + canvas.height + gridSize; y += gridSize) {
+            ctx.beginPath();
+            ctx.moveTo(camX, y);
+            ctx.lineTo(camX + canvas.width, y);
+            ctx.stroke();
+        }
     }
 
     // Đấu trường hình chữ nhật 4 cạnh của Sans
@@ -14780,6 +15114,7 @@ function drawWorld() {
     for (const pid of Object.keys(remotePlayers)) {
         drawPlayerEntity(remotePlayers[pid], false);
     }
+    drawDashEffects();
     drawPlayerEntity(player, true);
 
     if (sansBoss && (sansBoss.introTimer || 0) > 0) {
