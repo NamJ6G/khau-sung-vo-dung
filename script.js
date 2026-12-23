@@ -1116,6 +1116,22 @@ const ACTIVE_SKILLS = [
         ]
     },
     {
+        id: "ln_phu",
+        name: "Trấn Hồn Phù",
+        type: "Chủ động",
+        maxLevel: 1,
+        characterOnly: "luongnghi",
+        desc: ["Độc quyền Lưỡng Nghi Sư: Phóng bùa đuổi địch, làm chậm; +10 Âm. Âm > 50: thêm 3 bùa. Âm đủ 100: bão 15 bùa (hồi 6s)."]
+    },
+    {
+        id: "ln_bo",
+        name: "Hạo Dương Bộ",
+        type: "Chủ động",
+        maxLevel: 1,
+        characterOnly: "luongnghi",
+        desc: ["Độc quyền Lưỡng Nghi Sư: Lướt và ném cầu Dương nổ từ xa; +10 Dương. Dương > 50: cường hóa 3 đòn thường. Dương đủ 100: liên hoàn cầu (hồi 7s)."]
+    },
+    {
         id: "magnet_field",
         name: "Nam châm",
         type: "Chủ động",
@@ -1521,8 +1537,212 @@ const CHARACTERS_DB = [
         name: "Gojo",
         color: "#c084fc",
         desc: "Sở hữu 25% né tránh, Vô Lượng Không Xứ (3★) và tuyệt kỹ độc quyền Hư Thức Tử (+1 ô bị động)."
+    },
+    {
+        id: "luongnghi",
+        name: "Lưỡng Nghi Sư",
+        color: "#2dd4bf",
+        desc: "Chỉ đánh xa bằng bùa Âm/Dương. Có sẵn 2 chiêu: Trấn Hồn Phù (tích Âm) và Hạo Dương Bộ (tích Dương). Trên 50 được cường hóa, đủ 100 tung tuyệt kỹ (+1 ô chủ động)."
     }
 ];
+
+/* ===== LƯỠNG NGHI SƯ ===== */
+const LN = {
+    // Chỉnh cân bằng ở đây (1 = 10 sát thương gốc)
+    basicDmg: 0.85, phuDmg: 1.2, orbDmg: 4, stormDmg: 0.6, whirlDmg: 3,
+    phuCd: 6, boCd: 7
+};
+const ln = { am: 50, duong: 50, buffT: 0, speedT: 0, empowered: 0, stormT: 0, tick: 0, orbs: [], rings: [], flip: false };
+const isLN = () => getActiveCharacterId() === "luongnghi";
+
+function lnReset() {
+    Object.assign(ln, { am: 50, duong: 50, buffT: 0, speedT: 0, empowered: 0, stormT: 0, tick: 0, flip: false });
+    ln.orbs.length = 0;
+    ln.rings.length = 0;
+}
+
+function lnTalisman(ang, dmg, kind, seek) {
+    const b = {
+        x: player.x + Math.cos(ang) * (player.radius + 8),
+        y: player.y + Math.sin(ang) * (player.radius + 8),
+        vx: Math.cos(ang) * 560, vy: Math.sin(ang) * 560,
+        radius: 7, damage: dmg, bouncesLeft: 0, infiniteBounce: false,
+        poison: hasEffectiveEquip("common_poison"), life: 1.8, hitIds: new Set(),
+        isRemote: false, isCrit: false, talisman: kind, seek, freeze: seek
+    };
+    bullets.push(b);
+    if (isOnline && socket) {
+        socket.emit("playerShoot", { bullets: [{ x: b.x, y: b.y, vx: b.vx, vy: b.vy, color: kind === "am" ? "#a78bfa" : "#fbbf24" }] });
+    }
+}
+
+function lnCastPhu() {
+    const dmg = computePlayerDamage(LN.phuDmg);
+    if (ln.am >= 100) {
+        for (let i = 0; i < 15; i++) lnTalisman(player.angle + i * Math.PI * 2 / 15, dmg, "am", true);
+        ln.stormT = 2.0;
+        ln.am = 50;
+        showToast("☯ CỰC ÂM: BÃO BÙA!", "#a78bfa");
+    } else {
+        const count = ln.am > 50 ? 8 : 5;
+        for (let i = 0; i < count; i++) lnTalisman(player.angle + (i - (count - 1) / 2) * 0.16, dmg, "am", true);
+        ln.am = Math.min(100, ln.am + 10);
+    }
+    ln.buffT = 3;
+    ln.speedT = 2;
+}
+
+function lnOrb(tx, ty, delay) {
+    ln.orbs.push({ sx: player.x, sy: player.y, tx, ty, t: -delay, dur: 0.35, dmg: computePlayerDamage(LN.orbDmg) });
+}
+
+function lnCastBo() {
+    // Lướt theo hướng ngắm rồi ném cầu Dương từ xa (không đánh gần)
+    dashState.dirX = Math.cos(player.angle);
+    dashState.dirY = Math.sin(player.angle);
+    dashState.active = 0.16;
+    player.invuln = Math.max(player.invuln || 0, 0.35);
+    const target = findNearestEnemy(player.x, player.y, 600);
+    const tx = target ? target.x : player.x + Math.cos(player.angle) * 320;
+    const ty = target ? target.y : player.y + Math.sin(player.angle) * 320;
+    if (ln.duong >= 100) {
+        for (let i = 0; i < 6; i++) {
+            const a = i * Math.PI / 3;
+            lnOrb(tx + Math.cos(a) * 90, ty + Math.sin(a) * 90, 0.15 + i * 0.1);
+        }
+        lnOrb(tx, ty, 0.8);
+        ln.duong = 50;
+        showToast("☯ CỰC DƯƠNG: LIÊN HOÀN DƯƠNG CẦU!", "#fbbf24");
+    } else {
+        lnOrb(tx, ty, 0.1);
+        ln.duong = Math.min(100, ln.duong + 10);
+        if (ln.duong > 50) ln.empowered = 3;
+    }
+    ln.speedT = 2;
+}
+
+// Đòn thường: ném bùa thay cho đạn
+function lnBasicAttack(angles, isAutoGun) {
+    ln.flip = !ln.flip;
+    const dmg = computePlayerDamage(LN.basicDmg);
+    const kind = ln.flip ? "am" : "duong";
+    angles.forEach((a) => lnTalisman(a, dmg, kind, false));
+    if (!isAutoGun) {
+        if (ln.empowered > 0) {
+            ln.empowered--;
+            lnTalisman(angles[0] - 0.22, dmg, "duong", false);
+            lnTalisman(angles[0] + 0.22, dmg, "duong", false);
+        }
+        if (ln.buffT > 0 && ln.am > 50) lnTalisman(angles[0] + 0.1, dmg, "am", true);
+        sfx.shoot();
+    }
+}
+
+function lnUpdate(dt) {
+    if (!isLN() || !player.alive) return;
+    ln.buffT = Math.max(0, ln.buffT - dt);
+    ln.speedT = Math.max(0, ln.speedT - dt);
+
+    for (let i = ln.orbs.length - 1; i >= 0; i--) {
+        const o = ln.orbs[i];
+        o.t += dt;
+        if (o.t >= o.dur) {
+            damageEnemiesInRadius(o.tx, o.ty, 100, o.dmg);
+            ln.rings.push({ x: o.tx, y: o.ty, r: 100, t: 0, color: "#fbbf24" });
+            ln.orbs.splice(i, 1);
+        }
+    }
+
+    if (ln.stormT > 0) {
+        ln.stormT -= dt;
+        ln.tick += dt;
+        if (ln.tick >= 0.25) {
+            ln.tick = 0;
+            damageEnemiesInRadius(player.x, player.y, lnStormRadius() + 20, computePlayerDamage(LN.stormDmg));
+        }
+        if (ln.stormT <= 0) {
+            damageEnemiesInRadius(player.x, player.y, 170, computePlayerDamage(LN.whirlDmg));
+            ln.rings.push({ x: player.x, y: player.y, r: 170, t: 0, color: "#a78bfa" });
+        }
+    }
+
+    for (let i = ln.rings.length - 1; i >= 0; i--) {
+        ln.rings[i].t += dt;
+        if (ln.rings[i].t >= 0.35) ln.rings.splice(i, 1);
+    }
+}
+
+// Bùa bung ra xa rồi thu về
+function lnStormRadius() {
+    return 40 + 130 * Math.sin(Math.PI * Math.max(0, Math.min(1, ln.stormT / 2)));
+}
+
+function lnDrawTalisman(x, y, ang, kind) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(ang);
+    ctx.fillStyle = "#0b1020";
+    ctx.fillRect(-10, -6, 20, 12);
+    ctx.fillStyle = kind === "am" ? "#a78bfa" : "#fde68a";
+    ctx.fillRect(-8, -4, 16, 8);
+    ctx.fillStyle = kind === "am" ? "#f8fafc" : "#dc2626";
+    ctx.fillRect(-5, -1, 10, 2);
+    ctx.fillRect(-1, -3, 2, 6);
+    ctx.restore();
+}
+
+function lnDraw() {
+    if (!isLN()) return;
+    for (const o of ln.orbs) {
+        if (o.t < 0) continue;
+        const p = o.t / o.dur;
+        const x = o.sx + (o.tx - o.sx) * p;
+        const y = o.sy + (o.ty - o.sy) * p - Math.sin(Math.PI * p) * 60;
+        ctx.fillStyle = "#ea580c";
+        ctx.fillRect(x - 9, y - 9, 18, 18);
+        ctx.fillStyle = "#fde68a";
+        ctx.fillRect(x - 5, y - 5, 10, 10);
+    }
+    if (ln.stormT > 0) {
+        const r = lnStormRadius();
+        for (let i = 0; i < 15; i++) {
+            const a = i * Math.PI * 2 / 15 + elapsedTime * 5;
+            lnDrawTalisman(player.x + Math.cos(a) * r, player.y + Math.sin(a) * r, a + Math.PI / 2, i % 2 ? "am" : "duong");
+        }
+    }
+    for (const g of ln.rings) {
+        const p = g.t / 0.35;
+        ctx.save();
+        ctx.globalAlpha = 1 - p;
+        ctx.fillStyle = g.color;
+        for (let i = 0; i < 36; i++) {
+            const a = i * Math.PI / 18;
+            ctx.fillRect(g.x + Math.cos(a) * g.r * p - 5, g.y + Math.sin(a) * g.r * p - 5, 10, 10);
+        }
+        ctx.restore();
+    }
+}
+
+// Thanh Âm / Dương trên HUD
+function lnDrawGauge(topY) {
+    if (!isLN()) return;
+    const w = 130, y = topY - 20;
+    [[ln.am, "ÂM", "#a78bfa", canvas.width / 2 - w - 6], [ln.duong, "DƯƠNG", "#fbbf24", canvas.width / 2 + 6]].forEach(([v, label, col, x]) => {
+        ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+        ctx.fillRect(x, y, w, 13);
+        ctx.fillStyle = col;
+        ctx.fillRect(x, y, w * v / 100, 13);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(x + w / 2, y, 1, 13);
+        ctx.font = "bold 10px Arial";
+        ctx.textAlign = "center";
+        ctx.strokeStyle = "#000000";
+        ctx.lineWidth = 2;
+        const text = `${label} ${v}${v >= 100 ? " ★" : ""}`;
+        ctx.strokeText(text, x + w / 2, y + 10);
+        ctx.fillText(text, x + w / 2, y + 10);
+    });
+}
 
 
 const characterProgress = Object.assign(
@@ -2037,7 +2257,7 @@ function getMaxPassiveSlots() {
 
 function getMaxActiveSlots() {
     const charId = getActiveCharacterId();
-    const charBonus = (charId === "bigbag" || charId === "hakari") ? 1 : 0;
+    const charBonus = (charId === "bigbag" || charId === "hakari" || charId === "luongnghi") ? 1 : 0;
     return 5 + countEffectiveEquip("leg_bag") + charBonus;
 }
 
@@ -3075,6 +3295,12 @@ function useActive(id) {
         fireInstantLaserLine(player.x, player.y, player.angle, 1200, laserSkillState.beamWidth, laserSkillState.beamDmg);
         sfx.sansLaser();
 
+    } else if (id === "ln_phu") {
+        st.maxCooldown = st.cooldown = LN.phuCd;
+        lnCastPhu();
+    } else if (id === "ln_bo") {
+        st.maxCooldown = st.cooldown = LN.boCd;
+        lnCastBo();
     } else if (id === "hollow_purple") {
         if (characterCombatState.purpleChargeTimer > 0) return;
         characterCombatState.purpleChargeTimer = 3.0;
@@ -3259,6 +3485,10 @@ function shootGatlingPattern() {
 function shootBullet(customAngle = null, isAutoGun = false) {
     if (!player.alive) return;
     const angles = customAngle !== null ? [customAngle] : getBarrelAngles();
+    if (isLN()) {
+        lnBasicAttack(angles, isAutoGun);
+        return;
+    }
     const skillBounce = getEffectiveSkillLevel("bounce");
 
     const hasInfiniteBounce = hasEffectiveEquip("myth_bounce");
@@ -7010,6 +7240,7 @@ function updatePlayer(dt) {
     moveSpeed += countEffectiveEquip("common_boots") * 45;
     if (activeEffects.juice > 0) moveSpeed *= activeEffects.juiceMult;
     if (characterCombatState.hakariJackpotTimer > 0) moveSpeed *= 3.0;
+    if (isLN() && ln.speedT > 0) moveSpeed *= 1.3;
 
     if (player.cageTimer > 0 && (scPlayer.slowResist || 0) > 0) {
         player.cageTimer = Math.max(0, player.cageTimer - dt * scPlayer.slowResist);
@@ -9072,6 +9303,14 @@ function updateBullets(dt) {
                 b.vy = Math.sin(ang) * spd;
             }
         }
+        if (b.seek) {
+            const t = findNearestEnemy(b.x, b.y, 420);
+            if (t) {
+                const a = Math.atan2(t.y - b.y, t.x - b.x);
+                b.vx = b.vx * 0.85 + Math.cos(a) * 560 * 0.15;
+                b.vy = b.vy * 0.85 + Math.sin(a) * 560 * 0.15;
+            }
+        }
         b.x += b.vx * dt;
         b.y += b.vy * dt;
 
@@ -10840,6 +11079,7 @@ function buildHeroSprite(id, accent, frame) {
         case "madman": hair = "#1c1917"; skin = "#e8b896"; break;
         case "hakari": hair = "#0f0f12"; skin = "#d9a477"; pants = "#1c1917"; break;
         case "gojo": hair = "#f8fafc"; shirt = "#1e1b4b"; pants = "#0f172a"; skin = "#fde8d7"; break;
+        case "luongnghi": hair = "#1f2937"; shirt = "#0f766e"; pants = "#134e4a"; break;
     }
     const dark = heroShade(shirt, -0.35);
     const light = heroShade(shirt, 0.3);
@@ -10932,6 +11172,11 @@ function buildHeroSprite(id, accent, frame) {
             P(4, 1, 2, 1, hair); P(6, 0, 2, 2, hair); P(8, 0, 2, 2, hair); P(10, 1, 2, 1, hair); P(3, 3, 1, 2, hair);
             P(4, 5, 8, 2, "#09090b");
             P(4, 9, 8, 1, accent);
+            break;
+        case "luongnghi":
+            P(7, 0, 2, 1, "#fde68a"); P(5, 1, 6, 1, "#fcd34d"); P(3, 2, 10, 1, "#fde68a"); P(1, 3, 14, 1, "#d97706");
+            P(4, 12, 4, 1, "#f8fafc"); P(8, 12, 4, 1, "#111827");
+            P(13, 9, 2, 4, "#fde68a"); P(13, 10, 2, 1, "#dc2626");
             break;
     }
 
@@ -15116,6 +15361,7 @@ function drawWorld() {
     }
     drawDashEffects();
     drawPlayerEntity(player, true);
+    lnDraw();
 
     if (sansBoss && (sansBoss.introTimer || 0) > 0) {
         const introFade = Math.min(1, sansBoss.introTimer / 0.8);
@@ -15163,6 +15409,10 @@ function drawWorld() {
 
     // Đạn người chơi & Đạn quái (bao gồm xương của Sans)
     for (const b of bullets) {
+        if (b.talisman) {
+            lnDrawTalisman(b.x, b.y, Math.atan2(b.vy, b.vx), b.talisman);
+            continue;
+        }
         if (FX5.playerShot.ready && !b.color && !b.infiniteBounce && !b.poison) {
             drawPlayerShotSprite(b);
             continue;
@@ -15740,6 +15990,8 @@ function drawSkillBarHUD() {
     const boxSize = 44;
     const gap = 8;
     renderedSkillSlotRects = [];
+
+    lnDrawGauge(canvas.height - 114);
 
     // Hàng trên: Kỹ năng Nội tại (5 ô cơ bản, 6 ô khi có Túi đồ)
     const totalPW = maxP * boxSize + (maxP - 1) * gap;
@@ -16338,6 +16590,7 @@ function update(dt) {
 
     updateAlliesAndLightning(dt);
     updateBullets(dt);
+    lnUpdate(dt);
     updateEnemyBullets(dt);
     updateEnemies(dt);
     updateBosses(dt);
@@ -16616,6 +16869,7 @@ combatState.killComboTimer = 0;
     characterCombatState.hakariDomainSkillUses = 0;
     characterCombatState.hakariRollCount = 0;
     characterCombatState.hakariGlassBreakTimer = 0;
+    lnReset();
     hakariMusic.pause();
     hakariMusic.currentTime = 0;
     const activeChar = getActiveCharacterId();
@@ -16648,6 +16902,11 @@ combatState.killComboTimer = 0;
         activeStates.timestop = { cooldown: 0, maxCooldown: 25 };
         skillLevels.hollow_purple = 1;
         activeStates.hollow_purple = { cooldown: 0, maxCooldown: 60 };
+    } else if (activeChar === "luongnghi") {
+        skillLevels.ln_phu = 1;
+        skillLevels.ln_bo = 1;
+        activeStates.ln_phu = { cooldown: 0, maxCooldown: LN.phuCd };
+        activeStates.ln_bo = { cooldown: 0, maxCooldown: LN.boCd };
     }
     updateSlots();
 
@@ -17128,6 +17387,7 @@ function openCharacterSelectMenu() {
     const unlocked = Math.max(1, characterProgress.unlockedCount || 1);
     const isCharUnlocked = (ch, idx) => {
         if (ch.id === "miner") return Boolean(characterProgress.minerCommandUnlocked);
+        if (ch.id === "luongnghi") return true;
         return idx < unlocked;
     };
     const curSelIdx = CHARACTERS_DB.findIndex((c) => c.id === selectedCharacterId);
