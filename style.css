@@ -1,3 +1,4 @@
+@import url('https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&display=swap');
 * {
     margin: 0;
     padding: 0;
@@ -2220,3 +2221,41 @@ body.in-menu #supportCoinHudBadge {
 }
 
 
+
+/* ===== GIAO DIỆN CHỜ MỚI ===== */
+#mainMenu, #onlineMenu, #characterSelectMenu {
+    font-family: "Chakra Petch", "Segoe UI", sans-serif;
+    background:
+        linear-gradient(rgba(125, 211, 252, 0.07) 1px, transparent 1px) 0 0 / 32px 32px,
+        linear-gradient(90deg, rgba(125, 211, 252, 0.07) 1px, transparent 1px) 0 0 / 32px 32px,
+        #101c2e;
+}
+.menu-content, .online-content, .char-select-box {
+    background: #17263d;
+    border: 3px solid #7dd3fc;
+    border-radius: 4px;
+    box-shadow: 8px 8px 0 #050a14;
+}
+.menu-content h1 {
+    font-family: "Chakra Petch", sans-serif;
+    color: #fde047;
+    background: none;
+    -webkit-text-fill-color: #fde047;
+    text-shadow: 4px 4px 0 #b45309;
+}
+#mainMenu .menu-btn, #onlineMenu .menu-btn, #characterSelectMenu .menu-btn {
+    font-family: inherit;
+    border-radius: 3px;
+    box-shadow: 0 5px 0 #050a14;
+    transition: transform 0.08s, box-shadow 0.08s;
+}
+#mainMenu .menu-btn:active, #onlineMenu .menu-btn:active, #characterSelectMenu .menu-btn:active {
+    transform: translateY(5px);
+    box-shadow: none;
+}
+.menu-btn:focus-visible, .char-card:focus-visible { outline: 3px solid #fde047; }
+#roomLobby { border: 2px dashed #7dd3fc; border-radius: 4px; padding: 12px; }
+.lobby-player-list > * { border-left: 4px solid #fde047; }
+.char-card { border-radius: 3px; }
+.char-card.selected { border-color: #fde047; box-shadow: 0 0 0 3px #fde047; }
+#toastContainer { bottom: 100px; }
