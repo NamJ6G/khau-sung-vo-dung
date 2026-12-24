@@ -1382,6 +1382,7 @@ const EQUIPMENT_DB = [
 
 
 function getEquipDef(id) {
+    if (id === "myth_shard") return SHARD;
     return EQUIPMENT_DB.find((item) => item.id === id) || null;
 }
 /* =======================
@@ -2588,6 +2589,7 @@ function renderSkillChoices(excludeIds = []) {
         pool.push(s);
     });
     ACTIVE_SKILLS.forEach((s) => {
+        if (isSpecialSkill(s.id)) return;
         if (s.id === "dash" && isLN()) return;
         if (s.id === "timestop" && getActiveCharacterId() !== "gojo") return;
         if (s.gojoOnly && getActiveCharacterId() !== "gojo") return;
@@ -2763,15 +2765,53 @@ function closeSkillScreen() {
 
 skipSkillBtn.addEventListener("click", closeSkillScreen);
 
-const SHARD = { id: "myth_shard", name: "Mảnh Vỡ Cội Nguồn", rarity: "mythical", rarityLabel: "MYTHICAL", price: 50, icon: "💠", desc: "+1 sao cho kỹ năng đặc biệt và kỹ năng bị động (tối đa 3). Hakari: +5% tỉ lệ jackpot." };
+const SHARD = { id: "myth_shard", name: "Mảnh Vỡ Cội Nguồn", rarity: "mythical", rarityLabel: "MYTHICAL", price: 50, icon: "💠", desc: "Mỗi mảnh đang trang bị: +1 sao cho kỹ năng đặc biệt và kỹ năng bị động (tối đa 3). Hakari: +5% tỉ lệ jackpot." };
 const hasShard = () => hasEffectiveEquip("myth_shard");
 
 function getEffectiveSkillLevel(id) {
     if (activeEffects.curseSealTimer > 0) return 0;
     const lvl = skillLevels[id] || 0;
-    if (lvl <= 0 || !hasShard()) return lvl;
+    const bonus = equippedItems.filter((x) => x && x.id === "myth_shard").length;
+    if (lvl <= 0 || !bonus) return lvl;
     const def = PASSIVE_SKILLS.find((x) => x.id === id) || (isSpecialSkill(id) ? ACTIVE_SKILLS.find((x) => x.id === id) : null);
-    return def ? Math.max(lvl, Math.min(def.maxLevel || 3, lvl + 1)) : lvl;
+    return def ? Math.max(lvl, Math.min(def.maxLevel || 3, lvl + bonus)) : lvl;
+}
+
+const groundShards = [];
+function spawnShard() {
+    groundShards.push({ x: player.x + Math.cos(player.angle) * 90, y: player.y + Math.sin(player.angle) * 90 });
+    showToast("💠 Mảnh Vỡ ở ngay trước mặt, đi tới để nhặt!", "#ef4444");
+}
+function shardUpdate() {
+    for (let i = groundShards.length - 1; i >= 0; i--) {
+        if (Math.hypot(groundShards[i].x - player.x, groundShards[i].y - player.y) > player.radius + 18) continue;
+        const slot = inventoryBag.slice(0, getMaxBagSlots()).indexOf(null);
+        if (slot < 0) continue;
+        inventoryBag[slot] = { ...SHARD };
+        groundShards.splice(i, 1);
+        renderInventoryUI();
+        showToast("💠 Đã nhặt Mảnh Vỡ Cội Nguồn", "#ef4444");
+    }
+}
+function drawGroundShards() {
+    for (const g of groundShards) {
+        const y = g.y + Math.sin(elapsedTime * 4) * 5;
+        ctx.fillStyle = "rgba(34, 211, 238, 0.3)";
+        ctx.beginPath();
+        ctx.arc(g.x, y, 24, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#22d3ee";
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(g.x, y - 18);
+        ctx.lineTo(g.x + 11, y);
+        ctx.lineTo(g.x, y + 18);
+        ctx.lineTo(g.x - 11, y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+    }
 }
 
 function dropShard() {
@@ -15648,6 +15688,7 @@ function drawWorld() {
     }
     drawDashEffects();
     lnDrawFloor();
+    drawGroundShards();
     if (activeEffects.god > 0 || activeEffects.buddhaTimer > 0) {
         ctx.save();
         ctx.strokeStyle = "#fde047";
@@ -16928,6 +16969,7 @@ function update(dt) {
     updateBullets(dt);
     lnUpdate(dt);
     voidUpdate(dt);
+    shardUpdate();
     updateEnemyBullets(dt);
     updateEnemies(dt);
     updateBosses(dt);
@@ -17207,6 +17249,7 @@ combatState.killComboTimer = 0;
     characterCombatState.hakariRollCount = 0;
     characterCombatState.hakariGlassBreakTimer = 0;
     lnReset();
+    groundShards.length = 0;
     hakariMusic.pause();
     hakariMusic.currentTime = 0;
     const activeChar = getActiveCharacterId();
@@ -21000,6 +21043,7 @@ document.addEventListener("keydown", (e) => {
         { label: "⭐ +1k Điểm", code: "addScore(1000, true);" },
         { label: "❤️ Hồi Full", code: "player.hp = player.maxHp; player.energy = player.maxEnergy;" },
         { label: "✨ Hồi sinh", code: "if (!gameRunning) { gameRunning = true; gameOverScreen.classList.add('hidden'); lastTime = performance.now(); requestAnimationFrame(gameLoop); } player.alive = true; player.reviveProgress = 0; player.hp = player.maxHp; player.energy = player.maxEnergy; player.invuln = 3;" },
+        { label: "💠 Mảnh Vỡ", code: "spawnShard();" },
         { label: "🛡️ Bất tử", code: "activeEffects.god = 999999;" },
         { label: "💀 Diệt quái", code: "enemies.slice().forEach(e => killEnemy(e));" },
         { label: "🎰 Jackpot ∞", code: "characterCombatState.hakariDomainTimer = 0; characterCombatState.hakariJackpotTimer = 999999; if (!characterCombatState.hakariJackpotBonusHp) { const bHp = Math.round(player.maxHp * 2.0); characterCombatState.hakariJackpotBonusHp = bHp; player.maxHp += bHp; } player.hp = player.maxHp; hakariMusic.currentTime = 0; hakariMusic.volume = gameSettings.hakariMusicEnabled ? Math.pow(gameSettings.hakariMusicVolume, 2) : 0; hakariMusic.play().catch(() => { window._hakariSynthFallback = true; });" }
@@ -21081,6 +21125,7 @@ document.addEventListener("keydown", (e) => {
         if (!code) return;
         try {
             (0, eval)(code);
+            codeInput.value = "";
             const existIdx = cmdHistory.indexOf(code);
             if (existIdx !== -1) cmdHistory.splice(existIdx, 1);
             cmdHistory.unshift(code);
@@ -21109,7 +21154,15 @@ document.addEventListener("keydown", (e) => {
         quickGrid.appendChild(qBtn);
     });
 
+    const clearBtn = document.createElement("button");
+    clearBtn.type = "button";
+    clearBtn.textContent = "🗑️ Xóa lệnh";
+    clearBtn.style.cssText = "display:block;margin:6px 0;padding:7px 12px;border-radius:8px;border:1px solid #ef4444;background:#1e293b;color:#fca5a5;font-size:12px;font-weight:700;cursor:pointer;";
+    clearBtn.onclick = () => { codeInput.value = ""; statusMsg.textContent = ""; codeInput.focus(); };
+    codeInput.insertAdjacentElement("afterend", clearBtn);
+
     const closeModal = () => {
+        codeInput.value = "";
         modal.style.display = "none";
         resumeGameIfNoModals();
     };
