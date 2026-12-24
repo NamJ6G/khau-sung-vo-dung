@@ -2340,7 +2340,20 @@ function equipItemFromBag(bagIndex) {
     const item = inventoryBag[bagIndex];
     if (!item) return;
 
-    if (item.id === "common_medkit") {
+    if (item.id === "myth_shard") {
+        if (shardUsed >= 2 && getActiveCharacterId() !== "hakari") {
+            showToast("Kỹ năng đã đạt tối đa, không cần dùng thêm!", "#ef4444");
+            return;
+        }
+        inventoryBag[bagIndex] = null;
+        shardUsed++;
+        showToast("💠 Đã dùng Mảnh Vỡ: +1 sao!", "#ef4444");
+        renderInventoryUI();
+        closeItemModal();
+        return;
+    }
+
+        if (item.id === "common_medkit") {
         inventoryBag[bagIndex] = null;
         player.hp = player.maxHp;
         showToast("Đã dùng Hộp Cứu Thương: Hồi đầy HP!", "#22c55e");
@@ -2765,13 +2778,14 @@ function closeSkillScreen() {
 
 skipSkillBtn.addEventListener("click", closeSkillScreen);
 
-const SHARD = { id: "myth_shard", name: "Mảnh Vỡ Cội Nguồn", rarity: "mythical", rarityLabel: "MYTHICAL", price: 50, icon: '<span class="shard-ico"></span>', desc: "Mỗi mảnh đang trang bị: +1 sao cho kỹ năng đặc biệt và kỹ năng bị động (tối đa 3). Hakari: +5% tỉ lệ jackpot." };
-const hasShard = () => hasEffectiveEquip("myth_shard");
+const SHARD = { id: "myth_shard", name: "Mảnh Vỡ Cội Nguồn", rarity: "mythical", rarityLabel: "MYTHICAL", price: 50, icon: '<span class="shard-ico"></span>', desc: "Bấm Trang bị để dùng ngay (mảnh sẽ biến mất): +1 sao cho kỹ năng đặc biệt và kỹ năng bị động, tối đa 3 sao. Hakari: +5% jackpot mỗi mảnh." };
+let shardUsed = 0;
+const hasShard = () => shardUsed > 0;
 
 function getEffectiveSkillLevel(id) {
     if (activeEffects.curseSealTimer > 0) return 0;
     const lvl = skillLevels[id] || 0;
-    const bonus = equippedItems.filter((x) => x && x.id === "myth_shard").length;
+    const bonus = shardUsed;
     if (lvl <= 0 || !bonus) return lvl;
     const def = PASSIVE_SKILLS.find((x) => x.id === id) || (isSpecialSkill(id) ? ACTIVE_SKILLS.find((x) => x.id === id) : null);
     return def ? Math.max(lvl, Math.min(def.maxLevel || 3, lvl + bonus)) : lvl;
@@ -3283,7 +3297,7 @@ function triggerHakariDomainRoll() {
         characterCombatState.hakariRollCount += 1;
         const rollIdx = characterCombatState.hakariRollCount;
         const winRate = rollIdx === 1 ? 0.10 : rollIdx === 2 ? 0.30 : 0.80;
-        const isWin = window._hakariForceNextJackpot ? true : (Math.random() < winRate + (hasShard() ? 0.05 : 0));
+        const isWin = window._hakariForceNextJackpot ? true : (Math.random() < winRate + shardUsed * 0.05);
         window._hakariForceNextJackpot = false;
         characterCombatState.hakariSpinIsJackpot = isWin;
         characterCombatState.hakariSpinRollCount = rollIdx;
@@ -17240,6 +17254,7 @@ combatState.killComboTimer = 0;
     characterCombatState.hakariRollCount = 0;
     characterCombatState.hakariGlassBreakTimer = 0;
     lnReset();
+    shardUsed = 0;
     groundShards.length = 0;
     hakariMusic.pause();
     hakariMusic.currentTime = 0;
