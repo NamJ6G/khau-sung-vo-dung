@@ -3035,7 +3035,7 @@ canvas.addEventListener("mousemove", (e) => {
         }
     }
     skillHoverTooltip.classList.add("hidden");
-    canvas.style.cursor = "crosshair";
+    canvas.style.cursor = "";
 });
 document.addEventListener("contextmenu", (e) => {
     if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
@@ -21326,23 +21326,87 @@ window.addEventListener("touchcancel", stopTouchLaserHold);
     }
 })();
 
-/* ===== ICON RIÊNG CHO TỪNG THẺ ===== */
+/* ===== ICON RIÊNG CHO TỪNG THẺ (tự vẽ bằng SVG) ===== */
 (() => {
-    const BY_NAME = {"Tăng máu":"❤️","Sét":"⚡","Điểm số":"💯","Rương kho báu":"🧰","Hộ vệ":"💂","Nảy":"🏀","Tăng nòng":"🔱","Ma cà rồng":"🦇","Chuỗi":"⛓️","Giao kèo với quỷ":"😈","Mình đồng gia sắt":"🦾","Haki quan sát":"👁️","Minidrone":"🛸","Đạn nổ":"💥","Thanh tẩy":"✨","Phi tiêu":"✴️","Đạn tự ngắm":"🎯","Robot gom vàng":"🧲","Balo":"🎒","Click to win":"🖱️","Gatling":"🔫","Dash":"💨","Bất tử":"♾️","Robot":"🤖","Dừng thời gian":"⏳","Khiên":"🛡️","Nước tăng lực":"🥤","Thiên thạch":"☄️","Phân thân":"👥","Đặt bom":"💣","Bù nhìn":"🌾","Cuồng bạo":"😡","Năng lượng bảo vệ":"🔮","Hư Thức Tử":"🟣","Khóc Nhè":"😭","Tọa Sát Bát Đồ":"🎰","Trấn Hồn Phù":"📜","Hạo Dương Bộ":"☀️","Nam châm":"🧲","Lazer":"🔦","Khiên Gỗ":"🪵","Súng Phụ":"🔫","Giày Nhanh":"👟","Tia Sét Nhỏ":"🌩️","Hộp Cứu Thương":"⛑️","Đạn Độc":"☠️","Easy Game":"🎮","Quà Noel":"🎁","Tăng Dame":"⚔️","Cái Chết":"💀","Lâu Đài Băng":"🏰","Robot Máu":"🩸","Áo Giáp Thần Zeus":"🌩️","Đạn Nảy Vô Hạn":"🔁","Robot băng":"🧊","Cờ trắng":"🏳️","Tăng điểm":"📈","Thu phục linh hồn":"👻","Tăng Máu":"❤️","Tăng Tốc Bắn":"🔥","Điểm Kĩ Thuật":"⚙️"};
-    // Thẻ hỗ trợ (và thẻ chưa có trong bảng): chọn icon theo từ khóa
-    const BY_WORD = [["chí mạng", "🎯"], ["đồng đội", "🤝"], ["tốc độ bắn", "🔥"], ["di chuyển", "👟"], ["nhặt", "🧲"], ["xu", "🪙"], ["giảm giá", "🏷️"], ["kỹ thuật", "⚙️"], ["máu", "❤️"], ["hp", "❤️"], ["sát thương", "⚔️"]];
+    // w=trắng y=vàng r=đỏ b=xanh g=lục p=tím k=tối
+    const COL = { w: "#f8fafc", y: "#ffc53d", r: "#ef4444", b: "#38bdf8", g: "#4ade80", p: "#c084fc", k: "#1e1b4b" };
+    const P = (c, d) => `<path fill="${COL[c]}" d="${d}"/>`;
+    const L = (c, d, w = 2.5) => `<path fill="none" stroke="${COL[c]}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" d="${d}"/>`;
+    const C = (c, x, y, r) => `<circle fill="${COL[c]}" cx="${x}" cy="${y}" r="${r}"/>`;
+    const heart = (c) => P(c, "M12 21C-4 11 5-1 12 7C19-1 28 11 12 21Z");
+    const bolt = (c) => P(c, "M14 1L4 14h6l-2 9 12-14h-7z");
+    const shield = (c) => P(c, "M12 2l9 3v6c0 6-4 9-9 11-5-2-9-5-9-11V5z");
+    const bot = (c) => L(c, "M12 7V3") + C("y", 12, 3, 2) + P(c, "M4 8h16v12H4z") + C("k", 9, 13, 2) + C("k", 15, 13, 2) + L("k", "M9 17h6", 1.5);
+    const gun = (c) => P(c, "M2 7h19v6h-9l-2 8H5l2-8H2z") + C("y", 22, 9, 1.5);
+    const bomb = (c) => C(c, 11, 14, 8) + L("y", "M16 8l3-4", 2) + C("r", 20, 3, 2);
+    const skull = (c) => P(c, "M12 2a9 8 0 0 0-5 15v4h10v-4a9 8 0 0 0-5-15z") + C("k", 8.5, 11, 2.5) + C("k", 15.5, 11, 2.5) + L("k", "M10 18v3M14 18v3", 1.2);
+    const sword = (c) => L(c, "M20 4L8 16", 4) + L("y", "M5 13l6 6M7 17l-4 4", 2.5);
+    const target = (c) => L(c, "M12 3a9 9 0 1 0 .1 0M12 1v6M12 17v6M1 12h6M17 12h6", 2) + C("r", 12, 12, 2.5);
+    const boot = (c) => P(c, "M7 3h7v10l7 3v5H7z") + L("w", "M1 9h4M1 14h4", 2);
+    const flame = (c) => P(c, "M12 1c2 6 9 8 8 15a8 7 0 0 1-16 0c0-4 2-6 4-8 0 3 1 4 3 4 2-3 0-7 1-11z") + C("y", 12, 18, 3.5);
+    const coin = (c) => C(c, 12, 12, 10) + L("k", "M12 7v10M9 9h6M9 15h6", 2);
+    const gear = (c) => L(c, "M12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3", 3) + C(c, 12, 12, 6) + C("k", 12, 12, 2.5);
+    const magnet = (c) => L(c, "M5 3v9a7 7 0 0 0 14 0V3", 5) + L("w", "M5 3v3M19 3v3", 5);
+    const star = (c) => P(c, "M12 1l3 7 8 1-6 5 2 8-7-4-7 4 2-8-6-5 8-1z");
+    const ICONS = {
+        "Tăng máu": heart("r") + L("w", "M12 8v7M8.5 11.5h7"), "Tăng Máu": heart("r") + L("w", "M12 8v7M8.5 11.5h7"),
+        "Sét": bolt("y"), "Tia Sét Nhỏ": bolt("b"), "Áo Giáp Thần Zeus": shield("b") + `<g transform="translate(5 5) scale(.6)">${bolt("y")}</g>`,
+        "Điểm số": star("y"), "Tăng điểm": L("g", "M3 20l6-7 4 3 8-10M15 6h6v6", 3),
+        "Rương kho báu": P("y", "M3 10a9 6 0 0 1 18 0v11H3z") + L("k", "M3 12h18") + C("w", 12, 13, 2),
+        "Hộ vệ": shield("y") + C("k", 12, 9, 3) + L("k", "M7 17c2-5 8-5 10 0"),
+        "Nảy": L("w", "M3 4l6 14 6-10 6 8", 2) + C("y", 20, 17, 3), "Đạn Nảy Vô Hạn": L("p", "M6 8c7 0 5 8 12 8a4 4 0 0 0 0-8c-7 0-5 8-12 8a4 4 0 0 1 0-8z", 3),
+        "Tăng nòng": L("w", "M4 20L4 5M12 20V3M20 20V5", 4) + L("y", "M2 20h20", 4),
+        "Ma cà rồng": P("p", "M12 8c3-6 8-4 11 1-4-1-4 3-6 5-1-3-4-1-5 4-1-5-4-7-5-4-2-2-2-6-6-5 3-5 8-7 11-1z") + C("r", 12, 20, 2.5),
+        "Chuỗi": L("y", "M9 15l6-6M7 11l-3 3a4 4 0 0 0 6 6l3-3M17 13l3-3a4 4 0 0 0-6-6l-3 3", 3),
+        "Giao kèo với quỷ": P("r", "M2 2l6 5a9 9 0 0 1 8 0l6-5-2 10a8 9 0 0 1-16 0z") + P("y", "M7 11l4 2-4 1zM17 11l-4 2 4 1z") + L("k", "M8 17q4 3 8 0", 1.5),
+        "Mình đồng gia sắt": shield("y") + L("k", "M7 8h10M7 12h10M9 16h6"),
+        "Haki quan sát": P("w", "M1 12q11-13 22 0-11 13-22 0z") + C("r", 12, 12, 5) + C("k", 12, 12, 2),
+        "Minidrone": L("w", "M3 7h7M14 7h7M7 7l5 7 5-7", 2) + C("b", 12, 15, 5) + C("k", 12, 15, 2),
+        "Đạn nổ": star("r") + C("y", 12, 12, 4), "Thanh tẩy": P("b", "M10 3l3 8 8 3-8 3-3 6-2-7-7-2 7-3z") + P("w", "M19 1l1 4 3 1-3 1-1 4-1-4-3-1 3-1z"),
+        "Phi tiêu": P("w", "M12 1l3 8 8 3-8 3-3 8-3-8-8-3 8-3z") + C("k", 12, 12, 2.5),
+        "Đạn tự ngắm": target("w"), "Robot gom vàng": bot("y"), "Balo": P("g", "M5 9a7 7 0 0 1 14 0v12H5z") + L("k", "M9 4V2h6v2M8 13h8v5H8z", 1.5),
+        "Click to win": P("w", "M6 2l13 11h-7l4 8-4 2-4-9-4 4z") + L("y", "M18 3l3-2M20 8h3", 2),
+        "Gatling": L("w", "M9 6h13M9 12h14M9 18h13", 3) + P("y", "M2 4h7v16H2z"),
+        "Dash": L("b", "M11 4l9 8-9 8M5 7l6 5-6 5", 3.5) + L("w", "M1 12h4", 2),
+        "Bất tử": heart("y") + L("w", "M7 12c3-5 7 5 10 0-3-5-7 5-10 0z", 2), "Robot": bot("b"), "Robot băng": bot("b"), "Robot Máu": bot("r"), "Dừng thời gian": L("y", "M5 2h14M5 22h14", 3) + P("w", "M7 4h10l-5 8 5 8H7l5-8z"),
+        "Khiên": shield("b") + L("w", "M12 7v10", 2), "Khiên Gỗ": shield("y") + L("k", "M8 4v15M12 3v18M16 4v15", 1.3),
+        "Nước tăng lực": P("g", "M6 6h12l-1 16H7z") + L("w", "M11 6l3-5h4", 2) + `<g transform="translate(6 8) scale(.5)">${bolt("y")}</g>`,
+        "Thiên thạch": L("y", "M22 2l-9 9M17 2l-6 6M22 8l-6 6", 2) + C("r", 9, 15, 7) + C("k", 7, 14, 2),
+        "Phân thân": C("p", 8, 7, 4) + P("p", "M2 21a6 8 0 0 1 12 0z") + C("w", 17, 8, 4) + P("w", "M11 22a6 8 0 0 1 12 0z"),
+        "Đặt bom": bomb("w"), "Bù nhìn": L("y", "M12 8v14M3 11h18", 3) + C("y", 12, 6, 4) + L("r", "M6 3h12", 3),
+        "Cuồng bạo": flame("r"), "Năng lượng bảo vệ": C("p", 12, 12, 4) + C("b", 12, 3, 3) + C("b", 4, 17, 3) + C("b", 20, 17, 3) + L("w", "M5 8a9 9 0 0 1 3-3M16 5a9 9 0 0 1 4 4M15 20a9 9 0 0 1-6 0", 1.5),
+        "Hư Thức Tử": C("p", 12, 12, 10) + C("k", 12, 12, 5) + C("w", 9, 9, 2),
+        "Khóc Nhè": C("y", 12, 12, 10) + L("k", "M6 9l4 2M18 9l-4 2M8 18q4-5 8 0", 2) + P("b", "M5 12h4v8a2 2 0 0 1-4 0zM15 12h4v8a2 2 0 0 1-4 0z"),
+        "Tọa Sát Bát Đồ": P("y", "M2 4h20v16H2z") + P("w", "M4 7h4v10H4zM10 7h4v10h-4zM16 7h4v10h-4z") + L("r", "M5 10h2l-1 5M11 10h2l-1 5M17 10h2l-1 5", 1),
+        "Trấn Hồn Phù": P("y", "M6 1h12v22l-6-3-6 3z") + L("r", "M9 5h6M12 5v11M9 9h6M9 13l6-1", 1.8),
+        "Hạo Dương Bộ": C("y", 12, 12, 6) + L("y", "M12 1v3M12 20v3M1 12h3M20 12h3M4 4l2 2M18 18l2 2M20 4l-2 2M6 18l-2 2"),
+        "Nam châm": magnet("r"), "Lazer": L("r", "M9 12h14", 6) + L("w", "M9 12h14", 2) + P("b", "M1 7h9v10H1z"),
+        "Súng Phụ": gun("w"), "Giày Nhanh": boot("b"), "Hộp Cứu Thương": P("w", "M2 7h20v15H2z") + L("w", "M8 7V3h8v4") + L("r", "M12 10v9M7.5 14.5h9", 4),
+        "Đạn Độc": skull("g"), "Cái Chết": skull("w"), "Easy Game": P("p", "M6 6h12c5 0 7 14 3 14l-5-4H8l-5 4C-1 20 1 6 6 6z") + L("w", "M5 11h5M7.5 8.5v5", 2) + C("y", 17, 11, 2),
+        "Quà Noel": P("r", "M3 10h18v12H3z") + L("y", "M12 8v14M3 14h18M12 8C5 8 7 0 12 8c5-8 7 0 0 0"),
+        "Tăng Dame": sword("w"), "Lâu Đài Băng": P("b", "M2 22V6h4v4h3V3h6v7h3V6h4v16h-8v-5h-4v5z"),
+        "Cờ trắng": L("y", "M5 2v21") + P("w", "M6 3q5-3 8 0t7 0v10q-4 3-7 0t-8 0z"),
+        "Thu phục linh hồn": P("b", "M4 22V11a8 8 0 0 1 16 0v11l-3-3-2.5 3-2.5-3-2.5 3L7 19z") + C("k", 9, 11, 2) + C("k", 15, 11, 2),
+        "Tăng Tốc Bắn": flame("y"), "Điểm Kĩ Thuật": gear("b")
+    };
+    const BY_WORD = [["chí mạng", target("r")], ["đồng đội", C("g", 8, 8, 4) + C("b", 16, 8, 4) + P("g", "M2 21a6 7 0 0 1 12 0z") + P("b", "M10 21a6 7 0 0 1 12 0z")],
+        ["tốc độ bắn", flame("y")], ["di chuyển", boot("g")], ["nhặt", magnet("y")], ["giảm giá", coin("g")], ["xu", coin("y")], ["kỹ thuật", gear("b")], ["máu", heart("r")], ["hp", heart("r")], ["sát thương", sword("r")]];
+    const toUrl = (body) => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="96" height="96">${body}</svg>`)}")`;
     const pick = (card) => {
         for (const el of card.querySelectorAll("*")) {
-            const icon = BY_NAME[el.textContent.replace(" (Bản sao)", "").trim()];
-            if (icon) return icon;
+            const icon = ICONS[el.textContent.replace(" (Bản sao)", "").trim()];
+            if (icon) return toUrl(icon);
         }
         const text = card.textContent.toLowerCase();
         const hit = BY_WORD.find(([w]) => text.includes(w));
-        return hit ? hit[1] : "⭐";
+        return toUrl(hit ? hit[1] : star("w"));
     };
     const paint = () => document.querySelectorAll(".skill-card, .shop-card, #bossRewardCards > *, #itemModalBox").forEach((c) => {
         const icon = pick(c);
-        if (c.dataset.icon !== icon) c.dataset.icon = icon;
+        if (c.style.getPropertyValue("--icon") !== icon) {
+            c.style.setProperty("--icon", icon);
+            c.dataset.icon = "1";
+        }
     });
     new MutationObserver(paint).observe(document.body, { childList: true, subtree: true, characterData: true });
 })();
