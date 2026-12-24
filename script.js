@@ -1089,11 +1089,9 @@ const ACTIVE_SKILLS = [
         id: "hollow_purple",
         name: "Hư Thức Tử",
         type: "Chủ động",
-        maxLevel: 1,
+        maxLevel: 3,
         gojoOnly: true,
-        desc: [
-            "Độc quyền Gojo (+1 ô bị động): Tụ lực 5 giây bắn ra quả cầu tím khổng lồ mang sét & hố đen xuyên toàn bộ quái (500 dame), chạm Boss phát nổ thêm 500 dame (hồi 60s)."
-        ]
+        desc: ["1 sao: Quả nhỏ, 500 sát thương (hồi 60s).", "2 sao: Quả thường, 1000 sát thương (hồi 60s).", "3 sao: Quả khổng lồ 5000 sát thương (hồi 40s), đẩy lùi quái và đạn 5s."]
     },
     {
         id: "baby_cry",
@@ -1119,17 +1117,17 @@ const ACTIVE_SKILLS = [
         id: "ln_phu",
         name: "Trấn Hồn Phù",
         type: "Chủ động",
-        maxLevel: 1,
+        maxLevel: 3,
         characterOnly: "luongnghi",
-        desc: ["Độc quyền Lưỡng Nghi Sư (phím E): Phóng bùa đuổi địch, dính và đốt 4s, làm chậm; +10 Âm. Âm > 50: thêm 3 bùa. Âm đủ 100: bão 15 bùa (hồi 6s)."]
+        desc: ["1 sao: Phóng bùa đuổi địch, +10 Âm.", "2 sao: +15 Âm; đủ 100 dựng vòng bùa, giáp +50% (tối đa 100%), 3 mạng hồi 10 máu.", "3 sao: Lá bùa lớn hơn hẳn."]
     },
     {
         id: "ln_bo",
         name: "Hạo Dương Bộ",
         type: "Chủ động",
-        maxLevel: 1,
+        maxLevel: 3,
         characterOnly: "luongnghi",
-        desc: ["Độc quyền Lưỡng Nghi Sư (phím Q): Lướt xa, bung trận Dương tại điểm đến; +10 Dương. Dương > 50: cường hóa đòn kế tiếp. Dương đủ 100: liên hoàn trận (hồi 5s)."]
+        desc: ["1 sao: Lướt và nổ tại điểm đến, +10 Dương.", "2 sao: +15 Dương, nổ rộng hơn, kích nổ dây chuyền quái dính bùa.", "3 sao: Đủ 100 nổ 10 lần, gắn bùa Dương; hồi 3s."]
     },
     {
         id: "magnet_field",
@@ -1540,24 +1538,84 @@ const CHARACTERS_DB = [
     },
     {
         id: "luongnghi",
-        name: "Lưỡng Nghi Sư",
+        name: "Âm Dương Gia",
         color: "#2dd4bf",
         desc: "Chỉ đánh xa bằng bùa Âm/Dương. Có sẵn 2 chiêu: Trấn Hồn Phù (tích Âm) và Hạo Dương Bộ (tích Dương). Trên 50 được cường hóa, đủ 100 tung tuyệt kỹ (Q và E, không học được Dash)."
     }
 ];
 
-/* ===== LƯỠNG NGHI SƯ ===== */
+/* ===== VÔ LƯỢNG / ĐẨY LÙI ===== */
+const voidState = { frenzyNext: false, frenzy: 0, mult: 1, tick: 0, repel: 0 };
+
+function voidUpdate(dt) {
+    if (voidState.frenzyNext && activeEffects.timestop <= 0) {
+        voidState.frenzyNext = false;
+        voidState.frenzy = activeEffects.god = 15;
+        voidState.mult = 1;
+    }
+    if (voidState.frenzy > 0) {
+        voidState.frenzy -= dt;
+        player.x += Math.cos(player.angle) * 900 * dt;
+        player.y += Math.sin(player.angle) * 900 * dt;
+        voidState.tick += dt;
+        if (voidState.tick >= 0.1) {
+            voidState.tick = 0;
+            damageEnemiesInRadius(player.x, player.y, 55, 10 * voidState.mult);
+        }
+        if (voidState.frenzy <= 0 && activeStates.timestop) activeStates.timestop.cooldown += 5;
+    }
+    if (voidState.repel > 0) {
+        voidState.repel -= dt;
+        for (const e of enemies) {
+            const d = Math.hypot(e.x - player.x, e.y - player.y);
+            if (d > 0 && d < 190) {
+                e.x = player.x + (e.x - player.x) * 190 / d;
+                e.y = player.y + (e.y - player.y) * 190 / d;
+            }
+        }
+        for (let i = enemyBullets.length - 1; i >= 0; i--) {
+            if (Math.hypot(enemyBullets[i].x - player.x, enemyBullets[i].y - player.y) < 190) enemyBullets.splice(i, 1);
+        }
+    }
+}
+
+// Hiệu ứng ngưng đọng: trời sao và vòng sóng (thiết kế riêng)
+function drawVoidFx() {
+    if (activeEffects.timestop <= 0) return;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    const w = canvas.width, h = canvas.height, t = performance.now() / 1000;
+    ctx.fillStyle = "rgba(10, 8, 45, 0.55)";
+    ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 90; i++) {
+        ctx.fillStyle = i % 5 ? "#c7d2fe" : "#67e8f9";
+        ctx.fillRect((i * 157.3 + t * (8 + i % 7)) % w, (i * 89.7) % h, 2 + (i % 3 === 0), 2);
+    }
+    ctx.strokeStyle = "rgba(165, 243, 252, 0.35)";
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 4; i++) {
+        ctx.beginPath();
+        ctx.arc(w / 2, h / 2, ((t * 0.25 + i / 4) % 1) * Math.max(w, h) * 0.6, 0, Math.PI * 2);
+        ctx.stroke();
+    }
+    ctx.restore();
+}
+
+/* ===== ÂM DƯƠNG GIA ===== */
 const LN = {
     // Chỉnh cân bằng ở đây (1 = 10 sát thương gốc)
     basicDmg: 1, phuDmg: 1.2, orbDmg: 4, stormDmg: 0.6, whirlDmg: 3,
     phuCd: 6, boCd: 5, dashTime: 0.36
 };
-const ln = { am: 50, duong: 50, buffT: 0, speedT: 0, empowered: 0, stormT: 0, tick: 0, dashT: 0, stuck: [], trail: [], orbs: [], rings: [], flip: false };
+const ln = { am: 50, duong: 50, buffT: 0, speedT: 0, empowered: 0, stormT: 0, tick: 0, dashT: 0, stuck: [], trail: [], orbs: [], rings: [], flip: false, armorT: 0, kills: 0 };
 const isLN = () => getActiveCharacterId() === "luongnghi";
 
 function lnReset() {
     Object.assign(ln, { am: 50, duong: 50, buffT: 0, speedT: 0, empowered: 0, stormT: 0, tick: 0, flip: false });
     ln.dashT = 0;
+    ln.armorT = 0;
+    voidState.frenzy = voidState.repel = 0;
+    voidState.frenzyNext = false;
     ln.stuck.length = 0;
     ln.trail.length = 0;
     ln.orbs.length = 0;
@@ -1569,7 +1627,7 @@ function lnTalisman(ang, dmg, kind, seek) {
         x: player.x + Math.cos(ang) * (player.radius + 8),
         y: player.y + Math.sin(ang) * (player.radius + 8),
         vx: Math.cos(ang) * 560, vy: Math.sin(ang) * 560,
-        radius: 7, damage: dmg, bouncesLeft: 0, infiniteBounce: false,
+        radius: getEffectiveSkillLevel("ln_phu") >= 3 ? 14 : 7, damage: dmg, bouncesLeft: 0, infiniteBounce: false,
         poison: hasEffectiveEquip("common_poison"), life: 1.8, hitIds: new Set(),
         isRemote: false, isCrit: false, talisman: kind, seek, freeze: seek
     };
@@ -1581,6 +1639,7 @@ function lnTalisman(ang, dmg, kind, seek) {
 
 // Bùa dính trên mục tiêu, đốt mỗi giây trong 4 giây
 function lnStick(ref, dmg) {
+    ref.lnMark = true;
     if (ln.stuck.length < 24) ln.stuck.push({ ref, dmg: dmg * 0.25, t: 4, tick: 0 });
 }
 
@@ -1599,16 +1658,30 @@ function lnCastPhu() {
             if (k.ref) ln.trail.push({ x: k.ref.x, y: k.ref.y, t: 0, fly: true });
         }
         ln.stuck.length = 0;
-        ln.stormT = 2.0;
+        const up = getEffectiveSkillLevel("ln_phu") >= 2;
+        ln.stormT = up ? 6 : 2;
+        if (up) ln.armorT = 6;
         ln.am = 50;
         showToast("☯ CỰC ÂM: BÃO BÙA!", "#a78bfa");
     } else {
         const count = ln.am > 50 ? 8 : 5;
         for (let i = 0; i < count; i++) lnTalisman(player.angle + (i - (count - 1) / 2) * 0.16, dmg, "am", true);
-        ln.am = Math.min(100, ln.am + 10);
+        ln.am = Math.min(100, ln.am + (getEffectiveSkillLevel("ln_phu") >= 2 ? 15 : 10));
     }
     ln.buffT = 3;
     ln.speedT = 2;
+}
+
+function lnDetonate(e) {
+    if (!e.lnMark) return;
+    e.lnMark = false;
+    const near = enemies.concat(bosses).filter((o) => o !== e && !o.dead && Math.hypot(o.x - e.x, o.y - e.y) <= 100);
+    ln.rings.push({ x: e.x, y: e.y, r: 100, t: 0, color: "#fbbf24" });
+    lnHit(e, computePlayerDamage(2));
+    for (const o of near) {
+        lnHit(o, computePlayerDamage(2));
+        if (o.lnMark) lnDetonate(o); else o.lnMark = true;
+    }
 }
 
 function lnBurst(x, y, delay) {
@@ -1621,7 +1694,7 @@ function lnCastBo() {
     dashState.dirY = Math.sin(player.angle);
     dashState.active = LN.dashTime;
     ln.dashT = LN.dashTime;
-    player.invuln = Math.max(player.invuln || 0, LN.dashTime + 0.2);
+    player.invuln = Math.max(player.invuln || 0, LN.dashTime + 0.5);
     sfx.dash();
     if (ln.duong >= 100) {
         ln.ult = true;
@@ -1629,7 +1702,7 @@ function lnCastBo() {
         showToast("☯ CỰC DƯƠNG: LIÊN HOÀN TRẬN!", "#fbbf24");
     } else {
         ln.ult = false;
-        ln.duong = Math.min(100, ln.duong + 10);
+        ln.duong = Math.min(100, ln.duong + (getEffectiveSkillLevel("ln_bo") >= 2 ? 15 : 10));
         if (ln.duong > 50) ln.empowered = 1;
     }
     ln.speedT = 2;
@@ -1656,14 +1729,18 @@ function lnUpdate(dt) {
     ln.buffT = Math.max(0, ln.buffT - dt);
     ln.speedT = Math.max(0, ln.speedT - dt);
 
+    ln.armorT = Math.max(0, ln.armorT - dt);
     if (ln.dashT > 0) {
         ln.dashT -= dt;
+        if (getEffectiveSkillLevel("ln_bo") >= 2) {
+            enemies.concat(bosses).filter((e) => e.lnMark && Math.hypot(e.x - player.x, e.y - player.y) < (e.radius || 14) + 30).forEach(lnDetonate);
+        }
         ln.trail.push({ x: player.x, y: player.y, t: 0 });
         if (ln.dashT <= 0) {
             lnBurst(player.x, player.y, 0);
             if (ln.ult) {
-                for (let i = 0; i < 6; i++) {
-                    const a = i * Math.PI / 3;
+                for (let i = 0, n = getEffectiveSkillLevel("ln_bo") >= 3 ? 9 : 6; i < n; i++) {
+                    const a = i * Math.PI * 2 / n;
                     lnBurst(player.x + Math.cos(a) * 140, player.y + Math.sin(a) * 140, 0.12 * (i + 1));
                 }
             }
@@ -1673,8 +1750,17 @@ function lnUpdate(dt) {
         const o = ln.orbs[i];
         o.t -= dt;
         if (o.t <= 0) {
-            damageEnemiesInRadius(o.x, o.y, 130, o.dmg);
-            ln.rings.push({ x: o.x, y: o.y, r: 130, t: 0, color: "#fbbf24" });
+            const bo = getEffectiveSkillLevel("ln_bo");
+            const rad = bo >= 2 ? 190 : 130;
+            if (bo >= 2) {
+                const near = enemies.concat(bosses).filter((e) => !e.dead && Math.hypot(e.x - o.x, e.y - o.y) <= rad);
+                for (const e of near) {
+                    if (bo >= 3 && ln.ult) e.lnSun = true;
+                    if (e.lnMark) lnDetonate(e); else e.lnMark = true;
+                }
+            }
+            damageEnemiesInRadius(o.x, o.y, rad, o.dmg);
+            ln.rings.push({ x: o.x, y: o.y, r: rad, t: 0, color: "#fbbf24" });
             ln.orbs.splice(i, 1);
         }
     }
@@ -1714,13 +1800,18 @@ function lnUpdate(dt) {
 
 // Bùa bung ra xa rồi thu về
 function lnStormRadius() {
-    return 40 + 130 * Math.sin(Math.PI * Math.max(0, Math.min(1, ln.stormT / 2)));
+    return 40 + 130 * Math.abs(Math.sin(Math.PI * ln.stormT / 2));
 }
 
 function lnDrawTalisman(x, y, ang, kind) {
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(ang);
+    const big = getEffectiveSkillLevel("ln_phu") >= 3 ? 1.9 : 1.2;
+    ctx.scale(big, big);
+    ctx.fillStyle = kind === "am" ? "rgba(167,139,250,0.3)" : "rgba(251,191,36,0.3)";
+    ctx.fillRect(-26, -4, 18, 8);
+    ctx.fillRect(-13, -9, 26, 18);
     ctx.fillStyle = "#0b1020";
     ctx.fillRect(-10, -6, 20, 12);
     ctx.fillStyle = kind === "am" ? "#a78bfa" : "#fde68a";
@@ -2498,6 +2589,7 @@ function renderSkillChoices(excludeIds = []) {
     });
     ACTIVE_SKILLS.forEach((s) => {
         if (s.id === "dash" && isLN()) return;
+        if (s.id === "timestop" && getActiveCharacterId() !== "gojo") return;
         if (s.gojoOnly && getActiveCharacterId() !== "gojo") return;
         if (s.characterOnly && getActiveCharacterId() !== s.characterOnly) return;
         const lvl = skillLevels[s.id] || 0;
@@ -2671,12 +2763,31 @@ function closeSkillScreen() {
 
 skipSkillBtn.addEventListener("click", closeSkillScreen);
 
+const SHARD = { id: "myth_shard", name: "Mảnh Vỡ Cội Nguồn", rarity: "mythical", rarityLabel: "MYTHICAL", price: 50, icon: "💠", desc: "+1 sao cho kỹ năng đặc biệt và kỹ năng bị động (tối đa 3). Hakari: +5% tỉ lệ jackpot." };
+const hasShard = () => hasEffectiveEquip("myth_shard");
+
 function getEffectiveSkillLevel(id) {
     if (activeEffects.curseSealTimer > 0) return 0;
-    return skillLevels[id] || 0;
+    const lvl = skillLevels[id] || 0;
+    if (lvl <= 0 || !hasShard()) return lvl;
+    const def = PASSIVE_SKILLS.find((x) => x.id === id) || (isSpecialSkill(id) ? ACTIVE_SKILLS.find((x) => x.id === id) : null);
+    return def ? Math.max(lvl, Math.min(def.maxLevel || 3, lvl + 1)) : lvl;
+}
+
+function dropShard() {
+    if (!getSpecialSkills().length || Math.random() >= 0.25) return;
+    const i = inventoryBag.slice(0, getMaxBagSlots()).findIndex((x) => x === null);
+    if (i === -1) return showToast("Túi đầy, Mảnh Vỡ Cội Nguồn đã mất!", "#ef4444");
+    inventoryBag[i] = { ...SHARD };
+    renderInventoryUI();
+    showToast("💠 Nhận được Mảnh Vỡ Cội Nguồn!", "#ef4444");
 }
 
 function getEffectiveArmor() {
+    if (isLN()) return ln.armorT > 0 ? Math.min(1, Math.min(0.5, baseArmor()) + 0.5) : Math.min(0.5, baseArmor());
+    return baseArmor();
+}
+function baseArmor() {
     const ironLvl = getEffectiveSkillLevel("iron_body");
     const ironArmor = ironLvl === 1 ? 0.05 : ironLvl === 2 ? 0.10 : ironLvl >= 3 ? 0.25 : 0;
     return Math.min(0.75, (trainingStats.armor || 0) + ironArmor);
@@ -3115,6 +3226,7 @@ function useDashSkill() {
     dashState.charges -= 1;
     dashState.active = dashLvl === 3 ? 0.22 : 0.16;
     player.invuln = Math.max(player.invuln, dashState.active + 0.08);
+    player.invuln = Math.max(player.invuln || 0, (dashState.active || 0.16) + 0.5);
     sfx.dash();
     triggerHakariDomainRoll();
 
@@ -3141,7 +3253,7 @@ function triggerHakariDomainRoll() {
         characterCombatState.hakariRollCount += 1;
         const rollIdx = characterCombatState.hakariRollCount;
         const winRate = rollIdx === 1 ? 0.10 : rollIdx === 2 ? 0.30 : 0.80;
-        const isWin = window._hakariForceNextJackpot ? true : (Math.random() < winRate);
+        const isWin = window._hakariForceNextJackpot ? true : (Math.random() < winRate + (hasShard() ? 0.05 : 0));
         window._hakariForceNextJackpot = false;
         characterCombatState.hakariSpinIsJackpot = isWin;
         characterCombatState.hakariSpinRollCount = rollIdx;
@@ -3309,6 +3421,10 @@ function useActive(id) {
         }
         st.maxCooldown = lvl === 3 ? 15 : 10;
         st.cooldown = st.maxCooldown;
+    } else if (id === "timestop" && getActiveCharacterId() === "gojo") {
+        activeEffects.timestop = lvl === 1 ? 6 : 30;
+        voidState.frenzyNext = lvl >= 3;
+        st.maxCooldown = st.cooldown = 50;
     } else if (id === "timestop") {
         activeEffects.timestop = lvl === 1 ? 3 : lvl === 2 ? 6 : 10;
         st.maxCooldown = lvl === 1 ? 18 : lvl === 2 ? 20 : 25;
@@ -3396,13 +3512,12 @@ function useActive(id) {
         st.maxCooldown = st.cooldown = LN.phuCd;
         lnCastPhu();
     } else if (id === "ln_bo") {
-        st.maxCooldown = st.cooldown = LN.boCd;
+        st.maxCooldown = st.cooldown = lvl >= 3 ? 3 : LN.boCd;
         lnCastBo();
     } else if (id === "hollow_purple") {
         if (characterCombatState.purpleChargeTimer > 0) return;
         characterCombatState.purpleChargeTimer = 3.0;
-        st.maxCooldown = 30;
-        st.cooldown = 30;
+        st.maxCooldown = st.cooldown = lvl >= 3 ? 40 : 60;
     }
     sfx.skill();
 
@@ -3767,6 +3882,14 @@ function killEnemy(enemy) {
     if (!enemy || enemy.dead) return;
     enemy.dead = true;
     recordMonsterKill(enemy.type);
+    if (voidState.frenzy > 0) voidState.mult += 0.5;
+    if (isLN() && ln.armorT > 0 && ++ln.kills % 3 === 0) player.hp = Math.min(player.maxHp, player.hp + 10);
+    if (isLN() && enemy.lnSun) {
+        for (let i = 0; i < 6; i++) {
+            const a = i * Math.PI / 3;
+            bullets.push({ x: enemy.x, y: enemy.y, vx: Math.cos(a) * 460, vy: Math.sin(a) * 460, radius: 7, damage: 5, bouncesLeft: 0, life: 0.9, hitIds: new Set([enemy.id]), isRemote: false, talisman: "duong" });
+        }
+    }
     sfx.kill();
 
     const scDrop = typeof getSupportCardStats === "function" ? getSupportCardStats() : {};
@@ -5110,6 +5233,7 @@ function applyDamageToBoss(boss, damage) {
 
     if (boss.hp <= 0) {
         recordMonsterKill("boss" + boss.tier);
+        dropShard();
         if (boss.tier === 6) {
             triggerBossDeathEffect(boss.x, boss.y, "#ff5722", boss.name || "LONG THẦN APOCALYPSE");
             const idx = bosses.indexOf(boss);
@@ -7318,12 +7442,15 @@ function updatePlayer(dt) {
 
             const ang = player.angle;
             sfx.dragonCataclysm();
+            const hpLvl = getEffectiveSkillLevel("hollow_purple");
+            if (hpLvl >= 3) voidState.repel = 5;
             hollowPurples.push({
+                dmg: hpLvl >= 3 ? 5000 : hpLvl === 2 ? 1000 : 500,
                 x: player.x + Math.cos(ang) * 45,
                 y: player.y + Math.sin(ang) * 45,
                 vx: Math.cos(ang) * 340,
                 vy: Math.sin(ang) * 340,
-                radius: 68,
+                radius: hpLvl >= 3 ? 130 : hpLvl === 2 ? 68 : 36,
                 rot: 0,
                 life: 4.5,
                 hitEnemyIds: new Set()
@@ -8152,7 +8279,6 @@ function drawFx7Layer(dt) {
     updateHealPlus(dt);
     // Bất tử: phát hoạt ảnh một lần ngay khi vừa bật
     const godOn = activeEffects.god > 0 || activeEffects.buddhaTimer > 0;
-    if (godOn && !fx7State.god && player.alive) spawnFx7("battu", player.x, player.y + player.radius * 0.9, { scale: 1.9 });
     fx7State.god = godOn;
 
     for (let i = fx7List.length - 1; i >= 0; i--) {
@@ -8277,6 +8403,7 @@ function drawSpriteFxLayer() {
     }
 
     // Ngưng đọng thời gian: vòng tròn toả ra từ người chơi để ai cũng thấy thời gian đã dừng
+    if (getActiveCharacterId() === "gojo") return drawVoidFx();
     const on = activeEffects.timestop > 0;
     if (on && !timeStopFx.prev) timeStopFx.rings.push({ x: player.x, y: player.y, age: 0, dur: 1.15, maxR: 880, resume: false });
     if (!on && timeStopFx.prev) timeStopFx.rings.push({ x: player.x, y: player.y, age: 0, dur: 0.7, maxR: 300, resume: true });
@@ -9132,7 +9259,7 @@ function updateActiveEntities(dt) {
             if (e.dead || e.ghostInvisible || hpOrb.hitEnemyIds.has(e.id)) continue;
             if (Math.hypot(hpOrb.x - e.x, hpOrb.y - e.y) <= hpOrb.radius + e.radius) {
                 hpOrb.hitEnemyIds.add(e.id);
-                applyDamageToEnemy(e, 1000);
+                applyDamageToEnemy(e, hpOrb.dmg);
             }
         }
 
@@ -9151,7 +9278,7 @@ function updateActiveEntities(dt) {
             screenShakeTimer = 0.6;
             screenShakeIntensity = 12;
             explosions.push({ x: hpOrb.x, y: hpOrb.y, radius: 190, timer: 0.6, maxTimer: 0.6, type: "meteor" });
-            damageEnemiesInRadius(hpOrb.x, hpOrb.y, 190, 1000);
+            damageEnemiesInRadius(hpOrb.x, hpOrb.y, Math.max(190, hpOrb.radius * 2), hpOrb.dmg);
             hollowPurples.splice(i, 1);
         }
     }
@@ -11312,20 +11439,11 @@ function buildHeroSprite(id, accent, frame) {
             P(4, 11, 1, 1, "#7f1d1d"); P(9, 12, 2, 1, "#7f1d1d");
             break;
         case "hakari":
-            // Tóc vàng vuốt dựng có chân tóc đen
-            P(4, 1, 8, 2, "#facc15");
-            P(4, 0, 1, 1, "#fde047"); P(6, 0, 2, 1, "#fde047"); P(9, 0, 2, 1, "#fde047");
-            P(4, 3, 8, 1, hair);
-            // Đôi mắt tím đặc trưng & râu quai nón
-            P(8, 5, 1, 2, "#9333ea"); P(10, 5, 1, 2, "#9333ea");
-            P(4, 7, 1, 2, hair); P(7, 8, 5, 1, hair);
-            // Áo khoác học sinh Jujutsu trắng viền tối + cổ áo & khuy vàng
-            P(4, 9, 8, 6, "#f8fafc");
-            P(4, 9, 8, 1, "#1e1b4b");
-            P(9, 10, 1, 1, "#facc15"); P(9, 12, 1, 1, "#facc15");
-            P(3, 10, 1, 3, "#f8fafc"); P(12, 10, 1, 3, "#f8fafc");
-            // Giày sneaker trắng
-            P(5, 18 - lL, 3, 1, "#f8fafc"); P(9, 18 - lR, 3, 1, "#f8fafc");
+            P(4, 1, 8, 1, "#facc15"); P(4, 0, 1, 1, "#facc15"); P(6, 0, 1, 1, "#facc15"); P(8, 0, 1, 1, "#facc15"); P(10, 0, 1, 1, "#facc15");
+            P(7, 1, 1, 1, "#ef4444"); P(9, 1, 1, 1, "#34d399");
+            P(8, 4, 2, 1, hair); P(10, 4, 2, 1, hair);
+            P(8, 7, 4, 1, "#facc15");
+            P(4, 9, 1, 6, "#facc15"); P(11, 9, 1, 6, "#facc15");
             break;
         case "gojo":
             P(4, 1, 2, 1, hair); P(6, 0, 2, 2, hair); P(8, 0, 2, 2, hair); P(10, 1, 2, 1, hair); P(3, 3, 1, 2, hair);
@@ -11340,6 +11458,13 @@ function buildHeroSprite(id, accent, frame) {
             P(4, 12, 4, 1, "#f8fafc"); P(8, 12, 4, 1, "#111827");
             P(13, 8, 3, 1, "#fde68a"); P(13, 9, 3, 2, "#f8fafc"); P(14, 11, 1, 2, "#92400e");
             break;
+    }
+    if (id === "hakari") {
+        // con bạc: mũ chóp đỏ, nơ vàng, ghi lê, đồng xu trên tay
+        P(5, 0, 6, 3, "#b91c1c"); P(5, 2, 6, 1, "#fde047"); P(3, 3, 10, 1, "#7f1d1d");
+        P(4, 10, 2, 5, "#14532d"); P(10, 10, 2, 5, "#14532d");
+        P(6, 10, 4, 1, "#fde047"); P(7, 11, 2, 3, "#f8fafc");
+        P(13, 10, 3, 3, "#f59e0b"); P(14, 11, 1, 1, "#fef08a");
     }
 
     // Viền ngoài 1 ô vuông cho nhân vật nổi bật trên nền
@@ -15523,6 +15648,17 @@ function drawWorld() {
     }
     drawDashEffects();
     lnDrawFloor();
+    if (activeEffects.god > 0 || activeEffects.buddhaTimer > 0) {
+        ctx.save();
+        ctx.strokeStyle = "#fde047";
+        ctx.lineWidth = 3;
+        for (let i = 0; i < 3; i++) {
+            ctx.beginPath();
+            ctx.arc(player.x, player.y, player.radius + 14, elapsedTime * 3 + i * 2.1, elapsedTime * 3 + i * 2.1 + 1.4);
+            ctx.stroke();
+        }
+        ctx.restore();
+    }
     drawPlayerEntity(player, true);
     lnDraw();
 
@@ -16791,6 +16927,7 @@ function update(dt) {
     updateAlliesAndLightning(dt);
     updateBullets(dt);
     lnUpdate(dt);
+    voidUpdate(dt);
     updateEnemyBullets(dt);
     updateEnemies(dt);
     updateBosses(dt);
@@ -17084,7 +17221,7 @@ combatState.killComboTimer = 0;
     } else if (activeChar === "hakari") {
         player.maxHp = 95;
         player.hp = 95;
-        skillLevels.hakari_domain = 1;
+        skillLevels.hakari_domain = 3;
         activeStates.hakari_domain = { cooldown: 0, maxCooldown: 35 };
     } else if (activeChar === "genius") {
         player.maxHp = 20;
@@ -17098,7 +17235,7 @@ combatState.killComboTimer = 0;
         characterCombatState.madmanSafeTimer = 60.0;
         skillLevels.vampire = 3;
     } else if (activeChar === "gojo") {
-        skillLevels.timestop = 3;
+        skillLevels.timestop = 1;
         activeStates.timestop = { cooldown: 0, maxCooldown: 25 };
         skillLevels.hollow_purple = 1;
         activeStates.hollow_purple = { cooldown: 0, maxCooldown: 60 };
