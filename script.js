@@ -1543,6 +1543,12 @@ const CHARACTERS_DB = [
         name: "Lưỡng Nghi Sư",
         color: "#2dd4bf",
         desc: "Chỉ đánh xa bằng bùa Âm/Dương. Có sẵn 2 chiêu: Trấn Hồn Phù (tích Âm) và Hạo Dương Bộ (tích Dương). Trên 50 được cường hóa, đủ 100 tung tuyệt kỹ (Q và E, không học được Dash)."
+    },
+    {
+        id: "phaosu",
+        name: "Pháo Sư",
+        color: "#fb923c",
+        desc: "Sát thương +30%, chạy chậm hơn 15%."
     }
 ];
 
@@ -3427,6 +3433,7 @@ function computePlayerDamage(baseDamage) {
     if (getActiveCharacterId() === "engineer" && trainingStats.techPoints > 0) {
         dmg *= 1 + trainingStats.techPoints;
     }
+    if (getActiveCharacterId() === "phaosu") dmg *= 1.3;
     // 2. Kỹ năng Hy sinh
     const sacLvl = skillLevels.sacrifice || 0;
     if (sacLvl === 1) dmg *= 1.5;
@@ -7338,6 +7345,7 @@ function updatePlayer(dt) {
     if (activeEffects.juice > 0) moveSpeed *= activeEffects.juiceMult;
     if (characterCombatState.hakariJackpotTimer > 0) moveSpeed *= 3.0;
     if (isLN() && ln.speedT > 0) moveSpeed *= 1.3;
+    if (getActiveCharacterId() === "phaosu") moveSpeed *= 0.85;
 
     if (player.cageTimer > 0 && (scPlayer.slowResist || 0) > 0) {
         player.cageTimer = Math.max(0, player.cageTimer - dt * scPlayer.slowResist);
@@ -7869,6 +7877,15 @@ function mapMakeSprite(rows, pal, cell) {
     rows.forEach((r, y) => { for (let x = 0; x < r.length; x++) { const col = pal[r[x]]; if (col) { g.fillStyle = col; g.fillRect(x * cell, y * cell, cell, cell); } } });
     return c;
 }
+const MAP_THEMES = {
+    grass: {},
+    snow: { "#3f7a52": "#c9dbe8", "#468559": "#d5e5f0", "#38704b": "#bccfde", "#4f9162": "#e3eef6", "#6fb56f": "#f4f9fd", "#8fd07f": "#ffffff", "#5aa35f": "#9fb8cc", "#3f8f4f": "#7f9db5", "#8a6a45": "#9aa9b8", "#9c7a50": "#adbac7", "#2f7d46": "#2f6b66", "#46a35a": "#e8f1f7", "#6fcf72": "#ffffff", "#2a86ad": "#8fc6e0", "#3ba3c9": "#b4dcee" },
+    lava: { "#3f7a52": "#4a2c2a", "#468559": "#54302c", "#38704b": "#3f2423", "#4f9162": "#5e3a33", "#6fb56f": "#8a4a35", "#8fd07f": "#c2603a", "#5aa35f": "#6e3b30", "#3f8f4f": "#7a2f22", "#8a6a45": "#241716", "#9c7a50": "#2e1d1a", "#2f7d46": "#3a2a2a", "#46a35a": "#4d3632", "#6fcf72": "#6b4a40", "#2a86ad": "#e4571e", "#3ba3c9": "#ff9f2e" }
+};
+const mapSelectEl = document.getElementById("mapSelect");
+const mc = (color) => MAP_THEMES[mapSelectEl ? mapSelectEl.value : "grass"][color] || color;
+if (mapSelectEl) mapSelectEl.addEventListener("change", () => { mapArt.pattern = null; });
+
 function buildMapArt() {
     const T = 256, P = 4, cells = T / P;
     const c = document.createElement("canvas");
@@ -7877,25 +7894,25 @@ function buildMapArt() {
     for (let y = 0; y < cells; y++) {
         for (let x = 0; x < cells; x++) {
             const h = fx7Hash(x * 131 + y, 21);
-            g.fillStyle = h < 0.56 ? "#16241f" : h < 0.8 ? "#1a2a24" : h < 0.93 ? "#12201a" : "#1e2f28";
+            g.fillStyle = h < 0.56 ? mc("#3f7a52") : h < 0.8 ? mc("#468559") : h < 0.93 ? mc("#38704b") : mc("#4f9162");
             g.fillRect(x * P, y * P, P, P);
         }
     }
     for (let i = 0; i < 70; i++) {
         const x = 1 + Math.floor(fx7Hash(i, 22) * (cells - 3)), y = 2 + Math.floor(fx7Hash(i, 23) * (cells - 4));
-        g.fillStyle = "#2a4435";
+        g.fillStyle = mc("#6fb56f");
         g.fillRect(x * P, y * P, P, P);
         g.fillRect(x * P, (y - 1) * P, P, P);
-        if (i % 3 === 0) { g.fillStyle = "#35563f"; g.fillRect((x + 1) * P, (y - 1) * P, P, P); }
+        if (i % 3 === 0) { g.fillStyle = mc("#8fd07f"); g.fillRect((x + 1) * P, (y - 1) * P, P, P); }
     }
     mapArt.pattern = ctx.createPattern(c, "repeat");
     const C = 3;
-    const flower = (pc) => mapMakeSprite([".p.", "pyp", ".p.", ".s."], { p: pc, y: "#facc15", s: "#2f5a3d" }, C);
+    const flower = (pc) => mapMakeSprite([".p.", "pyp", ".p.", ".s."], { p: pc, y: mc("#facc15"), s: mc("#3f8f4f") }, C);
     mapArt.deco = {
-        tuft: mapMakeSprite(["h..h..h", "gh.gh.g", "ggggggg"], { g: "#2f4c39", h: "#3d6249" }, C),
-        rock: mapMakeSprite(["..bbbb...", ".bhhhaab.", "bhhaaaaab", "baaaaaadb", ".bddddd.."], { b: "#232a35", h: "#7b8794", a: "#566170", d: "#3f4753" }, C),
-        mush: mapMakeSprite([".rrr.", "rwrwr", ".sss.", "..s.."], { r: "#b91c1c", w: "#f5f5f4", s: "#d6d3d1" }, C),
-        flowers: [flower("#f1f5f9"), flower("#f9a8d4"), flower("#93c5fd")],
+        tuft: mapMakeSprite(["h..h..h", "gh.gh.g", "ggggggg"], { g: mc("#5aa35f"), h: mc("#8fd07f") }, C),
+        rock: mapMakeSprite(["..bbbb...", ".bhhhaab.", "bhhaaaaab", "baaaaaadb", ".bddddd.."], { b: mc("#232a35"), h: mc("#7b8794"), a: mc("#566170"), d: mc("#3f4753") }, C),
+        mush: mapMakeSprite([".rrr.", "rwrwr", ".sss.", "..s.."], { r: mc("#b91c1c"), w: mc("#f5f5f4"), s: mc("#d6d3d1") }, C),
+        flowers: [flower(mc("#f1f5f9")), flower(mc("#f9a8d4")), flower(mc("#93c5fd"))],
         dirt: [0, 1].map((v) => {
             const w = 22 + v * 6, h = 12 + v * 3;
             const cv = document.createElement("canvas");
@@ -7904,7 +7921,7 @@ function buildMapArt() {
             for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
                 const nx = (x - w / 2) / (w / 2), ny = (y - h / 2) / (h / 2);
                 const d = nx * nx + ny * ny + (fx7Hash(x * 37 + y + v * 91, 61) - 0.5) * 0.45;
-                if (d < 1) { gg.fillStyle = d < 0.55 ? "#261f1a" : "#2d251e"; gg.fillRect(x * C, y * C, C, C); }
+                if (d < 1) { gg.fillStyle = d < 0.55 ? mc("#8a6a45") : mc("#9c7a50"); gg.fillRect(x * C, y * C, C, C); }
             }
             return cv;
         })
@@ -7959,28 +7976,28 @@ function drawPixelMap(camX, camY, viewW, viewH) {
                 }
             };
             if (h < 0.25) {
-                blob(0, 0, 96, 54, "#4b5563");
-                blob(0, 0, 87, 48, "#0e3a4a");
-                blob(-6, -3, 60, 30, "#125066");
-                blob(-30, 6, 12, 6, "#3f8f5a");
-                blob(33, -12, 12, 6, "#3f8f5a");
-                blob(33, -15, 6, 6, "#f9a8d4");
-                ctx.fillStyle = "#7dd3fc";
+                blob(0, 0, 96, 54, mc("#4b5563"));
+                blob(0, 0, 87, 48, mc("#2a86ad"));
+                blob(-6, -3, 60, 30, mc("#3ba3c9"));
+                blob(-30, 6, 12, 6, mc("#3f8f5a"));
+                blob(33, -12, 12, 6, mc("#3f8f5a"));
+                blob(33, -15, 6, 6, mc("#f9a8d4"));
+                ctx.fillStyle = mc("#7dd3fc");
                 ctx.fillRect(x - 24 + snap(Math.sin(elapsedTime * 2 + cx) * 9), y - 18, 18, 3);
             } else if (h < 0.55) {
                 blob(6, 36, 45, 15, "rgba(0,0,0,0.35)");
-                ctx.fillStyle = "#4a3426";
+                ctx.fillStyle = mc("#4a3426");
                 ctx.fillRect(x - 9, y, 18, 39);
-                blob(0, -12, 54, 36, "#1f4d33");
-                blob(-9, -24, 39, 24, "#2c6b43");
-                blob(-15, -33, 18, 12, "#43915a");
+                blob(0, -12, 54, 36, mc("#2f7d46"));
+                blob(-9, -24, 39, 24, mc("#46a35a"));
+                blob(-15, -33, 18, 12, mc("#6fcf72"));
             } else if (h < 0.72) {
                 blob(0, 0, 54, 30, "rgba(251,191,36,0.10)");
-                ctx.fillStyle = "#6b7280";
+                ctx.fillStyle = mc("#6b7280");
                 ctx.fillRect(x - 6, y - 6, 12, 27);
                 ctx.fillRect(x - 15, y - 24, 30, 6);
                 ctx.fillRect(x - 12, y + 21, 24, 6);
-                ctx.fillStyle = "#fbbf24";
+                ctx.fillStyle = mc("#fbbf24");
                 ctx.fillRect(x - 9, y - 18, 18, 12);
             }
         }
@@ -11221,6 +11238,7 @@ function buildHeroSprite(id, accent, frame) {
         case "hakari": hair = "#0f0f12"; skin = "#d9a477"; pants = "#1c1917"; break;
         case "gojo": hair = "#f8fafc"; shirt = "#1e1b4b"; pants = "#0f172a"; skin = "#fde8d7"; break;
         case "luongnghi": hair = "#1f2937"; shirt = "#0f766e"; pants = "#134e4a"; break;
+        case "phaosu": hair = "#7c2d12"; shirt = "#ea580c"; pants = "#431407"; break;
     }
     const dark = heroShade(shirt, -0.35);
     const light = heroShade(shirt, 0.3);
@@ -17576,7 +17594,7 @@ function openCharacterSelectMenu() {
     const unlocked = Math.max(1, characterProgress.unlockedCount || 1);
     const isCharUnlocked = (ch, idx) => {
         if (ch.id === "miner") return Boolean(characterProgress.minerCommandUnlocked);
-        if (ch.id === "luongnghi") return true;
+        if (ch.id === "luongnghi" || ch.id === "phaosu") return true;
         return idx < unlocked;
     };
     const curSelIdx = CHARACTERS_DB.findIndex((c) => c.id === selectedCharacterId);
