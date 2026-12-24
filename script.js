@@ -1121,7 +1121,7 @@ const ACTIVE_SKILLS = [
         type: "Chủ động",
         maxLevel: 1,
         characterOnly: "luongnghi",
-        desc: ["Độc quyền Lưỡng Nghi Sư: Phóng bùa đuổi địch, làm chậm; +10 Âm. Âm > 50: thêm 3 bùa. Âm đủ 100: bão 15 bùa (hồi 6s)."]
+        desc: ["Độc quyền Lưỡng Nghi Sư (phím E): Phóng bùa đuổi địch, dính và đốt 4s, làm chậm; +10 Âm. Âm > 50: thêm 3 bùa. Âm đủ 100: bão 15 bùa (hồi 6s)."]
     },
     {
         id: "ln_bo",
@@ -1129,7 +1129,7 @@ const ACTIVE_SKILLS = [
         type: "Chủ động",
         maxLevel: 1,
         characterOnly: "luongnghi",
-        desc: ["Độc quyền Lưỡng Nghi Sư: Lướt và ném cầu Dương nổ từ xa; +10 Dương. Dương > 50: cường hóa 3 đòn thường. Dương đủ 100: liên hoàn cầu (hồi 7s)."]
+        desc: ["Độc quyền Lưỡng Nghi Sư (phím Q): Lướt xa, bung trận Dương tại điểm đến; +10 Dương. Dương > 50: cường hóa đòn kế tiếp. Dương đủ 100: liên hoàn trận (hồi 5s)."]
     },
     {
         id: "magnet_field",
@@ -1542,7 +1542,7 @@ const CHARACTERS_DB = [
         id: "luongnghi",
         name: "Lưỡng Nghi Sư",
         color: "#2dd4bf",
-        desc: "Chỉ đánh xa bằng bùa Âm/Dương. Có sẵn 2 chiêu: Trấn Hồn Phù (tích Âm) và Hạo Dương Bộ (tích Dương). Trên 50 được cường hóa, đủ 100 tung tuyệt kỹ (+1 ô chủ động)."
+        desc: "Chỉ đánh xa bằng bùa Âm/Dương. Có sẵn 2 chiêu: Trấn Hồn Phù (tích Âm) và Hạo Dương Bộ (tích Dương). Trên 50 được cường hóa, đủ 100 tung tuyệt kỹ (Q và E, không học được Dash)."
     }
 ];
 
@@ -1550,13 +1550,16 @@ const CHARACTERS_DB = [
 const LN = {
     // Chỉnh cân bằng ở đây (1 = 10 sát thương gốc)
     basicDmg: 0.85, phuDmg: 1.2, orbDmg: 4, stormDmg: 0.6, whirlDmg: 3,
-    phuCd: 6, boCd: 7
+    phuCd: 6, boCd: 5, dashTime: 0.36
 };
-const ln = { am: 50, duong: 50, buffT: 0, speedT: 0, empowered: 0, stormT: 0, tick: 0, orbs: [], rings: [], flip: false };
+const ln = { am: 50, duong: 50, buffT: 0, speedT: 0, empowered: 0, stormT: 0, tick: 0, dashT: 0, stuck: [], trail: [], orbs: [], rings: [], flip: false };
 const isLN = () => getActiveCharacterId() === "luongnghi";
 
 function lnReset() {
     Object.assign(ln, { am: 50, duong: 50, buffT: 0, speedT: 0, empowered: 0, stormT: 0, tick: 0, flip: false });
+    ln.dashT = 0;
+    ln.stuck.length = 0;
+    ln.trail.length = 0;
     ln.orbs.length = 0;
     ln.rings.length = 0;
 }
@@ -1576,10 +1579,26 @@ function lnTalisman(ang, dmg, kind, seek) {
     }
 }
 
+// Bùa dính trên mục tiêu, đốt mỗi giây trong 4 giây
+function lnStick(ref, dmg) {
+    if (ln.stuck.length < 24) ln.stuck.push({ ref, dmg: dmg * 0.25, t: 4, tick: 0 });
+}
+
+function lnHit(ref, dmg) {
+    if (!ref || ref.dead || ref.hp <= 0) return;
+    if (bosses.includes(ref)) applyDamageToBoss(ref, dmg);
+    else if (enemies.includes(ref)) applyDamageToEnemy(ref, dmg);
+}
+
 function lnCastPhu() {
     const dmg = computePlayerDamage(LN.phuDmg);
     if (ln.am >= 100) {
-        for (let i = 0; i < 15; i++) lnTalisman(player.angle + i * Math.PI * 2 / 15, dmg, "am", true);
+        // Thu hồi mọi lá bùa đang dính rồi dựng bão bùa
+        for (const k of ln.stuck) {
+            lnHit(k.ref, dmg);
+            if (k.ref) ln.trail.push({ x: k.ref.x, y: k.ref.y, t: 0, fly: true });
+        }
+        ln.stuck.length = 0;
         ln.stormT = 2.0;
         ln.am = 50;
         showToast("☯ CỰC ÂM: BÃO BÙA!", "#a78bfa");
@@ -1592,31 +1611,26 @@ function lnCastPhu() {
     ln.speedT = 2;
 }
 
-function lnOrb(tx, ty, delay) {
-    ln.orbs.push({ sx: player.x, sy: player.y, tx, ty, t: -delay, dur: 0.35, dmg: computePlayerDamage(LN.orbDmg) });
+function lnBurst(x, y, delay) {
+    ln.orbs.push({ x, y, t: delay, dmg: computePlayerDamage(LN.orbDmg) });
 }
 
+// Lướt theo hướng ngắm, bung trận Dương tại điểm đến
 function lnCastBo() {
-    // Lướt theo hướng ngắm rồi ném cầu Dương từ xa (không đánh gần)
     dashState.dirX = Math.cos(player.angle);
     dashState.dirY = Math.sin(player.angle);
-    dashState.active = 0.16;
-    player.invuln = Math.max(player.invuln || 0, 0.35);
-    const target = findNearestEnemy(player.x, player.y, 600);
-    const tx = target ? target.x : player.x + Math.cos(player.angle) * 320;
-    const ty = target ? target.y : player.y + Math.sin(player.angle) * 320;
+    dashState.active = LN.dashTime;
+    ln.dashT = LN.dashTime;
+    player.invuln = Math.max(player.invuln || 0, LN.dashTime + 0.2);
+    sfx.dash();
     if (ln.duong >= 100) {
-        for (let i = 0; i < 6; i++) {
-            const a = i * Math.PI / 3;
-            lnOrb(tx + Math.cos(a) * 90, ty + Math.sin(a) * 90, 0.15 + i * 0.1);
-        }
-        lnOrb(tx, ty, 0.8);
+        ln.ult = true;
         ln.duong = 50;
-        showToast("☯ CỰC DƯƠNG: LIÊN HOÀN DƯƠNG CẦU!", "#fbbf24");
+        showToast("☯ CỰC DƯƠNG: LIÊN HOÀN TRẬN!", "#fbbf24");
     } else {
-        lnOrb(tx, ty, 0.1);
+        ln.ult = false;
         ln.duong = Math.min(100, ln.duong + 10);
-        if (ln.duong > 50) ln.empowered = 3;
+        if (ln.duong > 50) ln.empowered = 1;
     }
     ln.speedT = 2;
 }
@@ -1629,9 +1643,8 @@ function lnBasicAttack(angles, isAutoGun) {
     angles.forEach((a) => lnTalisman(a, dmg, kind, false));
     if (!isAutoGun) {
         if (ln.empowered > 0) {
-            ln.empowered--;
-            lnTalisman(angles[0] - 0.22, dmg, "duong", false);
-            lnTalisman(angles[0] + 0.22, dmg, "duong", false);
+            ln.empowered = 0;
+            for (const off of [-0.36, -0.18, 0.18, 0.36]) lnTalisman(angles[0] + off, dmg * 1.5, "duong", true);
         }
         if (ln.buffT > 0 && ln.am > 50) lnTalisman(angles[0] + 0.1, dmg, "am", true);
         sfx.shoot();
@@ -1643,14 +1656,41 @@ function lnUpdate(dt) {
     ln.buffT = Math.max(0, ln.buffT - dt);
     ln.speedT = Math.max(0, ln.speedT - dt);
 
+    if (ln.dashT > 0) {
+        ln.dashT -= dt;
+        ln.trail.push({ x: player.x, y: player.y, t: 0 });
+        if (ln.dashT <= 0) {
+            lnBurst(player.x, player.y, 0);
+            if (ln.ult) {
+                for (let i = 0; i < 6; i++) {
+                    const a = i * Math.PI / 3;
+                    lnBurst(player.x + Math.cos(a) * 140, player.y + Math.sin(a) * 140, 0.12 * (i + 1));
+                }
+            }
+        }
+    }
     for (let i = ln.orbs.length - 1; i >= 0; i--) {
         const o = ln.orbs[i];
-        o.t += dt;
-        if (o.t >= o.dur) {
-            damageEnemiesInRadius(o.tx, o.ty, 100, o.dmg);
-            ln.rings.push({ x: o.tx, y: o.ty, r: 100, t: 0, color: "#fbbf24" });
+        o.t -= dt;
+        if (o.t <= 0) {
+            damageEnemiesInRadius(o.x, o.y, 130, o.dmg);
+            ln.rings.push({ x: o.x, y: o.y, r: 130, t: 0, color: "#fbbf24" });
             ln.orbs.splice(i, 1);
         }
+    }
+    for (let i = ln.stuck.length - 1; i >= 0; i--) {
+        const k = ln.stuck[i];
+        k.t -= dt;
+        k.tick += dt;
+        if (k.tick >= 1) {
+            k.tick = 0;
+            lnHit(k.ref, k.dmg);
+        }
+        if (k.t <= 0 || !k.ref || k.ref.dead || k.ref.hp <= 0) ln.stuck.splice(i, 1);
+    }
+    for (let i = ln.trail.length - 1; i >= 0; i--) {
+        ln.trail[i].t += dt;
+        if (ln.trail[i].t >= 0.3) ln.trail.splice(i, 1);
     }
 
     if (ln.stormT > 0) {
@@ -1691,17 +1731,42 @@ function lnDrawTalisman(x, y, ang, kind) {
     ctx.restore();
 }
 
+function lnDrawTaiji(x, y, r, rot) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(rot);
+    const disc = (cx, cy, rad, col, a0 = 0, a1 = Math.PI * 2) => {
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.arc(cx, cy, rad, a0, a1);
+        ctx.fill();
+    };
+    disc(0, 0, r, "#f8fafc");
+    disc(0, 0, r, "#111827", -Math.PI / 2, Math.PI / 2);
+    disc(0, -r / 2, r / 2, "#111827");
+    disc(0, r / 2, r / 2, "#f8fafc");
+    disc(0, -r / 2, r / 7, "#f8fafc");
+    disc(0, r / 2, r / 7, "#111827");
+    ctx.restore();
+}
+
 function lnDraw() {
     if (!isLN()) return;
-    for (const o of ln.orbs) {
-        if (o.t < 0) continue;
-        const p = o.t / o.dur;
-        const x = o.sx + (o.tx - o.sx) * p;
-        const y = o.sy + (o.ty - o.sy) * p - Math.sin(Math.PI * p) * 60;
-        ctx.fillStyle = "#ea580c";
-        ctx.fillRect(x - 9, y - 9, 18, 18);
-        ctx.fillStyle = "#fde68a";
-        ctx.fillRect(x - 5, y - 5, 10, 10);
+    // Trận âm dương xoay dưới chân
+    ctx.save();
+    ctx.globalAlpha = 0.35;
+    lnDrawTaiji(player.x, player.y + 8, 34, elapsedTime * 1.5);
+    ctx.restore();
+    for (const q of ln.trail) {
+        const p = q.t / 0.3;
+        ctx.save();
+        ctx.globalAlpha = 0.6 * (1 - p);
+        if (q.fly) lnDrawTalisman(q.x + (player.x - q.x) * p, q.y + (player.y - q.y) * p, p * 12, "am");
+        else lnDrawTaiji(q.x, q.y, 16, q.t * 20);
+        ctx.restore();
+    }
+    for (const k of ln.stuck) {
+        if (k.ref) lnDrawTalisman(k.ref.x, k.ref.y - (k.ref.radius || 14) - 6, Math.PI / 2, "am");
     }
     if (ln.stormT > 0) {
         const r = lnStormRadius();
@@ -1714,6 +1779,7 @@ function lnDraw() {
         const p = g.t / 0.35;
         ctx.save();
         ctx.globalAlpha = 1 - p;
+        if (g.color === "#fbbf24") lnDrawTaiji(g.x, g.y, g.r * (0.4 + 0.6 * p), p * 6);
         ctx.fillStyle = g.color;
         for (let i = 0; i < 36; i++) {
             const a = i * Math.PI / 18;
@@ -2257,7 +2323,7 @@ function getMaxPassiveSlots() {
 
 function getMaxActiveSlots() {
     const charId = getActiveCharacterId();
-    const charBonus = (charId === "bigbag" || charId === "hakari" || charId === "luongnghi") ? 1 : 0;
+    const charBonus = charId === "bigbag" ? 1 : 0;
     return 5 + countEffectiveEquip("leg_bag") + charBonus;
 }
 
@@ -2267,8 +2333,20 @@ function getOwnedPassiveIds() {
     return PASSIVE_SKILLS.map((s) => s.id).filter((id) => (skillLevels[id] || 0) > 0);
 }
 
+function isSpecialSkill(id) {
+    const def = ACTIVE_SKILLS.find((s) => s.id === id);
+    if (!def) return false;
+    return Boolean(def.characterOnly || def.gojoOnly) || (id === "timestop" && getActiveCharacterId() === "gojo");
+}
 function getOwnedActiveIds() {
-    return ACTIVE_SKILLS.map((s) => s.id).filter((id) => (skillLevels[id] || 0) > 0);
+    return ACTIVE_SKILLS.map((s) => s.id).filter((id) => (skillLevels[id] || 0) > 0 && !isSpecialSkill(id));
+}
+function getSpecialSkills() {
+    const keyOf = { ln_bo: "Q", ln_phu: "E", hollow_purple: "R" };
+    return ACTIVE_SKILLS.filter((s) => (skillLevels[s.id] || 0) > 0 && isSpecialSkill(s.id)).map((s) => ({
+        id: s.id, key: keyOf[s.id] || "E", type: "active", level: skillLevels[s.id],
+        name: s.id === "timestop" ? "Vô Lượng Không Xứ" : s.name
+    }));
 }
 
 function pruneExtraSkillSlots() {
@@ -2410,6 +2488,7 @@ function renderSkillChoices(excludeIds = []) {
         pool.push(s);
     });
     ACTIVE_SKILLS.forEach((s) => {
+        if (s.id === "dash" && isLN()) return;
         if (s.gojoOnly && getActiveCharacterId() !== "gojo") return;
         if (s.characterOnly && getActiveCharacterId() !== s.characterOnly) return;
         const lvl = skillLevels[s.id] || 0;
@@ -2888,6 +2967,11 @@ window.addEventListener("keydown", (e) => {
     if (!gameRunning || gamePaused || !player.alive) return;
 
     if (gate30kCutscene) return;
+    const special = getSpecialSkills().find((s) => code === "Key" + s.key);
+    if (special) {
+        if (!e.repeat) useActive(special.id);
+        return;
+    }
     if (code === "KeyQ") {
         useDashSkill();
         return;
@@ -2991,6 +3075,10 @@ function useClick() {
 
 function useDashSkill() {
     if (activeEffects.curseSealTimer > 0) return;
+    if (isLN()) {
+        useActive("ln_bo");
+        return;
+    }
     const dashLvl = getEffectiveSkillLevel("dash");
     if (dashLvl <= 0) return;
 
@@ -7136,7 +7224,7 @@ function updatePlayer(dt) {
     if (gameSettings.autoActiveSkills && activeEffects.curseSealTimer <= 0 && player.alive) {
         const hasNearbyTarget = Boolean(findNearestEnemy(player.x, player.y, 650));
         if (hasNearbyTarget && player.energy >= 20) {
-            const autoIds = getOwnedActiveIds();
+            const autoIds = getOwnedActiveIds().concat(getSpecialSkills().map((s) => s.id));
             for (const aid of autoIds) {
                 if (aid === "click" || aid === "dash") continue;
                 if (aid === "god" && player.hp > player.maxHp * 0.45) continue;
@@ -7843,6 +7931,48 @@ function drawPixelMap(camX, camY, viewW, viewH) {
                 const t = fx7Hash(base, 40 + k);
                 const spr = t < 0.42 ? D.tuft : t < 0.64 ? D.flowers[Math.floor(fx7Hash(base, 90 + k) * 3) % 3] : t < 0.84 ? D.rock : D.mush;
                 ctx.drawImage(spr, snap(cx * CH + fx7Hash(base, 50 + k) * (CH - 30)), snap(cy * CH + fx7Hash(base, 60 + k) * (CH - 20)));
+            }
+        }
+    }
+    // Cảnh lớn (ô 520px): hồ sen, cây cổ thụ, đèn đá
+    const BIG = 520;
+    for (let cy = Math.floor(camY / BIG) - 1; cy <= Math.floor((camY + viewH) / BIG) + 1; cy++) {
+        for (let cx = Math.floor(camX / BIG) - 1; cx <= Math.floor((camX + viewW) / BIG) + 1; cx++) {
+            const base = Math.imul(cx, 73856093) ^ Math.imul(cy, 19349663);
+            const h = fx7Hash(base, 111);
+            const x = snap(cx * BIG + 110 + fx7Hash(base, 112) * 300);
+            const y = snap(cy * BIG + 110 + fx7Hash(base, 113) * 300);
+            const blob = (ox, oy, rx, ry, col) => {
+                ctx.fillStyle = col;
+                for (let j = -ry; j <= ry; j += 6) {
+                    const w = snap(rx * Math.sqrt(Math.max(0, 1 - (j * j) / (ry * ry))));
+                    ctx.fillRect(x + ox - w, y + oy + j, w * 2, 6);
+                }
+            };
+            if (h < 0.25) {
+                blob(0, 0, 96, 54, "#4b5563");
+                blob(0, 0, 87, 48, "#0e3a4a");
+                blob(-6, -3, 60, 30, "#125066");
+                blob(-30, 6, 12, 6, "#3f8f5a");
+                blob(33, -12, 12, 6, "#3f8f5a");
+                blob(33, -15, 6, 6, "#f9a8d4");
+                ctx.fillStyle = "#7dd3fc";
+                ctx.fillRect(x - 24 + snap(Math.sin(elapsedTime * 2 + cx) * 9), y - 18, 18, 3);
+            } else if (h < 0.55) {
+                blob(6, 36, 45, 15, "rgba(0,0,0,0.35)");
+                ctx.fillStyle = "#4a3426";
+                ctx.fillRect(x - 9, y, 18, 39);
+                blob(0, -12, 54, 36, "#1f4d33");
+                blob(-9, -24, 39, 24, "#2c6b43");
+                blob(-15, -33, 18, 12, "#43915a");
+            } else if (h < 0.72) {
+                blob(0, 0, 54, 30, "rgba(251,191,36,0.10)");
+                ctx.fillStyle = "#6b7280";
+                ctx.fillRect(x - 6, y - 6, 12, 27);
+                ctx.fillRect(x - 15, y - 24, 30, 6);
+                ctx.fillRect(x - 12, y + 21, 24, 6);
+                ctx.fillStyle = "#fbbf24";
+                ctx.fillRect(x - 9, y - 18, 18, 12);
             }
         }
     }
@@ -9346,6 +9476,7 @@ function updateBullets(dt) {
                 if (b.freeze) e.slowTimer = 2.5;
                 const hitAng = Math.atan2(b.y - e.y, b.x - e.x);
                 applyDamageToEnemy(e, b.damage, b.poison, hitAng);
+                if (b.seek && isLN()) lnStick(e, b.damage);
                 if (b.isCrit) {
                     spawnSpriteFx("crit", e.x, e.y - e.radius * 0.2, Math.min(1.5, Math.max(0.6, e.radius / 26)));
                     addFloatingText(e.x, e.y - e.radius - 14, "CHÍ MẠNG!", "#fbbf24");
@@ -9473,6 +9604,7 @@ function updateBullets(dt) {
                 if (!b.infiniteBounce && b.hitIds.has(boss.id)) continue;
                 if (Math.hypot(b.x - boss.x, b.y - boss.y) <= b.radius + boss.radius) {
                     applyDamageToBoss(boss, b.damage);
+                    if (b.seek && isLN()) lnStick(boss, b.damage);
                     b.hitIds.add(boss.id);
                     hitSomething = true;
                     break;
@@ -15983,6 +16115,41 @@ function drawKillStreakHUD() {
 /* =======================
    THANH KỸ NĂNG HUD, VÒNG LẶP CHÍNH & RESET / END GAME
 ======================= */
+function drawSpecialSkillHUD() {
+    const list = getSpecialSkills();
+    const size = 64, gap = 10;
+    const y = canvas.height - size - (isTouchDevice ? 190 : 18);
+    list.forEach((sk, i) => {
+        const x = canvas.width - 18 - (list.length - i) * (size + gap) + gap;
+        renderedSkillSlotRects.push({ x, y, w: size, h: size, skill: sk });
+        const st = activeStates[sk.id];
+        ctx.fillStyle = "#0f172a";
+        ctx.fillRect(x, y, size, size);
+        ctx.strokeStyle = "#fbbf24";
+        ctx.lineWidth = 3;
+        ctx.strokeRect(x, y, size, size);
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "bold 10px Arial";
+        const words = sk.name.split(" ");
+        ctx.fillText(words.slice(0, 2).join(" "), x + size / 2, y + 24, size - 6);
+        ctx.fillText(words.slice(2).join(" "), x + size / 2, y + 37, size - 6);
+        ctx.fillStyle = "#fbbf24";
+        ctx.fillText(`[${sk.key}]`, x + size / 2, y + size - 7);
+        if (st && st.cooldown > 0) {
+            ctx.fillStyle = "rgba(0,0,0,0.7)";
+            ctx.fillRect(x, y, size, size * Math.min(1, st.cooldown / Math.max(0.1, st.maxCooldown)));
+            ctx.fillStyle = "#ffffff";
+            ctx.font = "bold 18px Arial";
+            ctx.fillText(Math.ceil(st.cooldown) + "s", x + size / 2, y + size / 2 + 6);
+        }
+        if (activeEffects.curseSealTimer > 0) {
+            ctx.fillStyle = "rgba(76, 29, 149, 0.75)";
+            ctx.fillRect(x, y, size, size);
+        }
+    });
+}
+
 function drawSkillBarHUD() {
     const { passives, actives } = getSkillSlotList();
     const maxP = getMaxPassiveSlots();
@@ -15992,6 +16159,8 @@ function drawSkillBarHUD() {
     renderedSkillSlotRects = [];
 
     lnDrawGauge(canvas.height - 114);
+
+    drawSpecialSkillHUD();
 
     // Hàng trên: Kỹ năng Nội tại (5 ô cơ bản, 6 ô khi có Túi đồ)
     const totalPW = maxP * boxSize + (maxP - 1) * gap;
