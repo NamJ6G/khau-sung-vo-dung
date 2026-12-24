@@ -2259,3 +2259,12 @@ body.in-menu #supportCoinHudBadge {
 .char-card { border-radius: 3px; }
 .char-card.selected { border-color: #fde047; box-shadow: 0 0 0 3px #fde047; }
 #toastContainer { bottom: 100px; }
+
+/* ===== TRANG TRÍ MÀN HÌNH CHÍNH ===== */
+#menuScene, #menuTips { position: absolute; color: #e2e8f0; pointer-events: none; }
+#menuScene { left: 4vw; top: 50%; transform: translateY(-50%); width: min(26vw, 360px); text-align: center; }
+#menuScene canvas { width: 100%; image-rendering: pixelated; }
+#menuTips { right: 4vw; top: 50%; transform: translateY(-50%); width: min(22vw, 280px); background: #17263d; border: 3px solid #fde047; box-shadow: 8px 8px 0 #050a14; padding: 16px; line-height: 1.5; }
+#menuTips h3 { margin: 0 0 8px; color: #fde047; }
+#menuTips p { min-height: 3em; margin: 0; }
+@media (max-width: 1000px) { #menuScene, #menuTips { display: none; } }

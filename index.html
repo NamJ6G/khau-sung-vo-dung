@@ -16,6 +16,8 @@
 
         <!-- MENU CHÍNH -->
         <div id="mainMenu">
+            <div id="menuScene" aria-hidden="true"><canvas id="menuGun" width="360" height="220"></canvas><p>Súng thì vô dụng, người cầm thì không.</p></div>
+            <aside id="menuTips"><h3>Mẹo sinh tồn</h3><p id="menuTip"></p></aside>
             <div class="menu-content">
                 <h1>KHẨU SÚNG VÔ DỤNG</h1>
                 <p class="menu-subtitle">CHỌN CHẾ ĐỘ CHƠI</p>
@@ -284,6 +286,45 @@
     </div>
 
     <script src="script.js"></script>
+<script>
+(() => {
+    const menu = document.getElementById("mainMenu");
+    const g = document.getElementById("menuGun").getContext("2d");
+    const tips = ["Đứng yên là cách nhanh nhất để về menu.", "Tạm dừng vẫn thao tác được túi đồ.", "Rương càng nhiều sao, đồ càng đáng mở.", "Thắng Bình thường hoặc Khó để mở nhân vật mới.", "Lưỡng Nghi Sư: Q để lướt, E để thả bùa."];
+    const tip = document.getElementById("menuTip");
+    let n = 0;
+    const next = () => { tip.textContent = tips[n++ % tips.length]; };
+    next();
+    setInterval(next, 4000);
+    const R = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    function draw(ms) {
+        if (!still) requestAnimationFrame(draw);
+        if (menu.classList.contains("hidden")) return;
+        const t = still ? 1.4 : (ms / 1000) % 3;
+        const kick = t > 1 && t < 1.15 ? -12 : 0;
+        g.clearRect(0, 0, 360, 220);
+        // khẩu súng pixel
+        R(40 + kick, 70, 170, 44, "#94a3b8"); R(40 + kick, 70, 170, 10, "#e2e8f0");
+        R(200 + kick, 80, 20, 20, "#475569"); R(56 + kick, 60, 14, 10, "#475569");
+        R(60 + kick, 114, 46, 70, "#92400e"); R(60 + kick, 114, 12, 70, "#b45309");
+        R(108 + kick, 114, 34, 8, "#475569"); R(134 + kick, 122, 8, 18, "#475569");
+        // bắn ra... lá cờ
+        if (t > 1) {
+            const p = Math.min(1, (t - 1) * 4);
+            R(220, 88, 70 * p, 5, "#cbd5e1");
+            if (p === 1) {
+                const droop = Math.min(24, Math.max(0, t - 1.8) * 40);
+                R(290, 70 + droop, 62, 36, "#fde047");
+                g.fillStyle = "#7f1d1d";
+                g.font = "bold 16px 'Chakra Petch', sans-serif";
+                g.fillText("PẰNG?", 297, 94 + droop);
+            }
+        }
+    }
+    requestAnimationFrame(draw);
+})();
+</script>
 </body>
 
 </html>
