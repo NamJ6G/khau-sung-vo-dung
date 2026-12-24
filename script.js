@@ -1543,12 +1543,6 @@ const CHARACTERS_DB = [
         name: "Lưỡng Nghi Sư",
         color: "#2dd4bf",
         desc: "Chỉ đánh xa bằng bùa Âm/Dương. Có sẵn 2 chiêu: Trấn Hồn Phù (tích Âm) và Hạo Dương Bộ (tích Dương). Trên 50 được cường hóa, đủ 100 tung tuyệt kỹ (Q và E, không học được Dash)."
-    },
-    {
-        id: "phaosu",
-        name: "Pháo Sư",
-        color: "#fb923c",
-        desc: "Sát thương +30%, chạy chậm hơn 15%."
     }
 ];
 
@@ -3433,7 +3427,6 @@ function computePlayerDamage(baseDamage) {
     if (getActiveCharacterId() === "engineer" && trainingStats.techPoints > 0) {
         dmg *= 1 + trainingStats.techPoints;
     }
-    if (getActiveCharacterId() === "phaosu") dmg *= 1.3;
     // 2. Kỹ năng Hy sinh
     const sacLvl = skillLevels.sacrifice || 0;
     if (sacLvl === 1) dmg *= 1.5;
@@ -7345,7 +7338,6 @@ function updatePlayer(dt) {
     if (activeEffects.juice > 0) moveSpeed *= activeEffects.juiceMult;
     if (characterCombatState.hakariJackpotTimer > 0) moveSpeed *= 3.0;
     if (isLN() && ln.speedT > 0) moveSpeed *= 1.3;
-    if (getActiveCharacterId() === "phaosu") moveSpeed *= 0.85;
 
     if (player.cageTimer > 0 && (scPlayer.slowResist || 0) > 0) {
         player.cageTimer = Math.max(0, player.cageTimer - dt * scPlayer.slowResist);
@@ -11238,7 +11230,6 @@ function buildHeroSprite(id, accent, frame) {
         case "hakari": hair = "#0f0f12"; skin = "#d9a477"; pants = "#1c1917"; break;
         case "gojo": hair = "#f8fafc"; shirt = "#1e1b4b"; pants = "#0f172a"; skin = "#fde8d7"; break;
         case "luongnghi": hair = "#1f2937"; shirt = "#0f766e"; pants = "#134e4a"; break;
-        case "phaosu": hair = "#7c2d12"; shirt = "#ea580c"; pants = "#431407"; break;
     }
     const dark = heroShade(shirt, -0.35);
     const light = heroShade(shirt, 0.3);
@@ -17594,7 +17585,7 @@ function openCharacterSelectMenu() {
     const unlocked = Math.max(1, characterProgress.unlockedCount || 1);
     const isCharUnlocked = (ch, idx) => {
         if (ch.id === "miner") return Boolean(characterProgress.minerCommandUnlocked);
-        if (ch.id === "luongnghi" || ch.id === "phaosu") return true;
+        if (ch.id === "luongnghi") return true;
         return idx < unlocked;
     };
     const curSelIdx = CHARACTERS_DB.findIndex((c) => c.id === selectedCharacterId);
@@ -20229,7 +20220,7 @@ function renderSupportShopUI(viewOnly = false) {
 
     modal.style.display = "flex";
     modal.innerHTML = `
-      <div style="background:#0f172a;border:2px solid #facc15;border-radius:14px;max-width:860px;width:100%;max-height:88vh;display:flex;flex-direction:column;padding:16px;color:#f8fafc;">
+      <div class="shop-box" style="background:#0f172a;border:2px solid #facc15;border-radius:14px;max-width:1040px;width:100%;max-height:88vh;display:flex;flex-direction:column;padding:16px;color:#f8fafc;">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;flex-shrink:0;">
           <h3 style="margin:0;color:#facc15;">🛒 CỬA HÀNG THẺ HỖ TRỢ (${viewOnly ? "TÚI THẺ ĐÃ MUA" : "MỐC 2.000 ĐIỂM"})</h3>
           <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
@@ -20258,7 +20249,7 @@ function renderSupportShopUI(viewOnly = false) {
                 const canBuy = playerCoins >= finalCost;
                 const isLocked = brotatoShopState.locked[idx];
                 const borderColor = isLocked ? "#facc15" : colors[c.rank];
-                return `<div style="background:${cardBg[c.rank]};border:2px solid ${borderColor};box-shadow:0 0 12px ${borderColor}55;border-radius:10px;padding:10px;display:flex;flex-direction:column;justify-content:space-between;">
+                return `<div class="shop-card" style="--rank:${borderColor};background:${cardBg[c.rank]};border:2px solid ${borderColor};box-shadow:0 0 12px ${borderColor}55;border-radius:10px;padding:10px;display:flex;flex-direction:column;justify-content:space-between;">
 
                   <div>
                     <div style="display:flex;justify-content:space-between;font-size:11px;font-weight:700;">

@@ -2330,3 +2330,73 @@ body.in-menu #supportCoinHudBadge {
 #mainMenu .menu-content .menu-btn:hover { transform: translateY(-2px); filter: brightness(1.15); }
 #mainMenu .menu-content .menu-btn:active { transform: translateY(4px); box-shadow: none; }
 #mainMenu .menu-note { background: none; border: 0; color: #cfc3ee; text-shadow: 0 1px 3px #000; }
+
+/* ===== CÁC MÀN CHỌN THẺ: cùng phong cách sảnh ===== */
+#skillScreen, #bossRewardScreen, #trainingScreen, #supportShopScreen, #supportShopModal, #characterSelectMenu {
+    background: linear-gradient(rgba(11,13,42,.93), rgba(59,35,102,.93)); font-family: "Chakra Petch", "Segoe UI", sans-serif;
+}
+#skillScreen h1, #bossRewardScreen h1, #trainingScreen h1, .char-select-header h2, .support-shop-title {
+    color: #ffe08a; -webkit-text-fill-color: #ffe08a; background: none; text-shadow: 0 3px 0 #b45309, 0 6px 0 #4a1d0b;
+}
+.char-select-box, .support-shop-box, .item-modal-box, #skillDetailModal .item-modal-box {
+    background: #171440; border: 2px solid #8b6fd0; border-radius: 12px; box-shadow: 0 20px 60px rgba(0,0,0,.6);
+}
+.skill-card, .char-card, .support-card {
+    background: linear-gradient(#2a2466, #15123a); border: 2px solid #8b6fd0; border-top: 6px solid #ffc53d;
+    border-radius: 10px; color: #f4efff; box-shadow: 0 6px 0 #07071a; transition: transform .12s, box-shadow .12s;
+}
+.skill-card:hover, .char-card:hover:not(.locked), .support-card:hover:not(.purchased):not(.unaffordable) {
+    transform: translateY(-5px); border-color: #ffe08a; box-shadow: 0 11px 0 #07071a, 0 0 24px rgba(255,197,61,.45);
+}
+.char-card.selected { border-color: #ffe08a; background: linear-gradient(#4a3a80, #221a55); box-shadow: 0 0 0 3px #ffe08a, 0 0 26px rgba(255,197,61,.5); }
+.support-card.rarity-common { border-top-color: #9ca3af; } .support-card.rarity-uncommon { border-top-color: #22c55e; }
+.support-card.rarity-rare { border-top-color: #3b82f6; } .support-card.rarity-legendary { border-top-color: #ec4899; }
+.support-card.rarity-mythical { border-top-color: #ef4444; }
+.support-buy-btn, .support-skip-btn, #skipSkill, #skipTraining, #skipRewardBtn, .item-modal-actions button {
+    font-family: inherit; border-radius: 6px; border: 2px solid #8b6fd0; box-shadow: 0 4px 0 #07071a; cursor: pointer;
+}
+.support-buy-btn:not(:disabled) { background: linear-gradient(#ffe08a, #f59e0b); color: #3a1a05; border-color: #fff0b8; }
+.inv-section { background: rgba(23,20,64,.9); border: 2px solid #8b6fd0; border-radius: 10px; padding: 6px 8px; }
+
+/* ===== THẺ KIỂU LÁ BÀI ===== */
+#skillCards, #bossRewardCards, #trainingCards { gap: 24px !important; align-items: stretch; flex-wrap: wrap; justify-content: center; }
+#skillCards .skill-card, #trainingCards .skill-card, #bossRewardCards > * {
+    position: relative; overflow: hidden; width: 240px !important; min-height: 320px; padding: 150px 18px 20px !important; box-sizing: border-box;
+    background: linear-gradient(#3b2d80 0 128px, #ffc53d 128px 132px, #15123a 132px) !important;
+    border: 3px solid #ffc53d !important; border-radius: 16px !important; box-shadow: 0 10px 0 #07071a, 0 0 30px rgba(255,197,61,.25) !important;
+}
+#skillCards .skill-card::before, #trainingCards .skill-card::before, #bossRewardCards > *::before {
+    content: "✦"; position: absolute; top: 24px; left: 50%; margin-left: -41px; width: 82px; height: 82px; border-radius: 50%;
+    display: grid; place-items: center; font-size: 44px; color: #ffe08a; background: #15123a; border: 3px solid #ffe08a; box-shadow: 0 0 24px #ffc53d;
+}
+#trainingCards .skill-card::before { content: "▲"; font-size: 34px; }
+#bossRewardCards > *::before { content: "♛"; }
+.skill-card::after, .char-card::after, .support-card::after {
+    content: ""; position: absolute; top: 0; bottom: 0; width: 45%; left: -70%; transform: skewX(-20deg);
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,.22), transparent); transition: left .5s; pointer-events: none;
+}
+.skill-card:hover::after, .char-card:hover::after, .support-card:hover::after { left: 130%; }
+.skill-card .skill-name { font-size: 21px; color: #ffe08a; }
+.skill-card .skill-desc { font-size: 14px; color: #e9e4ff; }
+.char-card, .support-card { position: relative; overflow: hidden; }
+#characterGrid .char-card { border: 3px solid #8b6fd0; border-radius: 16px; padding-top: 18px; }
+#characterGrid .char-card:not(.locked) { background: linear-gradient(#4a3a9a 0 76px, #ffc53d 76px 79px, #15123a 79px); }
+#characterGrid .char-card.selected { border-color: #ffe08a; }
+#characterGrid .char-preview-cv { transform: scale(1.12); box-shadow: 0 0 18px rgba(255,224,138,.55); border-radius: 50%; }
+.support-card { border-width: 3px; border-radius: 16px; min-height: 280px; }
+.support-card-name { font-size: 18px; color: #ffe08a; }
+#itemModal .item-modal-box { border: 3px solid #ffc53d; border-radius: 18px; background: linear-gradient(#3b2d80 0 70px, #171440 70px); }
+#inventoryBagRow > *, #inventoryEquippedRow > * { border: 2px solid #8b6fd0; border-radius: 10px; background: linear-gradient(#2a2466, #100e2b); }
+
+/* ===== CỬA HÀNG THẺ HỖ TRỢ ===== */
+#supportShopModal { font-family: "Chakra Petch", "Segoe UI", sans-serif; background: linear-gradient(rgba(11,13,42,.93), rgba(59,35,102,.95)) !important; }
+#supportShopModal .shop-box { background: #171440 !important; border: 3px solid #ffc53d !important; border-radius: 20px !important; padding: 24px !important; }
+#supportShopModal .shop-card {
+    min-height: 320px; padding: 130px 14px 14px !important; position: relative; border-width: 3px !important; border-radius: 16px !important; text-align: center;
+    background: linear-gradient(#2a2466 0 108px, var(--rank) 108px 112px, #15123a 112px) !important;
+}
+#supportShopModal .shop-card::before {
+    content: "✚"; position: absolute; top: 20px; left: 50%; margin-left: -34px; width: 68px; height: 68px; border-radius: 50%;
+    display: grid; place-items: center; font-size: 34px; color: var(--rank); background: #100e2b; border: 3px solid var(--rank); box-shadow: 0 0 22px var(--rank);
+}
+#supportShopModal button { font-family: inherit; box-shadow: 0 4px 0 #07071a; }
