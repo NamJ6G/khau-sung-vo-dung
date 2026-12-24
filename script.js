@@ -2445,7 +2445,7 @@ function getOwnedActiveIds() {
 function getSpecialSkills() {
     const keyOf = { ln_bo: "Q", ln_phu: "E", hollow_purple: "R" };
     return ACTIVE_SKILLS.filter((s) => (skillLevels[s.id] || 0) > 0 && isSpecialSkill(s.id)).map((s) => ({
-        id: s.id, key: keyOf[s.id] || "E", type: "active", level: skillLevels[s.id],
+        id: s.id, key: keyOf[s.id] || "E", type: "active", level: getEffectiveSkillLevel(s.id),
         name: s.id === "timestop" ? "Vô Lượng Không Xứ" : s.name
     }));
 }
@@ -2765,7 +2765,7 @@ function closeSkillScreen() {
 
 skipSkillBtn.addEventListener("click", closeSkillScreen);
 
-const SHARD = { id: "myth_shard", name: "Mảnh Vỡ Cội Nguồn", rarity: "mythical", rarityLabel: "MYTHICAL", price: 50, icon: "💠", desc: "Mỗi mảnh đang trang bị: +1 sao cho kỹ năng đặc biệt và kỹ năng bị động (tối đa 3). Hakari: +5% tỉ lệ jackpot." };
+const SHARD = { id: "myth_shard", name: "Mảnh Vỡ Cội Nguồn", rarity: "mythical", rarityLabel: "MYTHICAL", price: 50, icon: '<span class="shard-ico"></span>', desc: "Mỗi mảnh đang trang bị: +1 sao cho kỹ năng đặc biệt và kỹ năng bị động (tối đa 3). Hakari: +5% tỉ lệ jackpot." };
 const hasShard = () => hasEffectiveEquip("myth_shard");
 
 function getEffectiveSkillLevel(id) {
@@ -2793,24 +2793,14 @@ function shardUpdate() {
         showToast("💠 Đã nhặt Mảnh Vỡ Cội Nguồn", "#ef4444");
     }
 }
+// Quả cầu: hiệu ứng "arcane orb" của pixelfx (MIT, (c) 2026 Patch, Hugo Duprez), xem pixelfx-LICENSE.txt
+const shardSheet = new Image();
+shardSheet.src = "manhvo.png";
 function drawGroundShards() {
+    if (!shardSheet.complete || !shardSheet.naturalWidth) return;
+    const f = Math.floor(elapsedTime * 15) % 36;
     for (const g of groundShards) {
-        const y = g.y + Math.sin(elapsedTime * 4) * 5;
-        ctx.fillStyle = "rgba(34, 211, 238, 0.3)";
-        ctx.beginPath();
-        ctx.arc(g.x, y, 24, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = "#22d3ee";
-        ctx.strokeStyle = "#ffffff";
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(g.x, y - 18);
-        ctx.lineTo(g.x + 11, y);
-        ctx.lineTo(g.x, y + 18);
-        ctx.lineTo(g.x - 11, y);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
+        ctx.drawImage(shardSheet, (f % 6) * 136, Math.floor(f / 6) * 112, 136, 112, g.x - 68, g.y - 52, 136, 112);
     }
 }
 
@@ -16344,6 +16334,7 @@ function drawSpecialSkillHUD() {
         ctx.fillText(words.slice(2).join(" "), x + size / 2, y + 37, size - 6);
         ctx.fillStyle = "#fbbf24";
         ctx.fillText(`[${sk.key}]`, x + size / 2, y + size - 7);
+        ctx.fillText("★".repeat(sk.level), x + size / 2, y + 11);
         if (st && st.cooldown > 0) {
             ctx.fillStyle = "rgba(0,0,0,0.7)";
             ctx.fillRect(x, y, size, size * Math.min(1, st.cooldown / Math.max(0.1, st.maxCooldown)));
