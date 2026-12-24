@@ -2268,3 +2268,39 @@ body.in-menu #supportCoinHudBadge {
 #menuTips h3 { margin: 0 0 8px; color: #fde047; }
 #menuTips p { min-height: 3em; margin: 0; }
 @media (max-width: 1000px) { #menuScene, #menuTips { display: none; } }
+
+/* ===== SẢNH BẢN GỌN (ghi đè các kiểu cũ) ===== */
+#mainMenu, #onlineMenu { background: radial-gradient(90% 80% at 70% 45%, #1b2c4a 0%, #0b1220 70%); }
+#mainMenu .menu-content, #onlineMenu .online-content {
+    background: #121c2f; border: 1px solid #273753; border-top: 4px solid #ffc53d;
+    border-radius: 10px; box-shadow: 0 24px 60px rgba(0,0,0,.5);
+    padding: 32px; width: min(420px, 92vw); box-sizing: border-box; text-align: center;
+}
+#mainMenu .menu-content h1 { font-size: 34px; line-height: 1.15; letter-spacing: 0; margin: 0 0 8px; color: #ffc53d; -webkit-text-fill-color: #ffc53d; text-shadow: none; animation: none; }
+#mainMenu .menu-subtitle, #mainMenu .menu-note, #onlineMenu p { color: #9fb3c8; letter-spacing: 0; font-size: 13px; }
+#mainMenu #offlineDifficultySelect { border-color: #273753 !important; border-radius: 6px !important; }
+#mainMenu .menu-btn, #onlineMenu .menu-btn {
+    display: block; width: 100%; margin: 10px 0 0; padding: 13px; box-sizing: border-box;
+    background: #1d2b45; color: #eef4fb; border: 1px solid #34486b; border-radius: 6px;
+    box-shadow: none; font-size: 15px; font-weight: 700; letter-spacing: 0; cursor: pointer;
+}
+#mainMenu #offlineBtn, #onlineMenu #createRoomBtn, #onlineMenu #startGameBtn { background: #ffc53d; border-color: #ffc53d; color: #1a1304; }
+#mainMenu .menu-btn:hover, #onlineMenu .menu-btn:hover { filter: brightness(1.15); transform: none; }
+#mainMenu .menu-btn:active, #onlineMenu .menu-btn:active { transform: translateY(2px); }
+#mainMenu .menu-btn.hidden, #onlineMenu .menu-btn.hidden { display: none; }
+#onlineMenu .back-btn { background: transparent; color: #9fb3c8; }
+#onlineMenu .room-join { display: flex; gap: 8px; margin-top: 10px; align-items: stretch; }
+#onlineMenu .room-join input { flex: 1; min-width: 0; background: #0b1220; color: #eef4fb; border: 1px solid #34486b; border-radius: 6px; padding: 0 12px; text-align: center; }
+#onlineMenu .room-join .menu-btn { width: auto; margin: 0; }
+#onlineMenu .online-content { max-height: 92vh; overflow-y: auto; }
+#onlineMenu #roomLobby { border: 1px solid #273753; background: #0e1727; border-radius: 8px; padding: 16px; margin-top: 16px; }
+#onlineMenu #currentRoomCode { display: inline-block; font-size: 26px; color: #ffc53d; letter-spacing: 4px; user-select: all; }
+#onlineMenu .lobby-player-list > * { background: #16233a; border-left: 3px solid #ffc53d; border-radius: 4px; padding: 8px 10px; margin-top: 6px; }
+@media (min-width: 1001px) {
+    #mainMenu .menu-content { position: absolute; left: 8vw; top: 50%; transform: translateY(-50%); }
+    #menuScene { left: auto; right: 10vw; top: 42%; width: min(36vw, 520px); }
+    #menuScene p { color: #9fb3c8; }
+    #menuTips { right: 10vw; top: auto; bottom: 8vh; transform: none; width: min(36vw, 520px); box-sizing: border-box; background: #121c2f; border: 1px solid #273753; border-left: 4px solid #ffc53d; border-radius: 8px; box-shadow: none; }
+}
+#mainMenu #menuGun { position: static; background: transparent; height: auto; }
+#mainMenu .menu-content h1 { font-size: 30px; text-wrap: balance; text-shadow: none !important; filter: none; }
