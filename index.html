@@ -69,7 +69,24 @@
         </div>
 
         <!-- HUD TRÊN TRÁI -->
-        <div id="hud">
+       <!-- MENU CHỌN NHÂN VẬT OFFLINE (UPDATE 5.0) -->
+    <div id="characterSelectMenu" class="hidden">
+        <div class="char-select-box">
+            <div class="char-select-header">
+                <h2>🎭 CHỌN NHÂN VẬT</h2>
+                <span id="charDiffBadge" class="char-diff-badge">Độ khó: Bình thường</span>
+            </div>
+            <p class="char-select-note">Thắng chế độ <b>Bình thường</b> hoặc <b>Khó</b> để mở khóa nhân vật tiếp theo!</p>
+            <div id="characterGrid" class="character-grid"></div>
+            <div class="char-select-actions">
+                <button id="charBackBtn" class="menu-btn back-btn">⬅ QUAY LẠI</button>
+                <button id="charConfirmStartBtn" class="menu-btn">▶ BẮT ĐẦU TRẬN ĐẤU</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="hud">
+
             <div class="stat">
                 <span>ĐIỂM</span>
                 <strong id="score">0</strong>
@@ -146,10 +163,6 @@
             </div>
         </div>
 
-        <div id="controls">
-            WASD / PHÍM MŨI TÊN: DI CHUYỂN<br />
-            CHUỘT PHẢI: TĂNG TỐC | PHÍM Q: DASH | PHÍM 1-5: KỸ NĂNG
-        </div>
 
         <!-- MÀN HÌNH TẠM DỪNG -->
         <div id="pauseScreen" class="hidden">

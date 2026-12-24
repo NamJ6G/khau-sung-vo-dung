@@ -1549,7 +1549,7 @@ const CHARACTERS_DB = [
 /* ===== LƯỠNG NGHI SƯ ===== */
 const LN = {
     // Chỉnh cân bằng ở đây (1 = 10 sát thương gốc)
-    basicDmg: 0.85, phuDmg: 1.2, orbDmg: 4, stormDmg: 0.6, whirlDmg: 3,
+    basicDmg: 1, phuDmg: 1.2, orbDmg: 4, stormDmg: 0.6, whirlDmg: 3,
     phuCd: 6, boCd: 5, dashTime: 0.36
 };
 const ln = { am: 50, duong: 50, buffT: 0, speedT: 0, empowered: 0, stormT: 0, tick: 0, dashT: 0, stuck: [], trail: [], orbs: [], rings: [], flip: false };
@@ -1750,13 +1750,22 @@ function lnDrawTaiji(x, y, r, rot) {
     ctx.restore();
 }
 
+// Vòng âm dương vẽ DƯỚI nhân vật (dẹt theo mặt đất)
+function lnDrawFloor() {
+    if (!isLN() || !player.alive) return;
+    ctx.save();
+    ctx.translate(player.x, player.y + player.radius);
+    ctx.scale(1, 0.45);
+    for (let i = 0; i < 24; i++) {
+        const a = i * Math.PI / 12 + elapsedTime * 1.5;
+        ctx.fillStyle = i < 12 ? "#a78bfa" : "#fbbf24";
+        ctx.fillRect(Math.cos(a) * 30 - 3, Math.sin(a) * 30 - 3, 6, 6);
+    }
+    ctx.restore();
+}
+
 function lnDraw() {
     if (!isLN()) return;
-    // Trận âm dương xoay dưới chân
-    ctx.save();
-    ctx.globalAlpha = 0.35;
-    lnDrawTaiji(player.x, player.y + 8, 34, elapsedTime * 1.5);
-    ctx.restore();
     for (const q of ln.trail) {
         const p = q.t / 0.3;
         ctx.save();
@@ -15492,6 +15501,7 @@ function drawWorld() {
         drawPlayerEntity(remotePlayers[pid], false);
     }
     drawDashEffects();
+    lnDrawFloor();
     drawPlayerEntity(player, true);
     lnDraw();
 
