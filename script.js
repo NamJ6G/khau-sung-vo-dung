@@ -21122,7 +21122,7 @@ window.addEventListener("touchcancel", stopTouchLaserHold);
 
     // Chặn chế độ multiply làm tối đen hiệu ứng trên nền tối
     const origDesc = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, "globalCompositeOperation");
-    if (origDesc && origDesc.set) {
+    if (origDesc && origDesc.set && !Object.getOwnPropertyDescriptor(ctx, "globalCompositeOperation")) {
         Object.defineProperty(ctx, "globalCompositeOperation", {
             get() { return origDesc.get.call(this); },
             set(v) { origDesc.set.call(this, v === "multiply" ? "source-over" : v); }
@@ -21318,10 +21318,31 @@ window.addEventListener("touchcancel", stopTouchLaserHold);
     };
 
     const origDesc = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, "globalCompositeOperation");
-    if (origDesc && origDesc.set) {
+    if (origDesc && origDesc.set && !Object.getOwnPropertyDescriptor(ctx, "globalCompositeOperation")) {
         Object.defineProperty(ctx, "globalCompositeOperation", {
             get() { return origDesc.get.call(this); },
             set(v) { origDesc.set.call(this, v === "multiply" ? "source-over" : v); }
         });
     }
+})();
+
+/* ===== ICON RIÊNG CHO TỪNG THẺ ===== */
+(() => {
+    const BY_NAME = {"Tăng máu":"❤️","Sét":"⚡","Điểm số":"💯","Rương kho báu":"🧰","Hộ vệ":"💂","Nảy":"🏀","Tăng nòng":"🔱","Ma cà rồng":"🦇","Chuỗi":"⛓️","Giao kèo với quỷ":"😈","Mình đồng gia sắt":"🦾","Haki quan sát":"👁️","Minidrone":"🛸","Đạn nổ":"💥","Thanh tẩy":"✨","Phi tiêu":"✴️","Đạn tự ngắm":"🎯","Robot gom vàng":"🧲","Balo":"🎒","Click to win":"🖱️","Gatling":"🔫","Dash":"💨","Bất tử":"♾️","Robot":"🤖","Dừng thời gian":"⏳","Khiên":"🛡️","Nước tăng lực":"🥤","Thiên thạch":"☄️","Phân thân":"👥","Đặt bom":"💣","Bù nhìn":"🌾","Cuồng bạo":"😡","Năng lượng bảo vệ":"🔮","Hư Thức Tử":"🟣","Khóc Nhè":"😭","Tọa Sát Bát Đồ":"🎰","Trấn Hồn Phù":"📜","Hạo Dương Bộ":"☀️","Nam châm":"🧲","Lazer":"🔦","Khiên Gỗ":"🪵","Súng Phụ":"🔫","Giày Nhanh":"👟","Tia Sét Nhỏ":"🌩️","Hộp Cứu Thương":"⛑️","Đạn Độc":"☠️","Easy Game":"🎮","Quà Noel":"🎁","Tăng Dame":"⚔️","Cái Chết":"💀","Lâu Đài Băng":"🏰","Robot Máu":"🩸","Áo Giáp Thần Zeus":"🌩️","Đạn Nảy Vô Hạn":"🔁","Robot băng":"🧊","Cờ trắng":"🏳️","Tăng điểm":"📈","Thu phục linh hồn":"👻","Tăng Máu":"❤️","Tăng Tốc Bắn":"🔥","Điểm Kĩ Thuật":"⚙️"};
+    // Thẻ hỗ trợ (và thẻ chưa có trong bảng): chọn icon theo từ khóa
+    const BY_WORD = [["chí mạng", "🎯"], ["đồng đội", "🤝"], ["tốc độ bắn", "🔥"], ["di chuyển", "👟"], ["nhặt", "🧲"], ["xu", "🪙"], ["giảm giá", "🏷️"], ["kỹ thuật", "⚙️"], ["máu", "❤️"], ["hp", "❤️"], ["sát thương", "⚔️"]];
+    const pick = (card) => {
+        for (const el of card.querySelectorAll("*")) {
+            const icon = BY_NAME[el.textContent.replace(" (Bản sao)", "").trim()];
+            if (icon) return icon;
+        }
+        const text = card.textContent.toLowerCase();
+        const hit = BY_WORD.find(([w]) => text.includes(w));
+        return hit ? hit[1] : "⭐";
+    };
+    const paint = () => document.querySelectorAll(".skill-card, .shop-card, #bossRewardCards > *, #itemModalBox").forEach((c) => {
+        const icon = pick(c);
+        if (c.dataset.icon !== icon) c.dataset.icon = icon;
+    });
+    new MutationObserver(paint).observe(document.body, { childList: true, subtree: true, characterData: true });
 })();

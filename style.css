@@ -2400,3 +2400,12 @@ body.in-menu #supportCoinHudBadge {
     display: grid; place-items: center; font-size: 34px; color: var(--rank); background: #100e2b; border: 3px solid var(--rank); box-shadow: 0 0 22px var(--rank);
 }
 #supportShopModal button { font-family: inherit; box-shadow: 0 4px 0 #07071a; }
+
+/* Hết xoay lại khi rời chuột: giữ nguyên tên animation lúc rê chuột */
+#skillCards .skill-card:hover, #skillCards .skill-card:active, #trainingCards .skill-card:hover, #trainingCards .skill-card:active {
+    animation: cardDraw1s 1s cubic-bezier(.22,1,.36,1) backwards !important;
+}
+.skill-card[data-icon]::before, #bossRewardCards > [data-icon]::before, #supportShopModal .shop-card[data-icon]::before {
+    content: attr(data-icon) !important; font-size: 40px !important;
+}
+#itemModalBox[data-icon]::before { content: attr(data-icon); display: block; font-size: 52px; line-height: 1.3; }
