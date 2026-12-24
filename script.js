@@ -11315,10 +11315,20 @@ function buildHeroSprite(id, accent, frame) {
             P(4, 9, 8, 1, accent);
             break;
         case "luongnghi":
-            P(7, 0, 2, 1, "#fde68a"); P(5, 1, 6, 1, "#fcd34d"); P(3, 2, 10, 1, "#fde68a"); P(1, 3, 14, 1, "#d97706");
+            // nón lá rộng, mặt nạ nửa trắng nửa đen, áo choàng tím dài, quạt giấy
+            P(7, 0, 2, 1, "#fde68a"); P(5, 1, 6, 1, "#fcd34d"); P(3, 2, 10, 1, "#fde68a"); P(0, 3, 16, 1, "#d97706");
+            P(4, 6, 4, 3, "#f8fafc"); P(8, 6, 4, 3, "#111827"); P(5, 7, 1, 1, "#111827"); P(10, 7, 1, 1, "#f8fafc");
+            P(2, 10, 2, 9, "#6d28d9"); P(12, 10, 2, 9, "#6d28d9");
             P(4, 12, 4, 1, "#f8fafc"); P(8, 12, 4, 1, "#111827");
-            P(13, 9, 2, 4, "#fde68a"); P(13, 10, 2, 1, "#dc2626");
+            P(13, 8, 3, 1, "#fde68a"); P(13, 9, 3, 2, "#f8fafc"); P(14, 11, 1, 2, "#92400e");
             break;
+    }
+    if (id === "hakari") {
+        // con bạc: mũ chóp đỏ, nơ vàng, ghi lê, đồng xu trên tay
+        P(5, 0, 6, 3, "#b91c1c"); P(5, 2, 6, 1, "#fde047"); P(3, 3, 10, 1, "#7f1d1d");
+        P(4, 10, 2, 5, "#14532d"); P(10, 10, 2, 5, "#14532d");
+        P(6, 10, 4, 1, "#fde047"); P(7, 11, 2, 3, "#f8fafc");
+        P(13, 10, 3, 3, "#f59e0b"); P(14, 11, 1, 1, "#fef08a");
     }
 
     // Viền ngoài 1 ô vuông cho nhân vật nổi bật trên nền
