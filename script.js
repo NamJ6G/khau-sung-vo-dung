@@ -13641,7 +13641,7 @@ function drawDetailedBoss(b) {
         ctx.save();
         ctx.rotate(b.facingAngle || 0);
         ctx.scale(flyScale, flyScale);
-        ctx.drawImage(sprite, -210, -200);
+        drawNewDragon(isEnraged);
         ctx.restore();
         ctx.restore();
 
@@ -13860,95 +13860,7 @@ function drawDetailedBoss(b) {
         ctx.restore();
         return;
     } else if (b.tier === 9) {
-        // Vòng trận pháp 6 cánh màu vàng kim - tím xoay sau lưng
-        ctx.save();
-        ctx.rotate(elapsedTime * 1.1);
-        ctx.strokeStyle = "#facc15";
-        ctx.shadowColor = "#a855f7";
-        ctx.shadowBlur = 16;
-        ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.arc(0, 0, 54, 0, Math.PI * 2);
-        ctx.stroke();
-
-        ctx.strokeStyle = "#c084fc";
-        ctx.lineWidth = 1.8;
-        for (let t = 0; t < 2; t++) {
-            ctx.beginPath();
-            for (let k = 0; k < 3; k++) {
-                const a = (Math.PI * 2 * k) / 3 + (t * Math.PI) / 3;
-                const px = Math.cos(a) * 50;
-                const py = Math.sin(a) * 50;
-                if (k === 0) ctx.moveTo(px, py);
-                else ctx.lineTo(px, py);
-            }
-            ctx.closePath();
-            ctx.stroke();
-        }
-        ctx.restore();
-
-        // Quyền trượng tinh tú bay cạnh bên
-        ctx.save();
-        ctx.translate(30, -10 + Math.sin(elapsedTime * 5) * 4);
-        ctx.strokeStyle = "#facc15";
-        ctx.lineWidth = 3.5;
-        ctx.beginPath();
-        ctx.moveTo(0, 26);
-        ctx.lineTo(0, -24);
-        ctx.stroke();
-        ctx.fillStyle = "#a855f7";
-        ctx.shadowColor = "#e879f9";
-        ctx.shadowBlur = 14;
-        ctx.beginPath();
-        ctx.arc(0, -28, 7, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-
-        // Áo choàng đen viền vàng kim - tím
-        ctx.fillStyle = "#09090b";
-        ctx.strokeStyle = "#facc15";
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.moveTo(-26, 22);
-        ctx.lineTo(-18, -18);
-        ctx.lineTo(0, -28);
-        ctx.lineTo(18, -18);
-        ctx.lineTo(26, 22);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-
-        // Dải thắt lưng tím & mũ trùm đầu đen
-        ctx.fillStyle = "#7e22ce";
-        ctx.fillRect(-14, 4, 28, 6);
-
-        ctx.fillStyle = "#18181b";
-        ctx.strokeStyle = "#facc15";
-        ctx.lineWidth = 2.2;
-        ctx.beginPath();
-        ctx.arc(0, -10, 14, Math.PI, 0);
-        ctx.lineTo(12, 0);
-        ctx.lineTo(-12, 0);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-
-        // Chòm râu bạc & đôi mắt vàng rực
-        ctx.fillStyle = "#e2e8f0";
-        ctx.beginPath();
-        ctx.moveTo(-7, -2);
-        ctx.lineTo(7, -2);
-        ctx.lineTo(0, 16);
-        ctx.closePath();
-        ctx.fill();
-
-        ctx.fillStyle = "#fef08a";
-        ctx.shadowColor = "#facc15";
-        ctx.shadowBlur = 10;
-        ctx.beginPath();
-        ctx.arc(-4.5, -6, 2.2, 0, Math.PI * 2);
-        ctx.arc(4.5, -6, 2.2, 0, Math.PI * 2);
-        ctx.fill();
+        drawNewSage();
         ctx.restore();
         return;
     } else {
@@ -21631,53 +21543,155 @@ window.addEventListener("touchcancel", stopTouchLaserHold);
 })();
 
 /* ===== HÀO QUANG BOSS / NHÂN VẬT & THANH THỜI GIAN HIỆU ỨNG ===== */
-function drawAura(x, y, r, colors, count) {
-    const t = performance.now() / 1000;
-    ctx.save();
-    ctx.globalCompositeOperation = "lighter";
-    const g = ctx.createRadialGradient(x, y, r * 0.3, x, y, r * 1.7);
-    g.addColorStop(0, colors[0] + "55");
-    g.addColorStop(1, colors[0] + "00");
-    ctx.fillStyle = g;
+// Hình vẽ mới của Long Thần (nhìn từ trên, đầu hướng +x)
+function artShape(pts, fill, stroke, lw = 2) {
     ctx.beginPath();
-    ctx.arc(x, y, r * 1.7, 0, Math.PI * 2);
+    ctx.moveTo(pts[0], pts[1]);
+    for (let i = 2; i < pts.length; i += 4) ctx.quadraticCurveTo(pts[i], pts[i + 1], pts[i + 2], pts[i + 3]);
+    ctx.closePath();
+    ctx.fillStyle = fill;
     ctx.fill();
-    ctx.lineWidth = Math.max(2, r / 30);
-    for (let k = 0; k < 2; k++) {
-        ctx.strokeStyle = colors[k];
-        ctx.setLineDash([r * 0.35, r * 0.2]);
-        ctx.lineDashOffset = (k ? 1 : -1) * t * 40;
-        ctx.beginPath();
-        ctx.arc(x, y, r * (1.15 + k * 0.2), 0, Math.PI * 2);
+    if (stroke) {
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = lw;
         ctx.stroke();
     }
-    for (let i = 0; i < count; i++) {
-        const p = (t * 0.45 + i / count) % 1;
-        const a = i * 2.4 + t * 0.6;
-        const d = r * (0.6 + 0.8 * ((i * 7) % 5) / 5);
-        const size = Math.max(3, r / 22) * (1 - p);
-        ctx.fillStyle = colors[i % 2];
-        ctx.fillRect(x + Math.cos(a) * d - size / 2, y + r * 0.6 - p * r * 2 - size / 2, size, size);
-    }
-    ctx.restore();
+}
+function artGrad(x0, y0, x1, y1, ...colors) {
+    const g = ctx.createLinearGradient(x0, y0, x1, y1);
+    colors.forEach((c, i) => g.addColorStop(i / (colors.length - 1), c));
+    return g;
+}
+function artOrb(x, y, r, inner, outer) {
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, inner);
+    g.addColorStop(1, outer);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
 }
 
-const baseDrawBoss = drawDetailedBoss;
-drawDetailedBoss = function (b) {
-    const hidden = b.offscreen || (b.tier === 5 && ninjaCloneMode && ninjaCloneMode.active);
-    if (!hidden) {
-        const dragon = b.tier === 6, sage = b.tier === 9;
-        const colors = dragon ? ["#ff5a1f", "#ffd166"] : sage ? ["#a855f7", "#67e8f9"] : [b.color || "#f97316", "#ffffff"];
-        drawAura(b.x, b.y, b.radius, colors, dragon ? 48 : sage ? 30 : 12);
+function drawNewDragon(enraged) {
+    const t = elapsedTime;
+    const flap = Math.sin(t * 3.5);
+    const lava = enraged ? "#fff27a" : "#ff9a1f";
+    const edge = "#1a0306";
+    // đuôi uốn lượn
+    for (let i = 13; i >= 0; i--) {
+        const x = -55 - i * 12, y = Math.sin(t * 3 - i * 0.45) * i * 2.6, r = 30 - i * 1.8;
+        artShape([x + r, y, x, y - r * 1.9, x - r, y, x, y + r * 1.9, x + r, y], artGrad(x, y - r, x, y + r, "#3b050a", "#b91c1c", "#3b050a"), edge);
+        artShape([x + 5, y, x - 4, y - 5, x - 16, y, x - 4, y + 5, x + 5, y], lava);
     }
-    baseDrawBoss(b);
-};
+    // cánh
+    for (const side of [-1, 1]) {
+        ctx.save();
+        ctx.scale(1, side * (1 + flap * 0.14));
+        artShape([30, 20, 80, 90, 50, 185, 20, 140, -15, 170, -30, 112, -70, 130, -68, 76, -115, 75, -50, 30, -20, 18],
+            artGrad(20, 20, -40, 170, "#450a0a", "#dc2626", "#ff7a18"), edge, 3);
+        ctx.lineCap = "round";
+        for (const [x, y] of [[50, 185], [-15, 170], [-70, 130], [-115, 75]]) {
+            ctx.strokeStyle = edge;
+            ctx.lineWidth = 8;
+            ctx.beginPath();
+            ctx.moveTo(30, 24);
+            ctx.quadraticCurveTo((x + 30) / 2 + 22, y * 0.62, x, y);
+            ctx.stroke();
+            ctx.strokeStyle = "#7f1d1d";
+            ctx.lineWidth = 4;
+            ctx.stroke();
+            artOrb(x, y, 6, "#fff7d6", "#f59e0b");
+        }
+        ctx.restore();
+    }
+    // thân và vảy lưng
+    artShape([75, 0, 45, -52, -20, -38, -70, -20, -75, 0, -70, 20, -20, 38, 45, 52, 75, 0], artGrad(0, -45, 0, 45, "#2a0306", "#991b1b", "#ef4444", "#991b1b", "#2a0306"), edge, 3);
+    for (let i = 0; i < 6; i++) {
+        const x = 48 - i * 22;
+        artShape([x + 14, 0, x, -18, x - 20, 0, x, 18, x + 14, 0], artGrad(x + 14, 0, x - 20, 0, "#450a0a", "#111111"), lava, 1.5);
+        artOrb(x - 2, 0, 9 + Math.sin(t * 5 + i) * 3, "rgba(255,210,80,0.95)", "rgba(255,90,0,0)");
+    }
+    // cổ, đầu, sừng
+    artShape([60, -26, 90, -16, 112, -20, 118, 0, 112, 20, 90, 16, 60, 26, 50, 0, 60, -26], artGrad(60, -26, 60, 26, "#450a0a", "#dc2626", "#450a0a"), edge);
+    for (const side of [-1, 1]) {
+        ctx.save();
+        ctx.scale(1, side);
+        artShape([122, 18, 100, 62, 48, 70, 88, 42, 100, 18, 112, 10, 122, 18], artGrad(122, 18, 48, 70, "#3f2a14", "#fde68a", "#ffffff"), edge);
+        artShape([106, 22, 88, 42, 62, 42, 90, 30, 96, 16, 100, 16, 106, 22], "#d6a756", edge, 1.5);
+        ctx.restore();
+    }
+    artShape([186, 0, 178, -14, 150, -18, 138, -34, 108, -26, 100, 0, 108, 26, 138, 34, 150, 18, 178, 14, 186, 0], artGrad(100, 0, 186, 0, "#7f1d1d", "#ef4444", "#7f1d1d"), edge, 3);
+    artShape([176, 0, 150, -7, 118, 0, 150, 7, 176, 0], "#450a0a", lava, 1.5);
+    for (const side of [-1, 1]) {
+        artOrb(140, side * 18, 14, "rgba(255,240,150,0.95)", "rgba(255,120,0,0)");
+        artShape([150, side * 17, 141, side * 26, 130, side * 20, 140, side * 14, 150, side * 17], "#fff59d", edge, 1);
+        ctx.fillStyle = edge;
+        ctx.fillRect(140, side * 20 - 4, 3, 8);
+        artOrb(176, side * 7, 3, "#000000", "#000000");
+    }
+    // lửa phả ra và tàn lửa
+    ctx.globalCompositeOperation = "lighter";
+    artOrb(194, 0, 22 + Math.sin(t * 11) * 6, "rgba(255,230,120,0.9)", "rgba(255,60,0,0)");
+    for (let i = 0; i < 36; i++) {
+        const k = (t * 0.5 + i / 36) % 1;
+        artOrb(Math.sin(i * 12.9) * 150 - k * 50, Math.sin(i * 7.3) * 130, 5 * (1 - k) + 1, "rgba(255,200,80,0.9)", "rgba(255,60,0,0)");
+    }
+    ctx.globalCompositeOperation = "source-over";
+}
 
-const baseDrawPlayer = drawPlayerEntity;
-drawPlayerEntity = function (pObj, isSelf = true) {
-    if (pObj.alive !== false) drawAura(pObj.x, pObj.y, (pObj.radius || 14) * 1.1, ["#38bdf8", "#fde047"], 6);
-    baseDrawPlayer(pObj, isSelf);
-};
+function drawNewSage() {
+    const t = elapsedTime;
+    const bob = Math.sin(t * 2) * 4;
+    const gold = "#fbbf24", ink = "#120a24";
+    ctx.save();
+    ctx.scale(1.7, 1.7);
+    artOrb(0, -6, 66, "rgba(168,85,247,0.55)", "rgba(88,28,135,0)");
+    artShape([-24, 34, 0, 42, 24, 34, 0, 28, -24, 34], "rgba(0,0,0,0.4)");
+    ctx.translate(0, bob);
+    // vầng hào quang kiếm xoay
+    ctx.save();
+    ctx.translate(0, -16);
+    ctx.rotate(t * 0.5);
+    for (let i = 0; i < 10; i++) {
+        ctx.rotate(Math.PI / 5);
+        artShape([0, -52, 5, -40, 1.5, -27, 0, -24, -1.5, -27, -5, -40, 0, -52], artGrad(0, -52, 0, -24, "#ffffff", "#67e8f9", "#7c3aed"), "rgba(255,255,255,0.6)", 0.6);
+    }
+    ctx.strokeStyle = gold;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, 33, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+    // áo choàng bay
+    const w = Math.sin(t * 3) * 4;
+    artShape([-11, -10, -24, 6, -34 - w, 34, -20, 28, -12, 38, -4, 29, 0, 40, 6, 29, 14, 38, 22, 28, 34 + w, 34, 24, 6, 11, -10, 0, -14, -11, -10],
+        artGrad(0, -14, 0, 40, "#6d28d9", "#3b0f75", "#14062e"), gold, 1.4);
+    artShape([-7, -8, -10, 12, -9, 32, 0, 36, 9, 32, 10, 12, 7, -8, 0, -4, -7, -8], artGrad(0, -8, 0, 36, "#f5f3ff", "#c4b5fd", "#6d28d9"), gold, 1);
+    for (const side of [-1, 1]) {
+        artShape([side * 10, -9, side * 28, -6, side * 34, 14, side * 24, 18, side * 14, 12, side * 12, 0, side * 10, -9], artGrad(side * 10, -9, side * 34, 18, "#7c3aed", "#1e0a45"), gold, 1.2);
+        artShape([side * 9, -12, side * 24, -20, side * 27, -4, side * 18, -7, side * 9, -4, side * 8, -8, side * 9, -12], artGrad(0, -20, 0, -4, "#fff3b0", "#b45309"), ink, 0.8);
+        artOrb(side * 18, -11, 3.2, "#ffffff", "#22d3ee");
+    }
+    // mặt, râu, mũ miện
+    artShape([-9, -22, -9, -10, 0, -8, 9, -10, 9, -22, 0, -28, -9, -22], "#f1d3b3", ink, 0.8);
+    artShape([-9, -15, -14, 0, -6 + w / 2, 16, -3, 8, w, 24, 4, 8, 7 + w / 2, 15, 13, 0, 9, -15, 4, -11, 0, -13, -4, -11, -9, -15], artGrad(0, -14, 0, 24, "#ffffff", "#cbd5e1", "#94a3b8"), "#64748b", 0.6);
+    for (const side of [-1, 1]) {
+        artShape([side * 1.5, -20, side * 7, -26, side * 12, -20, side * 7, -22, side * 1.5, -20], "#f8fafc");
+        artOrb(side * 4, -17.5, 3.4, "#ffffff", "rgba(34,211,238,0)");
+    }
+    artShape([-13, -23, -12, -34, -17, -46, -6, -36, 0, -52, 6, -36, 17, -46, 12, -34, 13, -23, 0, -28, -13, -23], artGrad(0, -52, 0, -23, "#fff7c2", "#f59e0b", "#92400e"), ink, 1);
+    artOrb(0, -32, 4, "#ffffff", "#a855f7");
+    // quyền trượng
+    ctx.strokeStyle = artGrad(30, -30, 30, 34, "#fde68a", "#78350f");
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(31, 34);
+    ctx.lineTo(31, -30);
+    ctx.stroke();
+    artShape([31, -54, 45, -40, 38, -28, 34, -34, 31, -32, 28, -34, 24, -28, 17, -40, 31, -54], gold, ink, 0.8);
+    artOrb(31, -41, 12 + Math.sin(t * 6) * 2, "#ffffff", "rgba(168,85,247,0)");
+    ctx.restore();
+}
 
 const timerPeak = {};
 function drawEffectTimers() {
