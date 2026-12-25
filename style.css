@@ -2417,3 +2417,18 @@ body.in-menu #supportCoinHudBadge {
 #itemModalBox[data-icon]::before { content: ""; display: block; width: 72px; height: 72px; margin: 0 auto 8px; background: var(--icon) center / contain no-repeat; }
 /* Con trỏ to, rõ: tâm ngắm vàng viền đen */
 body, canvas, #gameCanvas { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40' fill='none'%3E%3Cg stroke='%23000' stroke-width='7' stroke-linecap='round'%3E%3Ccircle cx='20' cy='20' r='11'/%3E%3Cpath d='M20 3v10M20 27v10M3 20h10M27 20h10'/%3E%3C/g%3E%3Cg stroke='%23ffea00' stroke-width='3' stroke-linecap='round'%3E%3Ccircle cx='20' cy='20' r='11'/%3E%3Cpath d='M20 3v10M20 27v10M3 20h10M27 20h10'/%3E%3C/g%3E%3Ccircle cx='20' cy='20' r='2.5' fill='%23ff2d2d'/%3E%3C/svg%3E") 20 20, crosshair !important; }
+
+.shard-ico { display: inline-block; width: 36px; height: 36px; background: url("manhvo.png") -16px -8px / 408px 336px no-repeat; image-rendering: pixelated; vertical-align: middle; }
+
+/* ===== ĐIỆN THOẠI (màn thấp) ===== */
+#gameCanvas, .joy-zone, .mob-btn { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+@media (max-height: 500px) {
+    #skillScreen, #bossRewardScreen, #trainingScreen { overflow-y: auto; justify-content: flex-start !important; padding-top: 8px; }
+    #skillScreen h1, #bossRewardScreen h1, #trainingScreen h1 { font-size: 22px; margin: 4px 0; }
+    #skillCards, #bossRewardCards, #trainingCards { flex-wrap: nowrap; gap: 10px !important; }
+    #skillCards .skill-card, #trainingCards .skill-card, #bossRewardCards > * { width: 200px !important; min-height: 0; padding: 82px 10px 10px !important; background: linear-gradient(#3b2d80 0 72px, #ffc53d 72px 75px, #15123a 75px) !important; }
+    #skillCards .skill-card::before, #trainingCards .skill-card::before, #bossRewardCards > *::before { top: 8px; width: 56px; height: 56px; margin-left: -28px; }
+    #supportShopModal .shop-box { max-height: 94vh; overflow-y: auto; padding: 10px !important; }
+    #supportShopModal .shop-card { min-height: 0; padding: 74px 8px 8px !important; background: linear-gradient(#2a2466 0 64px, var(--rank) 64px 67px, #15123a 67px) !important; }
+    #supportShopModal .shop-card::before { top: 6px; width: 48px; height: 48px; margin-left: -24px; }
+}

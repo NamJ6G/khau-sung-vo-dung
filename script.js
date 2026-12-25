@@ -2166,7 +2166,7 @@ function renderInventoryUI() {
         slot.innerHTML = `<span class="inv-slot-index">${i + 1}</span>`;
         if (item) {
             slot.innerHTML += `
-                <div class="inv-slot-icon">${item.icon}</div>
+                <div class="inv-slot-icon">${window.equipIcon ? window.equipIcon(item) : item.icon}</div>
                 <div class="inv-slot-name">${item.name}</div>
             `;
             slot.onclick = () => openItemModal("bag", i);
@@ -2182,7 +2182,7 @@ function renderInventoryUI() {
         slot.innerHTML = `<span class="inv-slot-index">E${i + 1}</span>`;
         if (item) {
             slot.innerHTML += `
-                <div class="inv-slot-icon">${item.icon}</div>
+                <div class="inv-slot-icon">${window.equipIcon ? window.equipIcon(item) : item.icon}</div>
                 <div class="inv-slot-name">${item.name}</div>
             `;
             slot.onclick = () => openItemModal("equipped", i);
@@ -2253,6 +2253,8 @@ gamePaused = true;
                 copyBtn.textContent = `Biến thành: ${cand.label}`;
                 copyBtn.onclick = () => {
                     arr[index] = {
+                        uid: Date.now() + Math.random(),
+                        ...cand.def,
                         uid: Date.now() + Math.random(),
                         id: cand.targetItem.id,
                         isCopy: true
@@ -3467,7 +3469,11 @@ function useActive(id) {
         st.cooldown = st.maxCooldown;
     } else if (id === "timestop" && getActiveCharacterId() === "gojo") {
         activeEffects.timestop = lvl === 1 ? 6 : 30;
-        voidState.frenzyNext = lvl >= 3;
+        voidState.frenzyNext = false;
+        if (lvl >= 3) {
+            voidState.frenzy = activeEffects.god = 15;
+            voidState.mult = 1;
+        }
         st.maxCooldown = st.cooldown = 50;
     } else if (id === "timestop") {
         activeEffects.timestop = lvl === 1 ? 3 : lvl === 2 ? 6 : 10;
@@ -16332,7 +16338,7 @@ function drawSpecialSkillHUD() {
     const size = 64, gap = 10;
     const y = canvas.height - size - (isTouchDevice ? 190 : 18);
     list.forEach((sk, i) => {
-        const x = canvas.width - 18 - (list.length - i) * (size + gap) + gap;
+        const x = canvas.width - (isTouchDevice ? 140 : 18) - (list.length - i) * (size + gap) + gap;
         renderedSkillSlotRects.push({ x, y, w: size, h: size, skill: sk });
         const st = activeStates[sk.id];
         ctx.fillStyle = "#0f172a";
@@ -16374,6 +16380,7 @@ function drawSkillBarHUD() {
     lnDrawGauge(canvas.height - 114);
 
     drawSpecialSkillHUD();
+    drawEffectTimers();
 
     // Hàng trên: Kỹ năng Nội tại (5 ô cơ bản, 6 ô khi có Túi đồ)
     const totalPW = maxP * boxSize + (maxP - 1) * gap;
@@ -21589,7 +21596,21 @@ window.addEventListener("touchcancel", stopTouchLaserHold);
     };
     const BY_WORD = [["chí mạng", target("r")], ["đồng đội", C("g", 8, 8, 4) + C("b", 16, 8, 4) + P("g", "M2 21a6 7 0 0 1 12 0z") + P("b", "M10 21a6 7 0 0 1 12 0z")],
         ["tốc độ bắn", flame("y")], ["di chuyển", boot("g")], ["nhặt", magnet("y")], ["giảm giá", coin("g")], ["xu", coin("y")], ["kỹ thuật", gear("b")], ["máu", heart("r")], ["hp", heart("r")], ["sát thương", sword("r")]];
-    const toUrl = (body) => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="96" height="96">${body}</svg>`)}")`;
+    ICONS["Mảnh Vỡ Cội Nguồn"] = P("y", "M12 1l7 9-7 13-7-13z") + P("w", "M12 1v22L5 10z") + L("p", "M2 16c5 5 15 5 20 0", 1.5);
+    const svg = (body) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -4 32 32" width="128" height="128"><defs><radialGradient id="g"><stop offset="0" stop-color="#ffe08a" stop-opacity=".75"/><stop offset=".55" stop-color="#7c3aed" stop-opacity=".45"/><stop offset="1" stop-color="#100e2b" stop-opacity="0"/></radialGradient><filter id="s" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="1.2" stdDeviation=".7" flood-color="#000"/></filter></defs><circle cx="12" cy="12" r="16" fill="url(#g)"/><g filter="url(#s)">${body}</g><path fill="#fff" d="M21-1l1 3 3 1-3 1-1 3-1-3-3-1 3-1z"/></svg>`;
+    const dataUri = (body) => `data:image/svg+xml,${encodeURIComponent(svg(body))}`;
+    const toUrl = (body) => `url("${dataUri(body)}")`;
+    // Mỗi trang bị một huy hiệu riêng: hình chính + ấn ký sinh theo tên
+    window.equipIcon = (item) => {
+        if (item.id === "myth_shard") return item.icon;
+        const name = item.name || "";
+        let h = 0;
+        for (const ch of name) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+        const cols = Object.values(COL).slice(0, 6);
+        let rune = "";
+        for (let i = 0; i < 8; i++) if ((h >> i) & 1) rune += `<circle cx="${1 + i * 3}" cy="26" r="1.2" fill="${cols[(h >> (i + 3)) % 6]}"/>`;
+        return `<img alt="" width="38" height="38" src="${dataUri((ICONS[name] || star("y")) + rune)}">`;
+    };
     const pick = (card) => {
         for (const el of card.querySelectorAll("*")) {
             const icon = ICONS[el.textContent.replace(" (Bản sao)", "").trim()];
@@ -21608,3 +21629,75 @@ window.addEventListener("touchcancel", stopTouchLaserHold);
     });
     new MutationObserver(paint).observe(document.body, { childList: true, subtree: true, characterData: true });
 })();
+
+/* ===== HÀO QUANG BOSS / NHÂN VẬT & THANH THỜI GIAN HIỆU ỨNG ===== */
+function drawAura(x, y, r, colors, count) {
+    const t = performance.now() / 1000;
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    const g = ctx.createRadialGradient(x, y, r * 0.3, x, y, r * 1.7);
+    g.addColorStop(0, colors[0] + "55");
+    g.addColorStop(1, colors[0] + "00");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, r * 1.7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.lineWidth = Math.max(2, r / 30);
+    for (let k = 0; k < 2; k++) {
+        ctx.strokeStyle = colors[k];
+        ctx.setLineDash([r * 0.35, r * 0.2]);
+        ctx.lineDashOffset = (k ? 1 : -1) * t * 40;
+        ctx.beginPath();
+        ctx.arc(x, y, r * (1.15 + k * 0.2), 0, Math.PI * 2);
+        ctx.stroke();
+    }
+    for (let i = 0; i < count; i++) {
+        const p = (t * 0.45 + i / count) % 1;
+        const a = i * 2.4 + t * 0.6;
+        const d = r * (0.6 + 0.8 * ((i * 7) % 5) / 5);
+        const size = Math.max(3, r / 22) * (1 - p);
+        ctx.fillStyle = colors[i % 2];
+        ctx.fillRect(x + Math.cos(a) * d - size / 2, y + r * 0.6 - p * r * 2 - size / 2, size, size);
+    }
+    ctx.restore();
+}
+
+const baseDrawBoss = drawDetailedBoss;
+drawDetailedBoss = function (b) {
+    const hidden = b.offscreen || (b.tier === 5 && ninjaCloneMode && ninjaCloneMode.active);
+    if (!hidden) {
+        const dragon = b.tier === 6, sage = b.tier === 9;
+        const colors = dragon ? ["#ff5a1f", "#ffd166"] : sage ? ["#a855f7", "#67e8f9"] : [b.color || "#f97316", "#ffffff"];
+        drawAura(b.x, b.y, b.radius, colors, dragon ? 48 : sage ? 30 : 12);
+    }
+    baseDrawBoss(b);
+};
+
+const baseDrawPlayer = drawPlayerEntity;
+drawPlayerEntity = function (pObj, isSelf = true) {
+    if (pObj.alive !== false) drawAura(pObj.x, pObj.y, (pObj.radius || 14) * 1.1, ["#38bdf8", "#fde047"], 6);
+    baseDrawPlayer(pObj, isSelf);
+};
+
+const timerPeak = {};
+function drawEffectTimers() {
+    const a = activeEffects, c = characterCombatState;
+    const list = [["Ngưng đọng", a.timestop, "#67e8f9"], ["Bất tử", a.god, "#fde047"], ["Lao đi", voidState.frenzy, "#f472b6"], ["Đẩy lùi", voidState.repel, "#c084fc"],
+        ["Tăng lực", a.juice, "#4ade80"], ["Gatling", a.gatling, "#fb923c"], ["Cuồng bạo", a.berserkTimer, "#ef4444"], ["Kim thân", a.buddhaTimer, "#facc15"],
+        ["Khiên", a.shield, "#38bdf8"], ["Click to win", a.clickToWin, "#e2e8f0"], ["Robot", a.robotOverdrive, "#94a3b8"], ["Thanh tẩy", a.purifyActiveTimer, "#a5f3fc"],
+        ["Giáp bùa", ln.armorT, "#a78bfa"], ["Jackpot", c.hakariJackpotTimer, "#22c55e"], ["Phong ấn", a.curseSealTimer, "#7c3aed"]];
+    let y = isTouchDevice ? 205 : 305;
+    for (const [name, v, color] of list) {
+        if (!(v > 0) || v > 9999) { timerPeak[name] = 0; continue; }
+        timerPeak[name] = Math.max(timerPeak[name] || 0, v);
+        ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+        ctx.fillRect(130, y, 160, 16);
+        ctx.fillStyle = color;
+        ctx.fillRect(130, y + 13, 160 * v / timerPeak[name], 3);
+        ctx.font = "bold 11px Arial";
+        ctx.textAlign = "left";
+        ctx.fillStyle = "#ffffff";
+        ctx.fillText(`${name} ${v.toFixed(1)}s`, 136, y + 11);
+        y += 20;
+    }
+}
