@@ -13415,6 +13415,11 @@ function drawDetailedBoss(b) {
 
     ctx.save();
     ctx.translate(b.x, b.y);
+    if ([1, 2, 3, 4, 5, 7, 8].includes(b.tier)) {
+        if (!(b.tier === 4 && b.offscreen)) drawNewBoss(b);
+        ctx.restore();
+        return;
+    }
 
     if (b.tier === 1) {
         // BOSS 1: Ác Quỷ Đỏ Rực có 2 sừng lớn
@@ -19132,6 +19137,8 @@ function renderCodexPreviewCanvas(canvasEl, item) {
     const w = canvasEl.width;
     const h = canvasEl.height;
     c.clearRect(0, 0, w, h);
+    const bossId = /^boss([1-9])$/.exec(item.id);
+    if (bossId) return drawCodexBoss(c, w, h, Number(bossId[1]));
 
     if (item.category === "monster" && typeof ENEMY_SPRITE_DEFS !== "undefined" && ENEMY_SPRITE_DEFS[item.id]) {
         const spr = getEnemySprite(item.id, 0);
@@ -21691,6 +21698,178 @@ function drawNewSage() {
     artShape([31, -54, 45, -40, 38, -28, 34, -34, 31, -32, 28, -34, 24, -28, 17, -40, 31, -54], gold, ink, 0.8);
     artOrb(31, -41, 12 + Math.sin(t * 6) * 2, "#ffffff", "rgba(168,85,247,0)");
     ctx.restore();
+}
+
+// Bảy boss còn lại (vẽ theo cỡ chuẩn bán kính 36 rồi phóng theo boss)
+function drawNewBoss(b) {
+    const t = elapsedTime, w = Math.sin(t * 4), ink = "#0b0713";
+    const eyes = (x, y, color) => {
+        for (const s of [-1, 1]) {
+            artOrb(s * x, y, 9, color, "rgba(0,0,0,0)");
+            artShape([s * (x - 5), y, s * x, y + 4, s * (x + 6), y - 4, s * x, y - 2, s * (x - 5), y], "#ffffff");
+        }
+    };
+    const mirror = (fn) => {
+        for (const s of [-1, 1]) {
+            ctx.save();
+            ctx.scale(s, 1);
+            fn();
+            ctx.restore();
+        }
+    };
+    const horns = (c1, c2) => mirror(() => artShape([14, -26, 40, -30, 38, -62, 30, -40, 8, -34, 10, -30, 14, -26], artGrad(14, -26, 38, -62, c1, c2), ink, 2));
+    ctx.save();
+    ctx.scale(b.radius / 36, b.radius / 36);
+    artShape([-34, 40, 0, 52, 34, 40, 0, 32, -34, 40], "rgba(0,0,0,0.4)");
+    if (b.tier === 1) {
+        // Bạo Chúa Đỏ: quỷ giáp lửa
+        artOrb(0, 0, 66 + w * 3, "rgba(239,68,68,0.55)", "rgba(127,29,29,0)");
+        mirror(() => artShape([20, -12, 66, -40 - w * 6, 62, 18, 48, 4, 40, 26, 32, 10, 20, 12], artGrad(20, 0, 66, 0, "#7f1d1d", "#f97316"), ink, 2));
+        artShape([-26, -14, -40, 20, -20, 42, 0, 34, 20, 42, 40, 20, 26, -14, 0, -26, -26, -14], artGrad(0, -26, 0, 42, "#ef4444", "#7f1d1d", "#2a0505"), ink, 2.5);
+        mirror(() => {
+            artShape([20, -16, 48, -22, 46, 6, 36, -2, 22, 0, 18, -8, 20, -16], artGrad(20, -20, 46, 6, "#52525b", "#18181b"), "#fbbf24", 1.5);
+            artOrb(44, 22 + w * 2, 11, "#fb923c", "#7f1d1d");
+        });
+        horns("#3f1d0b", "#fde68a");
+        artShape([-18, -34, -22, -10, -8, 2, 0, 6, 8, 2, 22, -10, 18, -34, 0, -44, -18, -34], artGrad(0, -44, 0, 6, "#f87171", "#991b1b"), ink, 2);
+        eyes(8, -22, "rgba(253,224,71,0.95)");
+        artShape([-10, -8, 0, -3, 10, -8, 5, -1, 0, 3, -5, -1, -10, -8], ink);
+        artOrb(0, 16, 10 + w * 2, "#fff7c2", "rgba(249,115,22,0)");
+    } else if (b.tier === 2) {
+        // Pháp Sư Hắc Ám
+        artOrb(0, -6, 68, "rgba(147,51,234,0.6)", "rgba(59,7,100,0)");
+        artShape([-18, -18, -30, 14, -40 - w * 4, 44, -20, 36, -10, 46, 0, 34, 10, 46, 20, 36, 40 + w * 4, 44, 30, 14, 18, -18, 0, -26, -18, -18], artGrad(0, -26, 0, 46, "#7e22ce", "#3b0764", "#0b0713"), "#e879f9", 1.5);
+        artShape([-20, -10, -28, -44, 0, -60, 28, -44, 20, -10, 0, 2, -20, -10], artGrad(0, -60, 0, 0, "#9333ea", "#2e1065"), "#e879f9", 1.5);
+        artShape([-13, -14, -16, -36, 0, -38, 16, -36, 13, -14, 0, -6, -13, -14], "#05010c");
+        eyes(6, -23, "rgba(232,121,249,0.95)");
+        for (let i = 0; i < 3; i++) {
+            const a = t * 1.6 + i * 2.09;
+            artOrb(Math.cos(a) * 52, Math.sin(a) * 26, 11, "#ffffff", "rgba(192,38,211,0)");
+        }
+        artShape([-16, 8 + w * 2, -8, 3 + w * 2, 0, 8 + w * 2, 8, 3 + w * 2, 16, 8 + w * 2, 8, 22, 0, 18, -8, 22, -16, 8 + w * 2], "#fef3c7", "#7c2d12", 1.5);
+    } else if (b.tier === 3) {
+        // Chúa Tể Phân Thân: hiệp sĩ pha lê
+        artOrb(0, 0, 66, "rgba(56,189,248,0.55)", "rgba(7,89,133,0)");
+        for (let i = 0; i < 6; i++) {
+            const a = t + i * 1.047, x = Math.cos(a) * 54, y = Math.sin(a) * 36;
+            artShape([x, y - 12, x + 6, y - 3, x + 6, y, x + 4, y + 6, x, y + 12, x - 6, y + 3, x, y - 12], artGrad(x - 6, y - 12, x + 6, y + 12, "#ffffff", "#0284c7"), "#e0f2fe", 1);
+        }
+        mirror(() => artShape([16, -14, 40, -30, 46, -4, 34, 6, 30, 30, 22, 14, 16, 8], artGrad(16, -30, 46, 30, "#e0f2fe", "#0369a1"), ink, 2));
+        artShape([0, -20, 22, -6, 16, 24, 8, 34, 0, 46, -8, 34, -16, 24, -22, -6, 0, -20], artGrad(-20, -20, 20, 46, "#f0f9ff", "#38bdf8", "#0c4a6e"), ink, 2);
+        artShape([0, -56, 18, -40, 15, -18, 8, -10, 0, -6, -8, -10, -15, -18, -18, -40, 0, -56], artGrad(0, -56, 0, -6, "#ffffff", "#0284c7"), ink, 2);
+        artShape([-12, -28, 0, -24, 12, -28, 8, -20, 0, -18, -8, -20, -12, -28], "#082f49");
+        eyes(6, -24, "rgba(125,211,252,0.95)");
+        artOrb(0, 8, 9 + w * 2, "#ffffff", "rgba(34,211,238,0)");
+    } else if (b.tier === 4) {
+        // Pháo Đài Dị Giới
+        artOrb(0, 0, 58, "rgba(56,189,248,0.4)", "rgba(49,46,129,0)");
+        for (let i = 0; i < 8; i++) {
+            ctx.save();
+            ctx.rotate(t * 0.3 + i * Math.PI / 4);
+            artShape([22, -10, 36, -9, 46, -6, 40, 0, 46, 6, 36, 9, 22, 10, 26, 0, 22, -10], artGrad(22, 0, 46, 0, "#1e293b", "#94a3b8"), ink, 1);
+            artOrb(38, 0, 4, "#67e8f9", "rgba(34,211,238,0)");
+            ctx.restore();
+        }
+        artShape([0, -30, 8, -20, 26, -15, 24, 0, 26, 15, 8, 20, 0, 30, -8, 20, -26, 15, -24, 0, -26, -15, -8, -20, 0, -30], artGrad(-26, -30, 26, 30, "#64748b", "#1e1b4b", "#0f172a"), "#a78bfa", 1.5);
+        ctx.strokeStyle = "#67e8f9";
+        ctx.lineWidth = 1.5;
+        for (let i = 0; i < 2; i++) {
+            ctx.beginPath();
+            ctx.arc(0, 0, 14 + i * 4, t * (i ? -2 : 2), t * (i ? -2 : 2) + 4);
+            ctx.stroke();
+        }
+        artOrb(0, 0, 14 + w * 1.5, "#ffffff", "rgba(168,85,247,0.1)");
+        artShape([0, -9, 3, 0, 0, 9, -3, 0, 0, -9], ink);
+        if (b.hasShield) {
+            ctx.strokeStyle = "rgba(103,232,249,0.85)";
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.arc(0, 0, 40 + w, 0, Math.PI * 2);
+            ctx.stroke();
+        }
+    } else if (b.tier === 5) {
+        // Ninja Ảnh Sát: khăn bay, song kiếm
+        artOrb(0, 0, 66, "rgba(168,85,247,0.55)", "rgba(46,16,101,0)");
+        mirror(() => {
+            artShape([8, 12, 44, -44, 58, -60, 52, -38, 18, 18, 12, 18, 8, 12], artGrad(10, 14, 58, -60, "#64748b", "#ffffff"), ink, 1.5);
+            artShape([4, 16, 14, 8, 22, 20, 12, 26, 4, 34, 0, 24, 4, 16], "#7c3aed", ink, 1);
+        });
+        artShape([-6, -6, -40, -6 + w * 10, -68, 10 - w * 8, -46, 4, -36, 16 + w * 6, -16, 6, -6, 6], artGrad(-68, 0, 0, 0, "#f87171", "#991b1b"), ink, 1);
+        artShape([-18, -8, -26, 18, -16, 40, -6, 26, 0, 36, 6, 26, 16, 40, 26, 18, 18, -8, 0, -14, -18, -8], artGrad(0, -14, 0, 40, "#3b0764", "#05010c"), "#a855f7", 1.5);
+        artShape([0, -46, 24, -40, 20, -14, 10, -4, 0, -2, -10, -4, -20, -14, -24, -40, 0, -46], artGrad(0, -46, 0, -2, "#312e81", "#05010c"), "#a855f7", 1.5);
+        artShape([-20, -32, 0, -36, 20, -32, 19, -25, 0, -29, -19, -25, -20, -32], "#dc2626", ink, 1);
+        eyes(8, -19, "rgba(248,113,113,0.95)");
+    } else if (b.tier === 7) {
+        // King: giáp vàng, đại kiếm
+        artOrb(0, -4, 70, "rgba(250,204,21,0.5)", "rgba(120,53,15,0)");
+        artShape([-22, -12, -46, 10, -44 - w * 3, 46, 0, 36, 44 + w * 3, 46, 46, 10, 22, -12, 0, -18, -22, -12], artGrad(0, -18, 0, 46, "#dc2626", "#450a0a"), "#fbbf24", 1.5);
+        artShape([34, 34, 40, -46, 46, -62, 52, -46, 46, 34, 40, 36, 34, 34], artGrad(34, 0, 52, 0, "#94a3b8", "#ffffff", "#64748b"), ink, 1.5);
+        artShape([26, 8, 43, 2, 60, 8, 43, 14, 26, 8], "#fbbf24", ink, 1.5);
+        artShape([-22, -10, -26, 14, -12, 40, 0, 34, 12, 40, 26, 14, 22, -10, 0, -16, -22, -10], artGrad(-24, -10, 24, 40, "#fff3b0", "#f59e0b", "#78350f"), ink, 2);
+        mirror(() => artShape([14, -14, 38, -24, 38, 2, 28, -4, 18, 2, 14, -4, 14, -14], artGrad(14, -24, 38, 2, "#fde68a", "#b45309"), ink, 1.5));
+        artShape([-14, -34, -16, -14, 0, -6, 16, -14, 14, -34, 0, -40, -14, -34], artGrad(0, -40, 0, -6, "#fde68a", "#92400e"), ink, 2);
+        artShape([-10, -24, 0, -21, 10, -24, 7, -17, 0, -15, -7, -17, -10, -24], ink);
+        eyes(5, -21, "rgba(254,240,138,0.95)");
+        artShape([-17, -34, -20, -46, -23, -58, -9, -47, 0, -64, 9, -47, 23, -58, 20, -46, 17, -34, 0, -39, -17, -34], artGrad(0, -64, 0, -34, "#fffbe0", "#f59e0b"), "#7c2d12", 1.5);
+        artOrb(0, -44, 4, "#ffffff", "#dc2626");
+        artOrb(0, 10, 7, "#ffffff", "#2563eb");
+    } else {
+        // Vũ Khí Cổ Đại: cỗ pháo cổ bằng đồng, hướng +x
+        const charge = (b.ancientBeamCharge || 0) > 0;
+        ctx.rotate(b.facingAngle || 0);
+        artOrb(0, 0, 70, charge ? "rgba(255,120,60,0.5)" : "rgba(45,212,191,0.4)", "rgba(8,47,73,0)");
+        // vòng cổ ngữ xoay
+        for (let i = 0; i < 12; i++) {
+            const a = t * (charge ? 3 : 0.8) + i * Math.PI / 6;
+            ctx.save();
+            ctx.rotate(a);
+            artShape([44, -5, 52, -4, 54, 0, 52, 4, 44, 5, 47, 0, 44, -5], artGrad(44, -5, 54, 5, "#fde68a", "#92400e"), ink, 1);
+            artOrb(49, 0, 4, i % 3 ? "#5eead4" : "#ffffff", "rgba(45,212,191,0)");
+            ctx.restore();
+        }
+        // hai nòng pháo nổi, giật lùi khi bắn
+        for (const side of [-1, 1]) {
+            const recoil = Math.min(12, ((side < 0 ? b.recoilLeft : b.recoilRight) || 0) * 40);
+            ctx.save();
+            ctx.translate(-recoil, side * (33 + Math.sin(t * 3 + side) * 3));
+            artShape([-24, -9, 0, -13, 14, -9, 18, 0, 14, 9, 0, 13, -24, 9, -30, 0, -24, -9], artGrad(0, -13, 0, 13, "#fcd34d", "#b45309", "#451a03"), ink, 2);
+            artShape([14, -6, 28, -5, 40, -6, 40, 0, 40, 6, 28, 5, 14, 6, 14, 0, 14, -6], artGrad(0, -6, 0, 6, "#94a3b8", "#1e293b"), ink, 1.5);
+            artOrb(41, 0, 6 + w * 2, "#ccfbf1", "rgba(45,212,191,0)");
+            artOrb(-32, 0, 9 + Math.sin(t * 20 + side) * 3, "#fff7d6", "rgba(249,115,22,0)");
+            ctx.restore();
+        }
+        // thân giáp và con mắt lõi
+        artShape([34, 0, 24, -22, 0, -26, -24, -20, -28, 0, -24, 20, 0, 26, 24, 22, 34, 0], artGrad(-20, -26, 20, 26, "#fde68a", "#a16207", "#3b1d06"), ink, 2.5);
+        artShape([22, 0, 12, -15, -6, -17, -18, -10, -19, 0, -18, 10, -6, 17, 12, 15, 22, 0], artGrad(0, -17, 0, 17, "#134e4a", "#042f2e"), "#5eead4", 1.5);
+        const look = Math.sin(t * 1.7) * 3;
+        artOrb(0, 0, 14 + w * 1.5, charge ? "#fff7d6" : "#ccfbf1", charge ? "rgba(239,68,68,0.15)" : "rgba(20,184,166,0.15)");
+        artShape([4 + look, -8, 8 + look, 0, 4 + look, 8, look, 0, 4 + look, -8], ink);
+        if (charge) {
+            for (let i = 0; i < 10; i++) {
+                const k = (t * 2 + i / 10) % 1, a = i * 2.4;
+                artOrb(52 + Math.cos(a) * 34 * (1 - k), Math.sin(a) * 34 * (1 - k), 3 + k * 3, "#ffffff", "rgba(251,146,60,0)");
+            }
+            artOrb(52, 0, 18 + Math.sin(t * 30) * 4, "#ffffff", "rgba(249,115,22,0)");
+        }
+    }
+    ctx.restore();
+}
+
+// Vẽ boss vào ô xem trước trong Sổ tay quái vật
+function drawCodexBoss(c, w, h, tier) {
+    const radius = tier === 9 ? 36 : 36;
+    const fake = { tier, radius, hp: 1, maxHp: 1, facingAngle: 0 };
+    const main = ctx;
+    ctx = c;
+    ctx.save();
+    ctx.translate(w / 2, h / 2 + (tier === 9 || tier === 7 ? h * 0.06 : 0));
+    const extent = tier === 6 ? 430 : tier === 9 ? 135 : 150;
+    ctx.scale(Math.min(w, h) / extent, Math.min(w, h) / extent);
+    if (tier === 6) drawNewDragon(false);
+    else if (tier === 9) drawNewSage();
+    else drawNewBoss(fake);
+    ctx.restore();
+    ctx = main;
 }
 
 const timerPeak = {};
