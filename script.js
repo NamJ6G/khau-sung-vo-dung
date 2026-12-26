@@ -8416,7 +8416,6 @@ function drawFx7Layer(dt) {
     updateHealPlus(dt);
     // Bất tử: phát hoạt ảnh một lần ngay khi vừa bật
     const godOn = activeEffects.god > 0 || activeEffects.buddhaTimer > 0;
-    if (godOn && !fx7State.god && player.alive) spawnFx7("battu", player.x, player.y + player.radius * 0.9, { scale: 1.9 });
     fx7State.god = godOn;
 
     for (let i = fx7List.length - 1; i >= 0; i--) {
@@ -15732,6 +15731,7 @@ function drawWorld() {
     drawBossDeaths();
     stoneDraw();
     if (activeEffects.god > 0 || activeEffects.buddhaTimer > 0) {
+        drawAngelWings();
         ctx.save();
         ctx.strokeStyle = "#fde047";
         ctx.lineWidth = 3;
@@ -22374,6 +22374,33 @@ setInterval(() => {
         btn.querySelector("b").textContent = left > 0 ? Math.ceil(left) : "";
     });
 }, 200);
+
+// Cánh thiên thần vẽ sau lưng khi bất tử (không có hình người)
+function drawAngelWings() {
+    const flap = Math.sin(elapsedTime * 6) * 0.18;
+    ctx.save();
+    ctx.translate(player.x, player.y - 6);
+    artOrb(0, 0, 58, "rgba(254,240,138,0.55)", "rgba(250,204,21,0)");
+    for (const side of [-1, 1]) {
+        ctx.save();
+        ctx.scale(side, 1);
+        ctx.rotate(-flap);
+        // ba lớp lông vũ: dài phía sau, ngắn phía trước
+        for (const [count, len, color] of [[7, 46, "#fbbf24"], [6, 34, "#fde68a"], [5, 22, "#ffffff"]]) {
+            for (let i = 0; i < count; i++) {
+                ctx.save();
+                ctx.translate(8 + i * 3, -4 - i * 1.5);
+                ctx.rotate(-0.55 + (i / count) * -0.2 + (count - i) * 0.2);
+                const l = len * (0.65 + 0.35 * (i / count));
+                artShape([0, -4, l * 0.6, -7, l, 0, l * 0.55, 6, 0, 4, -3, 0, 0, -4], artGrad(0, 0, l, 0, "#ffffff", color), "#b45309", 0.8);
+                ctx.restore();
+            }
+        }
+        artShape([4, -2, 14, -22, 30, -20, 18, -14, 10, 0, 6, 2, 4, -2], "#ffffff", "#f59e0b", 1);
+        ctx.restore();
+    }
+    ctx.restore();
+}
 
 const timerPeak = {};
 function drawEffectTimers() {
