@@ -8416,6 +8416,7 @@ function drawFx7Layer(dt) {
     updateHealPlus(dt);
     // Bất tử: phát hoạt ảnh một lần ngay khi vừa bật
     const godOn = activeEffects.god > 0 || activeEffects.buddhaTimer > 0;
+    if (godOn && !fx7State.god && player.alive) spawnFx7("battu", player.x, player.y + player.radius * 0.9, { scale: 1.9 });
     fx7State.god = godOn;
 
     for (let i = fx7List.length - 1; i >= 0; i--) {
