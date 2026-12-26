@@ -21928,9 +21928,14 @@ function drawNewBoss(b) {
     } else if (b.tier === 7) {
         // King: hiệp sĩ vương giả, khiên và đại kiếm
         const wave = Math.sin(t * 2.5) * 6, lift = Math.sin(t * 2) * 0.25;
+        ctx.translate(0, -18); // nâng thân lên để đôi chân dài ra
         artOrb(0, -4, 66, "rgba(250,204,21,0.45)", "rgba(120,53,15,0)");
         artShape([-18, -16, -38, 8, -40 + wave, 44, -10, 36, 8 + wave, 46, 36, 34, 20, -16, 0, -20, -18, -16], artGrad(0, -18, 0, 46, "#ef4444", "#7f1d1d", "#2a0505"), "#fbbf24", 1.5);
-        for (const s of [-1, 1]) artShape([s * 4, 18, s * 16, 18, s * 17, 42, s * 5, 43, s * 4, 18], artGrad(0, 18, 0, 43, "#fde68a", "#78350f"), ink, 2);
+        for (const s of [-1, 1]) {
+            artShape([s * 3, 20, s * 15, 20, s * 16, 56, s * 6, 57, s * 3, 20], artGrad(0, 20, 0, 57, "#fde68a", "#b45309", "#78350f"), ink, 2);
+            artShape([s * 4, 36, s * 10, 31, s * 17, 36, s * 10, 42, s * 4, 36], "#fbbf24", ink, 1.5);
+            artShape([s * 5, 54, s * 17, 53, s * 24, 62, s * 14, 65, s * 4, 63, s * 4, 58, s * 5, 54], artGrad(0, 53, 0, 65, "#a8a29e", "#292524"), ink, 2);
+        }
         artShape([-18, -12, -20, 6, -10, 24, 0, 26, 10, 24, 20, 6, 18, -12, 0, -18, -18, -12], artGrad(-20, -18, 20, 26, "#fffbe0", "#f59e0b", "#78350f"), ink, 2);
         artShape([0, -8, 7, 2, 0, 14, -7, 2, 0, -8], "#2563eb", "#fde68a", 1.5);
         ctx.save();
