@@ -1673,15 +1673,25 @@ function lnCastPhu() {
     ln.speedT = 2;
 }
 
-function lnDetonate(e) {
-    if (!e.lnMark) return;
-    e.lnMark = false;
-    const near = enemies.concat(bosses).filter((o) => o !== e && !o.dead && Math.hypot(o.x - e.x, o.y - e.y) <= 100);
-    ln.rings.push({ x: e.x, y: e.y, r: 100, t: 0, color: "#fbbf24" });
-    lnHit(e, computePlayerDamage(2));
-    for (const o of near) {
-        lnHit(o, computePlayerDamage(2));
-        if (o.lnMark) lnDetonate(o); else o.lnMark = true;
+function lnDetonate(first) {
+    if (!first.lnMark) return;
+    const queue = [first];
+    const done = new Set(queue);
+    const all = enemies.concat(bosses);
+    for (let i = 0; i < queue.length; i++) {
+        const e = queue[i];
+        e.lnMark = false;
+        ln.rings.push({ x: e.x, y: e.y, r: 100, t: 0, color: "#fbbf24" });
+        lnHit(e, computePlayerDamage(2));
+        for (const o of all) {
+            if (o === e || o.dead || Math.hypot(o.x - e.x, o.y - e.y) > 100) continue;
+            lnHit(o, computePlayerDamage(2));
+            if (done.has(o)) continue;
+            if (o.lnMark) {
+                done.add(o);
+                queue.push(o);
+            } else o.lnMark = true;
+        }
     }
 }
 
@@ -6114,7 +6124,7 @@ function handleNinjaPhase2CloneHit(clone) {
 }
 
 function updateFortressAndNinjaEntities(dt) {
-    if (activeEffects.timestop > 0) return;
+    if (activeEffects.timestop > 0 && !bosses.some((b) => b.tier === 4)) return;
 
     for (let i = fortressTurrets.length - 1; i >= 0; i--) {
         const tr = fortressTurrets[i];
@@ -8104,6 +8114,25 @@ function drawPixelMap(camX, camY, viewW, viewH) {
     ctx.imageSmoothingEnabled = false;
     const D = mapArt.deco;
     const snap = (v) => Math.round(v / 3) * 3;
+    const theme = mapSelectEl ? mapSelectEl.value : "grass";
+    const soft = theme === "snow" ? ["rgba(125,165,200,0.22)", "rgba(255,255,255,0.35)"] : theme === "lava" ? ["rgba(10,0,0,0.3)", "rgba(255,110,40,0.14)"] : ["rgba(10,60,40,0.28)", "rgba(200,255,140,0.15)"];
+    for (let cy = Math.floor(camY / 420) - 1; cy <= Math.floor((camY + viewH) / 420) + 1; cy++) {
+        for (let cx = Math.floor(camX / 420) - 1; cx <= Math.floor((camX + viewW) / 420) + 1; cx++) {
+            const h = Math.imul(cx, 374761393) ^ Math.imul(cy, 668265263);
+            const x = cx * 420 + fx7Hash(h, 3) * 420, y = cy * 420 + fx7Hash(h, 4) * 420;
+            artOrb(x, y, 150 + fx7Hash(h, 5) * 130, soft[fx7Hash(h, 6) < 0.5 ? 0 : 1], "rgba(0,0,0,0)");
+        }
+    }
+    // hai lối mòn uốn lượn
+    for (let gx = snap(camX) - 30; gx < camX + viewW + 30; gx += 18) {
+        for (let k = Math.floor((camY - 200) / 900); k <= Math.floor((camY + viewH + 200) / 900); k++) {
+            const gy = k * 900 + Math.sin(gx / 260 + k) * 90 + Math.sin(gx / 97) * 22;
+            ctx.fillStyle = mc("#8a6a45");
+            ctx.fillRect(gx, snap(gy), 18, 48);
+            ctx.fillStyle = mc("#9c7a50");
+            ctx.fillRect(gx + (gx % 36 ? 3 : 9), snap(gy) + 9 + Math.abs(gx % 27), 9, 6);
+        }
+    }
     // Đốm đất (ô lớn 360px)
     const DB = 360;
     for (let cy = Math.floor(camY / DB) - 1; cy <= Math.floor((camY + viewH) / DB) + 1; cy++) {
@@ -8170,6 +8199,51 @@ function drawPixelMap(camX, camY, viewW, viewH) {
                 ctx.fillRect(x - 9, y - 18, 18, 12);
             }
         }
+    }
+    // bụi hoa, cột đá đổ, cụm pha lê
+    for (let cy = Math.floor(camY / 300) - 1; cy <= Math.floor((camY + viewH) / 300) + 1; cy++) {
+        for (let cx = Math.floor(camX / 300) - 1; cx <= Math.floor((camX + viewW) / 300) + 1; cx++) {
+            const base = Math.imul(cx, 2246822519) ^ Math.imul(cy, 3266489917);
+            const h = fx7Hash(base, 7);
+            const x = snap(cx * 300 + 40 + fx7Hash(base, 8) * 220), y = snap(cy * 300 + 40 + fx7Hash(base, 9) * 220);
+            if (h < 0.3) {
+                const col = ["#f472b6", "#fde047", "#c4b5fd", "#ffffff"][Math.floor(fx7Hash(base, 10) * 4)];
+                for (let i = 0; i < 9; i++) {
+                    const fx = x + snap((fx7Hash(base, 20 + i) - 0.5) * 84), fy = y + snap((fx7Hash(base, 40 + i) - 0.5) * 60);
+                    const sway = Math.round(Math.sin(elapsedTime * 2 + i + cx)) * 2;
+                    ctx.fillStyle = mc("#2f7d46");
+                    ctx.fillRect(fx, fy, 3, 9);
+                    ctx.fillStyle = col;
+                    ctx.fillRect(fx - 3 + sway, fy - 6, 9, 6);
+                    ctx.fillStyle = "#f59e0b";
+                    ctx.fillRect(fx + sway, fy - 3, 3, 3);
+                }
+            } else if (h < 0.42) {
+                for (const [dx, tall] of [[-36, 48], [0, 27], [36, 60]]) {
+                    ctx.fillStyle = "rgba(0,0,0,0.3)";
+                    ctx.fillRect(x + dx - 12, y - 3, 36, 12);
+                    ctx.fillStyle = "#8b93a1";
+                    ctx.fillRect(x + dx - 9, y - tall, 18, tall);
+                    ctx.fillStyle = "#c3c9d4";
+                    ctx.fillRect(x + dx - 12, y - tall - 6, 24, 9);
+                    ctx.fillRect(x + dx - 6, y - tall, 3, tall);
+                }
+            } else if (h < 0.52) {
+                artOrb(x, y - 12, 54 + Math.sin(elapsedTime * 2 + cx) * 6, "rgba(103,232,249,0.4)", "rgba(103,232,249,0)");
+                for (const [dx, tall, wd] of [[-18, 27, 12], [0, 48, 18], [18, 33, 12]]) {
+                    artShape([x + dx - wd / 2, y, x + dx - wd / 2, y - tall * 0.7, x + dx, y - tall, x + dx + wd / 2, y - tall * 0.7, x + dx + wd / 2, y], artGrad(x + dx - 9, y - tall, x + dx + 9, y, "#ecfeff", "#22d3ee", "#155e75"), "#083344", 1.5);
+                }
+            }
+        }
+    }
+    // hạt bay theo chủ đề
+    for (let i = 0; i < 46; i++) {
+        const speed = 18 + (i % 7) * 6, rise = theme === "lava" ? -1 : 1;
+        const wrap = (v, size) => ((v % size) + size) % size;
+        const px = camX + wrap(i * 197.3 + elapsedTime * speed * 0.6 - camX, viewW);
+        const py = camY + wrap(i * 131.7 + elapsedTime * speed * rise - camY, viewH);
+        ctx.fillStyle = theme === "snow" ? "#ffffff" : theme === "lava" ? (i % 2 ? "#ff9f2e" : "#fde047") : (i % 2 ? "#bbf7a0" : "#fbcfe8");
+        ctx.fillRect(px + Math.sin(elapsedTime * 2 + i) * 9, py, i % 3 ? 4 : 6, 4);
     }
     ctx.restore();
 }
@@ -10824,7 +10898,7 @@ function updateBosses(dt) {
     if (isOnline && !isRoomHost) return;
 
     for (const b of bosses) {
-        if (activeEffects.timestop > 0 && b.tier !== 9) continue;
+        if (activeEffects.timestop > 0 && b.tier !== 9 && b.tier !== 4) continue;
 
         if (b.stunTimer > 0) {
             b.stunTimer -= dt;
@@ -13416,7 +13490,10 @@ function drawDetailedBoss(b) {
     ctx.save();
     ctx.translate(b.x, b.y);
     if ([1, 2, 3, 4, 5, 7, 8].includes(b.tier)) {
-        if (!(b.tier === 4 && b.offscreen)) drawNewBoss(b);
+        if (!(b.tier === 4 && b.offscreen)) {
+            bossAnim(b);
+            drawNewBoss(b);
+        }
         ctx.restore();
         return;
     }
@@ -13865,6 +13942,7 @@ function drawDetailedBoss(b) {
         ctx.restore();
         return;
     } else if (b.tier === 9) {
+        bossAnim(b);
         drawNewSage();
         ctx.restore();
         return;
@@ -15616,6 +15694,7 @@ function drawWorld() {
     drawDashEffects();
     lnDrawFloor();
     drawGroundShards();
+    drawBossDeaths();
     if (activeEffects.god > 0 || activeEffects.buddhaTimer > 0) {
         ctx.save();
         ctx.strokeStyle = "#fde047";
@@ -17179,6 +17258,8 @@ combatState.killComboTimer = 0;
     characterCombatState.hakariGlassBreakTimer = 0;
     lnReset();
     shardUsed = 0;
+    bossFx.clear();
+    bossDeaths.length = 0;
     groundShards.length = 0;
     hakariMusic.pause();
     hakariMusic.currentTime = 0;
@@ -21520,7 +21601,9 @@ window.addEventListener("touchcancel", stopTouchLaserHold);
     const dataUri = (body) => `data:image/svg+xml,${encodeURIComponent(svg(body))}`;
     const toUrl = (body) => `url("${dataUri(body)}")`;
     // Mỗi trang bị một huy hiệu riêng: hình chính + ấn ký sinh theo tên
+    const equipCache = new Map();
     window.equipIcon = (item) => {
+        if (equipCache.has(item.name)) return equipCache.get(item.name);
         if (item.id === "myth_shard") return item.icon;
         const name = item.name || "";
         let h = 0;
@@ -21528,7 +21611,9 @@ window.addEventListener("touchcancel", stopTouchLaserHold);
         const cols = Object.values(COL).slice(0, 6);
         let rune = "";
         for (let i = 0; i < 8; i++) if ((h >> i) & 1) rune += `<circle cx="${1 + i * 3}" cy="26" r="1.2" fill="${cols[(h >> (i + 3)) % 6]}"/>`;
-        return `<img alt="" width="38" height="38" src="${dataUri((ICONS[name] || star("y")) + rune)}">`;
+        const html = `<img alt="" width="38" height="38" src="${dataUri((ICONS[name] || star("y")) + rune)}">`;
+        equipCache.set(item.name, html);
+        return html;
     };
     const pick = (card) => {
         for (const el of card.querySelectorAll("*")) {
@@ -21539,13 +21624,25 @@ window.addEventListener("touchcancel", stopTouchLaserHold);
         const hit = BY_WORD.find(([w]) => text.includes(w));
         return toUrl(hit ? hit[1] : star("w"));
     };
-    const paint = () => document.querySelectorAll(".skill-card, .shop-card, #bossRewardCards > *, #itemModalBox").forEach((c) => {
+    const paintNow = () => document.querySelectorAll(".skill-card, .shop-card, #bossRewardCards > *, #itemModalBox").forEach((c) => {
+        const text = c.textContent;
+        if (c._iconText === text && c.dataset.icon) return;
+        c._iconText = text;
         const icon = pick(c);
         if (c.style.getPropertyValue("--icon") !== icon) {
             c.style.setProperty("--icon", icon);
             c.dataset.icon = "1";
         }
     });
+    let waiting = false;
+    const paint = () => {
+        if (waiting) return;
+        waiting = true;
+        requestAnimationFrame(() => {
+            waiting = false;
+            paintNow();
+        });
+    };
     new MutationObserver(paint).observe(document.body, { childList: true, subtree: true, characterData: true });
 })();
 
@@ -21569,14 +21666,25 @@ function artGrad(x0, y0, x1, y1, ...colors) {
     colors.forEach((c, i) => g.addColorStop(i / (colors.length - 1), c));
     return g;
 }
+const orbCache = new Map();
 function artOrb(x, y, r, inner, outer) {
-    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-    g.addColorStop(0, inner);
-    g.addColorStop(1, outer);
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fill();
+    if (!(r > 0)) return;
+    const key = inner + outer;
+    let img = orbCache.get(key);
+    if (!img) {
+        img = document.createElement("canvas");
+        img.width = img.height = 128;
+        const c = img.getContext("2d");
+        const g = c.createRadialGradient(64, 64, 0, 64, 64, 64);
+        g.addColorStop(0, inner);
+        g.addColorStop(1, outer);
+        c.fillStyle = g;
+        c.beginPath();
+        c.arc(64, 64, 64, 0, Math.PI * 2);
+        c.fill();
+        orbCache.set(key, img);
+    }
+    ctx.drawImage(img, x - r, y - r, r * 2, r * 2);
 }
 
 function drawNewDragon(enraged) {
@@ -21722,19 +21830,25 @@ function drawNewBoss(b) {
     ctx.scale(b.radius / 36, b.radius / 36);
     artShape([-34, 40, 0, 52, 34, 40, 0, 32, -34, 40], "rgba(0,0,0,0.4)");
     if (b.tier === 1) {
-        // Bạo Chúa Đỏ: quỷ giáp lửa
-        artOrb(0, 0, 66 + w * 3, "rgba(239,68,68,0.55)", "rgba(127,29,29,0)");
-        mirror(() => artShape([20, -12, 66, -40 - w * 6, 62, 18, 48, 4, 40, 26, 32, 10, 20, 12], artGrad(20, 0, 66, 0, "#7f1d1d", "#f97316"), ink, 2));
-        artShape([-26, -14, -40, 20, -20, 42, 0, 34, 20, 42, 40, 20, 26, -14, 0, -26, -26, -14], artGrad(0, -26, 0, 42, "#ef4444", "#7f1d1d", "#2a0505"), ink, 2.5);
-        mirror(() => {
-            artShape([20, -16, 48, -22, 46, 6, 36, -2, 22, 0, 18, -8, 20, -16], artGrad(20, -20, 46, 6, "#52525b", "#18181b"), "#fbbf24", 1.5);
-            artOrb(44, 22 + w * 2, 11, "#fb923c", "#7f1d1d");
-        });
+        // Bạo Chúa Đỏ: người khổng lồ đỏ vung chùy
+        const step = Math.sin(t * 5) * 4, swing = Math.sin(t * 2.5) * 0.5;
+        artOrb(0, 0, 64, "rgba(239,68,68,0.45)", "rgba(127,29,29,0)");
+        for (const s of [-1, 1]) artShape([s * 6, 18, s * 22, 20, s * 20, 42 + s * step, s * 6, 44 + s * step, s * 6, 18], "#450a0a", ink, 2);
+        artShape([-28, -12, -34, 8, -16, 28, 0, 30, 16, 28, 34, 8, 28, -12, 0, -22, -28, -12], artGrad(-30, -20, 30, 30, "#f87171", "#b91c1c", "#450a0a"), ink, 2.5);
+        artShape([-18, 14, 0, 20, 18, 14, 16, 26, 0, 30, -16, 26, -18, 14], "#27272a", "#fbbf24", 1.5);
+        artShape([-30, -6, -48, 4, -44, 24 + step, -34, 26 + step, -30, 10, -26, 4, -30, -6], artGrad(-48, 0, -26, 24, "#ef4444", "#7f1d1d"), ink, 2);
+        ctx.save();
+        ctx.translate(30, -2);
+        ctx.rotate(swing - 0.3);
+        artShape([-4, -4, 10, -6, 22, 4, 18, 14, 8, 8, 0, 8, -4, -4], artGrad(0, -6, 22, 14, "#ef4444", "#7f1d1d"), ink, 2);
+        artShape([16, 8, 17, -12, 18, -30, 23, -30, 23, -12, 22, 8, 16, 8], "#78350f", ink, 1.5);
+        artShape([8, -38, 20, -56, 34, -38, 30, -26, 12, -26, 8, -32, 8, -38], artGrad(8, -56, 34, -26, "#d4d4d8", "#3f3f46"), ink, 2);
+        ctx.restore();
+        artShape([-16, -30, -20, -10, 0, -4, 20, -10, 16, -30, 0, -40, -16, -30], artGrad(0, -40, 0, -4, "#fca5a5", "#b91c1c"), ink, 2);
         horns("#3f1d0b", "#fde68a");
-        artShape([-18, -34, -22, -10, -8, 2, 0, 6, 8, 2, 22, -10, 18, -34, 0, -44, -18, -34], artGrad(0, -44, 0, 6, "#f87171", "#991b1b"), ink, 2);
-        eyes(8, -22, "rgba(253,224,71,0.95)");
-        artShape([-10, -8, 0, -3, 10, -8, 5, -1, 0, 3, -5, -1, -10, -8], ink);
-        artOrb(0, 16, 10 + w * 2, "#fff7c2", "rgba(249,115,22,0)");
+        eyes(8, -23, "rgba(253,224,71,0.95)");
+        artShape([-10, -13, 0, -9, 10, -13, 7, -8, 0, -7, -7, -8, -10, -13], "#1c0303");
+        for (const s of [-1, 1]) artShape([s * 7, -12, s * 9, -17, s * 4, -10, s * 6, -10, s * 7, -12], "#fff7ed");
     } else if (b.tier === 2) {
         // Pháp Sư Hắc Ám
         artOrb(0, -6, 68, "rgba(147,51,234,0.6)", "rgba(59,7,100,0)");
@@ -21762,29 +21876,41 @@ function drawNewBoss(b) {
         artOrb(0, 8, 9 + w * 2, "#ffffff", "rgba(34,211,238,0)");
     } else if (b.tier === 4) {
         // Pháo Đài Dị Giới
-        artOrb(0, 0, 58, "rgba(56,189,248,0.4)", "rgba(49,46,129,0)");
-        for (let i = 0; i < 8; i++) {
+        artOrb(0, 0, 66, "rgba(34,211,238,0.35)", "rgba(30,10,60,0)");
+        for (let i = 0; i < 4; i++) {
+            const a = -t * 0.5 + i * Math.PI / 2 + 0.4, x = Math.cos(a) * 56, y = Math.sin(a) * 56;
+            ctx.strokeStyle = "rgba(94,234,212," + (0.35 + 0.25 * Math.sin(t * 8 + i)) + ")";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.quadraticCurveTo(x * 0.5 - y * 0.3, y * 0.5 + x * 0.3, x, y);
+            ctx.stroke();
+            artShape([x - 8, y - 6, x + 4, y - 11, x + 9, y - 2, x + 6, y + 9, x - 5, y + 8, x - 11, y + 2, x - 8, y - 6], artGrad(x - 8, y - 9, x + 8, y + 9, "#52606d", "#111827"), ink, 1.5);
+            artOrb(x, y, 5, "#ccfbf1", "rgba(45,212,191,0)");
+        }
+        for (let i = 0; i < 4; i++) {
             ctx.save();
-            ctx.rotate(t * 0.3 + i * Math.PI / 4);
-            artShape([22, -10, 36, -9, 46, -6, 40, 0, 46, 6, 36, 9, 22, 10, 26, 0, 22, -10], artGrad(22, 0, 46, 0, "#1e293b", "#94a3b8"), ink, 1);
-            artOrb(38, 0, 4, "#67e8f9", "rgba(34,211,238,0)");
+            ctx.rotate(i * Math.PI / 2);
+            artShape([18, -26, 34, -34, 44, -44, 34, -34, 26, -18, 20, -18, 18, -26], artGrad(18, -18, 44, -44, "#374151", "#9ca3af"), ink, 1.5);
+            artShape([-22, -26, 0, -32, 22, -26, 17, -18, 0, -20, -17, -18, -22, -26], artGrad(0, -32, 0, -18, "#64748b", "#1f2937"), ink, 1.5);
+            for (const x of [-12, 0, 12]) artShape([x - 4, -29, x, -36, x + 4, -29, x, -28, x - 4, -29], "#334155", ink, 1);
             ctx.restore();
         }
-        artShape([0, -30, 8, -20, 26, -15, 24, 0, 26, 15, 8, 20, 0, 30, -8, 20, -26, 15, -24, 0, -26, -15, -8, -20, 0, -30], artGrad(-26, -30, 26, 30, "#64748b", "#1e1b4b", "#0f172a"), "#a78bfa", 1.5);
-        ctx.strokeStyle = "#67e8f9";
-        ctx.lineWidth = 1.5;
-        for (let i = 0; i < 2; i++) {
-            ctx.beginPath();
-            ctx.arc(0, 0, 14 + i * 4, t * (i ? -2 : 2), t * (i ? -2 : 2) + 4);
-            ctx.stroke();
+        artShape([-24, -24, 0, -28, 24, -24, 28, 0, 24, 24, 0, 28, -24, 24, -28, 0, -24, -24], artGrad(-24, -24, 24, 24, "#4b5563", "#1f2937", "#0b0f19"), "#5eead4", 1.5);
+        ctx.save();
+        ctx.rotate(t * 0.8);
+        artShape([0, -20, 14, -14, 20, 0, 14, 14, 0, 20, -14, 14, -20, 0, -14, -14, 0, -20], "#031b1a", "#2dd4bf", 1.5);
+        for (let i = 0; i < 3; i++) {
+            ctx.rotate(Math.PI * 2 / 3);
+            artShape([0, -3, 14, -12, 17, 4, 10, -3, 0, 3, -2, 0, 0, -3], "rgba(94,234,212,0.7)");
         }
-        artOrb(0, 0, 14 + w * 1.5, "#ffffff", "rgba(168,85,247,0.1)");
-        artShape([0, -9, 3, 0, 0, 9, -3, 0, 0, -9], ink);
+        ctx.restore();
+        artOrb(0, 0, 11 + w * 2, "#ffffff", "rgba(20,184,166,0.1)");
         if (b.hasShield) {
             ctx.strokeStyle = "rgba(103,232,249,0.85)";
             ctx.lineWidth = 2.5;
             ctx.beginPath();
-            ctx.arc(0, 0, 40 + w, 0, Math.PI * 2);
+            ctx.arc(0, 0, 46 + w, 0, Math.PI * 2);
             ctx.stroke();
         }
     } else if (b.tier === 5) {
@@ -21800,19 +21926,28 @@ function drawNewBoss(b) {
         artShape([-20, -32, 0, -36, 20, -32, 19, -25, 0, -29, -19, -25, -20, -32], "#dc2626", ink, 1);
         eyes(8, -19, "rgba(248,113,113,0.95)");
     } else if (b.tier === 7) {
-        // King: giáp vàng, đại kiếm
-        artOrb(0, -4, 70, "rgba(250,204,21,0.5)", "rgba(120,53,15,0)");
-        artShape([-22, -12, -46, 10, -44 - w * 3, 46, 0, 36, 44 + w * 3, 46, 46, 10, 22, -12, 0, -18, -22, -12], artGrad(0, -18, 0, 46, "#dc2626", "#450a0a"), "#fbbf24", 1.5);
-        artShape([34, 34, 40, -46, 46, -62, 52, -46, 46, 34, 40, 36, 34, 34], artGrad(34, 0, 52, 0, "#94a3b8", "#ffffff", "#64748b"), ink, 1.5);
-        artShape([26, 8, 43, 2, 60, 8, 43, 14, 26, 8], "#fbbf24", ink, 1.5);
-        artShape([-22, -10, -26, 14, -12, 40, 0, 34, 12, 40, 26, 14, 22, -10, 0, -16, -22, -10], artGrad(-24, -10, 24, 40, "#fff3b0", "#f59e0b", "#78350f"), ink, 2);
-        mirror(() => artShape([14, -14, 38, -24, 38, 2, 28, -4, 18, 2, 14, -4, 14, -14], artGrad(14, -24, 38, 2, "#fde68a", "#b45309"), ink, 1.5));
-        artShape([-14, -34, -16, -14, 0, -6, 16, -14, 14, -34, 0, -40, -14, -34], artGrad(0, -40, 0, -6, "#fde68a", "#92400e"), ink, 2);
-        artShape([-10, -24, 0, -21, 10, -24, 7, -17, 0, -15, -7, -17, -10, -24], ink);
-        eyes(5, -21, "rgba(254,240,138,0.95)");
-        artShape([-17, -34, -20, -46, -23, -58, -9, -47, 0, -64, 9, -47, 23, -58, 20, -46, 17, -34, 0, -39, -17, -34], artGrad(0, -64, 0, -34, "#fffbe0", "#f59e0b"), "#7c2d12", 1.5);
-        artOrb(0, -44, 4, "#ffffff", "#dc2626");
-        artOrb(0, 10, 7, "#ffffff", "#2563eb");
+        // King: hiệp sĩ vương giả, khiên và đại kiếm
+        const wave = Math.sin(t * 2.5) * 6, lift = Math.sin(t * 2) * 0.25;
+        artOrb(0, -4, 66, "rgba(250,204,21,0.45)", "rgba(120,53,15,0)");
+        artShape([-18, -16, -38, 8, -40 + wave, 44, -10, 36, 8 + wave, 46, 36, 34, 20, -16, 0, -20, -18, -16], artGrad(0, -18, 0, 46, "#ef4444", "#7f1d1d", "#2a0505"), "#fbbf24", 1.5);
+        for (const s of [-1, 1]) artShape([s * 4, 18, s * 16, 18, s * 17, 42, s * 5, 43, s * 4, 18], artGrad(0, 18, 0, 43, "#fde68a", "#78350f"), ink, 2);
+        artShape([-18, -12, -20, 6, -10, 24, 0, 26, 10, 24, 20, 6, 18, -12, 0, -18, -18, -12], artGrad(-20, -18, 20, 26, "#fffbe0", "#f59e0b", "#78350f"), ink, 2);
+        artShape([0, -8, 7, 2, 0, 14, -7, 2, 0, -8], "#2563eb", "#fde68a", 1.5);
+        ctx.save();
+        ctx.translate(26, 2);
+        ctx.rotate(0.25 + lift);
+        artShape([-3, -4, -5, -40, 0, -60, 5, -40, 3, -4, 0, -2, -3, -4], artGrad(-5, 0, 5, 0, "#64748b", "#ffffff", "#94a3b8"), ink, 1.5);
+        artShape([-13, -4, 0, -8, 13, -4, 0, 2, -13, -4], "#fbbf24", ink, 1.5);
+        artOrb(0, 6, 6, "#fde68a", "#b45309");
+        ctx.restore();
+        artShape([-40, -10, -28, -16, -16, -10, -16, 14, -28, 28, -40, 14, -40, -10], artGrad(-40, -16, -16, 28, "#fde68a", "#b91c1c", "#450a0a"), "#fbbf24", 2.5);
+        artShape([-28, -6, -24, 4, -28, 14, -32, 4, -28, -6], "#fef3c7", ink, 1);
+        mirror(() => artShape([10, -18, 30, -26, 32, -4, 22, -8, 12, -4, 10, -12, 10, -18], artGrad(10, -26, 32, -4, "#fde68a", "#92400e"), ink, 2));
+        artShape([-13, -36, -15, -16, 0, -10, 15, -16, 13, -36, 0, -44, -13, -36], artGrad(0, -44, 0, -10, "#fef3c7", "#b45309"), ink, 2);
+        artShape([-10, -28, 0, -25, 10, -28, 8, -22, 0, -20, -8, -22, -10, -28], ink);
+        eyes(5, -26, "rgba(254,240,138,0.95)");
+        artShape([-15, -37, -19, -56, -8, -47, 0, -62, 8, -47, 19, -56, 15, -37, 0, -42, -15, -37], artGrad(0, -62, 0, -37, "#fffbe0", "#f59e0b"), "#7c2d12", 1.5);
+        artOrb(0, -46, 4, "#ffffff", "#dc2626");
     } else {
         // Vũ Khí Cổ Đại: cỗ pháo cổ bằng đồng, hướng +x
         const charge = (b.ancientBeamCharge || 0) > 0;
@@ -21870,6 +22005,42 @@ function drawCodexBoss(c, w, h, tier) {
     else drawNewBoss(fake);
     ctx.restore();
     ctx = main;
+}
+
+const bossFx = new Map();
+const bossDeaths = [];
+function bossAnim(b) {
+    let a = bossFx.get(b);
+    if (!a) bossFx.set(b, (a = { born: elapsedTime, hp: b.hp, flash: -1, x: b.x, y: b.y, r: b.radius }));
+    if (b.hp < a.hp) a.flash = elapsedTime;
+    a.hp = b.hp;
+    a.x = b.x;
+    a.y = b.y;
+    const grow = Math.min(1, (elapsedTime - a.born) / 0.7);
+    const hit = Math.max(0, 1 - (elapsedTime - a.flash) / 0.15);
+    const breathe = Math.sin(elapsedTime * 3) * 0.035;
+    ctx.translate(Math.sin(elapsedTime * 80) * hit * 3, Math.sin(elapsedTime * 2.2) * 4);
+    ctx.scale((0.3 + 0.7 * grow) * (1 + breathe + hit * 0.06), (0.3 + 0.7 * grow) * (1 - breathe - hit * 0.04));
+    if (hit > 0) artOrb(0, 0, b.radius * 1.3, "rgba(255,255,255," + (hit > 0.5 ? 0.7 : 0.35) + ")", "rgba(255,255,255,0)");
+}
+function drawBossDeaths() {
+    for (const [b, a] of bossFx) {
+        if (bosses.includes(b)) continue;
+        if (b.hp <= 0) bossDeaths.push({ x: a.x, y: a.y, r: Math.max(36, a.r), t: elapsedTime });
+        bossFx.delete(b);
+    }
+    for (let i = bossDeaths.length - 1; i >= 0; i--) {
+        const d = bossDeaths[i], k = (elapsedTime - d.t) / 1.2;
+        if (k >= 1 || k < 0) {
+            bossDeaths.splice(i, 1);
+            continue;
+        }
+        artOrb(d.x, d.y, d.r * (1 + k * 2), "rgba(255,240,180," + (1 - k) + ")", "rgba(249,115,22,0)");
+        for (let j = 0; j < 40; j++) {
+            const ang = j * 2.4, dist = k * d.r * (2 + (j % 5) * 0.5);
+            artOrb(d.x + Math.cos(ang) * dist, d.y + Math.sin(ang) * dist + k * k * 40, 9 * (1 - k) + 1, "#ffffff", "rgba(251,146,60,0)");
+        }
+    }
 }
 
 const timerPeak = {};
