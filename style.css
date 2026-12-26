@@ -2432,3 +2432,15 @@ body, canvas, #gameCanvas { cursor: url("data:image/svg+xml,%3Csvg xmlns='http:/
     #supportShopModal .shop-card { min-height: 0; padding: 74px 8px 8px !important; background: linear-gradient(#2a2466 0 64px, var(--rank) 64px 67px, #15123a 67px) !important; }
     #supportShopModal .shop-card::before { top: 6px; width: 48px; height: 48px; margin-left: -24px; }
 }
+
+/* ===== BẢNG ĐÁ VÔ CỰC ===== */
+#stonePanel { position: absolute; right: 12px; bottom: 10px; z-index: 20; padding: 6px 8px; background: rgba(23,20,64,.92); border: 2px solid #ffc53d; border-radius: 12px; min-width: 250px; }
+.stone-title { font-size: 10px; font-weight: 700; color: #ffe08a; }
+.stone-row { display: flex; gap: 4px; min-height: 50px; }
+#stonePanel button { position: relative; width: 46px; height: 48px; padding: 0; background: #15123a; border: 1px solid #8b6fd0; border-radius: 8px; color: #fff; cursor: pointer; }
+#stonePanel i { display: block; width: 28px; height: 34px; margin: 0 auto; background-size: 1100% 900%; background-position: 0 0; animation: stoneSpin 1.1s steps(11) infinite; }
+@keyframes stoneSpin { to { background-position: 110% 0; } }
+#stonePanel span { display: block; font-size: 8px; line-height: 1; white-space: nowrap; }
+#stonePanel b { position: absolute; inset: 0; display: grid; place-items: center; font-size: 16px; text-shadow: 0 0 4px #000, 0 0 4px #000; }
+@media (max-height: 500px) { #stonePanel { bottom: auto; top: 110px; } }
+#toastContainer { bottom: 180px; }

@@ -2616,7 +2616,6 @@ function renderSkillChoices(excludeIds = []) {
     ACTIVE_SKILLS.forEach((s) => {
         if (isSpecialSkill(s.id)) return;
         if (s.id === "dash" && isLN()) return;
-        if (s.id === "timestop" && getActiveCharacterId() !== "gojo") return;
         if (s.gojoOnly && getActiveCharacterId() !== "gojo") return;
         if (s.characterOnly && getActiveCharacterId() !== s.characterOnly) return;
         const lvl = skillLevels[s.id] || 0;
@@ -2831,7 +2830,7 @@ function drawGroundShards() {
 }
 
 function dropShard() {
-    if (!getSpecialSkills().length || Math.random() >= 0.25) return;
+    if (!getSpecialSkills().length || Math.random() >= 0.5) return;
     const i = inventoryBag.slice(0, getMaxBagSlots()).findIndex((x) => x === null);
     if (i === -1) return showToast("Túi đầy, Mảnh Vỡ Cội Nguồn đã mất!", "#ef4444");
     inventoryBag[i] = { ...SHARD };
@@ -3335,6 +3334,14 @@ function triggerHakariDomainRoll() {
 }
 
 function useActive(id) {
+    const cdBefore = activeStates[arguments[0]]?.cooldown || 0;
+    useActiveBase.apply(null, arguments);
+    const cdState = activeStates[arguments[0]];
+    if (hasStone("mind") && cdState && cdBefore <= 0 && cdState.cooldown > 3) {
+        cdState.cooldown -= 3;
+    }
+}
+function useActiveBase(id) {
     if (activeEffects.curseSealTimer > 0) return;
 
     const lvl = getEffectiveSkillLevel(id);
@@ -3486,7 +3493,7 @@ function useActive(id) {
         }
         st.maxCooldown = st.cooldown = 50;
     } else if (id === "timestop") {
-        activeEffects.timestop = lvl === 1 ? 3 : lvl === 2 ? 6 : 10;
+        activeEffects.timestop = (lvl === 1 ? 3 : lvl === 2 ? 6 : 10) + (hasStone("time") ? 3 : 0);
         st.maxCooldown = lvl === 1 ? 18 : lvl === 2 ? 20 : 25;
         st.cooldown = st.maxCooldown;
     } else if (id === "shield") {
@@ -3589,6 +3596,9 @@ function useActive(id) {
 
 
 function computePlayerDamage(baseDamage) {
+    return baseComputeDamage(baseDamage) * powerMul();
+}
+function baseComputeDamage(baseDamage) {
     let dmg = (Number(baseDamage) || 1) * 10;
 
     // 1. Trang bị Tăng Dame (+10) & Rèn luyện Tăng Dame (+5)
@@ -3942,6 +3952,7 @@ function killEnemy(enemy) {
     if (!enemy || enemy.dead) return;
     enemy.dead = true;
     recordMonsterKill(enemy.type);
+    stoneOnKill(enemy);
     if (voidState.frenzy > 0) voidState.mult += 0.5;
     if (isLN() && ln.armorT > 0 && ++ln.kills % 3 === 0) player.hp = Math.min(player.maxHp, player.hp + 10);
     if (isLN() && enemy.lnSun) {
@@ -4195,6 +4206,7 @@ function openChest(chest) {
     }
 
     sfx.chest();
+    if (chest.tier === 3 && !isOnline && Math.random() < 0.05) giveStone();
     spawnFx7("chest" + (chest.tier || 1), chest.x, chest.y, { scale: (chest.radius * 2.2) / 26 });
     const chestLvl = skillLevels.chest || 0;
     const bonusPoints = chest.tier === 3 ? 30 : chest.tier === 2 ? 15 : 8 + chestLvl * 4;
@@ -4427,6 +4439,7 @@ function damagePlayer(amount, sourceEnemy = null, isProjectile = false) {
     sfx.playerHit();
     addFloatingText(player.x, player.y - 18, `-${remaining} HP`, "#ff4757");
 
+    if (player.hp <= 0 && stoneRevive()) return;
     if (player.hp <= 0) {
         // 3. Kiểm tra Phật tổ trường sinh (bất tử 5s & hồi đầy máu)
         if (hasEffectiveEquip("leg_buddha")) {
@@ -7505,7 +7518,7 @@ function updatePlayer(dt) {
             const hpLvl = getEffectiveSkillLevel("hollow_purple");
             if (hpLvl >= 3) voidState.repel = 5;
             hollowPurples.push({
-                dmg: hpLvl >= 3 ? 5000 : hpLvl === 2 ? 1000 : 500,
+                dmg: (hpLvl >= 3 ? 5000 : hpLvl === 2 ? 1000 : 500) * powerMul(),
                 x: player.x + Math.cos(ang) * 45,
                 y: player.y + Math.sin(ang) * 45,
                 vx: Math.cos(ang) * 340,
@@ -8917,7 +8930,27 @@ function updateActiveEntities(dt) {
 
     // 0c. Robot gom vàng (túi 250 / 1000 / 2500 vàng, tự mang về hoặc chạm để lấy)
     const goldBotLv = getEffectiveSkillLevel("gold_collector_bot");
-    if (goldBotLv > 0) {
+    if (goldBotLv >= 3) {
+        // 3 sao: robot biến mất, vàng tự bay về người chơi
+        if (goldCollectorBot) {
+            playerCoins += goldCollectorBot.gold;
+            goldCollectorBot = null;
+            if (typeof updateCoinHudUI === "function") updateCoinHudUI();
+        }
+        for (let i = groundCoins.length - 1; i >= 0; i--) {
+            const c = groundCoins[i];
+            const d = Math.hypot(player.x - c.x, player.y - c.y);
+            const step = 750 * dt;
+            if (d <= player.radius + 14 + step) {
+                playerCoins += c.value || 1;
+                groundCoins.splice(i, 1);
+                if (typeof updateCoinHudUI === "function") updateCoinHudUI();
+            } else {
+                c.x += ((player.x - c.x) / d) * step;
+                c.y += ((player.y - c.y) / d) * step;
+            }
+        }
+    } else if (goldBotLv > 0) {
         const cap = goldBotLv === 1 ? 250 : goldBotLv === 2 ? 1000 : 2500;
         const spd = goldBotLv >= 3 ? 310 : 190;
         if (!goldCollectorBot) goldCollectorBot = { x: player.x + 32, y: player.y + 32, gold: 0, capacity: cap };
@@ -8956,7 +8989,7 @@ function updateActiveEntities(dt) {
         m.timer -= dt;
         if (m.timer <= 0) {
             sfx.bossSpawn();
-            damageEnemiesInRadius(m.x, m.y, m.radius, m.damage);
+            damageEnemiesInRadius(m.x, m.y, m.radius, m.damage * powerMul());
             { const bt = meteorBlastTime(0.55); explosions.push({ x: m.x, y: m.y, radius: m.radius, timer: bt, maxTimer: bt, type: "meteor", sheet: bt > 1 }); }
             meteors.splice(i, 1);
         }
@@ -8971,7 +9004,7 @@ function updateActiveEntities(dt) {
             || bosses.some((b) => Math.hypot(b.x - lm.x, b.y - lm.y) <= b.radius + 14);
         if (triggered) {
             sfx.bossSpawn();
-            damageEnemiesInRadius(lm.x, lm.y, lm.radius, lm.damage);
+            damageEnemiesInRadius(lm.x, lm.y, lm.radius, lm.damage * powerMul());
             spawnDetailedMineExplosion(lm.x, lm.y, lm.radius);
             landmines.splice(i, 1);
         }
@@ -9436,7 +9469,7 @@ function updateAlliesAndLightning(dt) {
                     vx: Math.cos(ang) * 560,
                     vy: Math.sin(ang) * 560,
                     radius: 4,
-                    damage: computePlayerDamage(1) * techMult,
+                    damage: (computePlayerDamage(1) * techMult / powerMul()) * (hasStone("mind") ? 10 : 1),
                     bouncesLeft: isEng ? (hasInfBounce ? 999 : skillBounce) : 0,
                     infiniteBounce: isEng ? hasInfBounce : false,
                     poison: isEng ? hasEffectiveEquip("common_poison") : false,
@@ -10240,6 +10273,7 @@ function updateEnemies(dt) {
             e.slowTimer -= dt;
             spd *= 0.65;
         }
+        if (hasStone("time")) spd = Math.max(e.speed * 0.25, spd * 0.5);
         if (freezeBot && Math.hypot(e.x - freezeBot.x, e.y - freezeBot.y) <= (freezeBot.slowRadius || 210)) {
             spd *= 0.5;
         }
@@ -15695,6 +15729,7 @@ function drawWorld() {
     lnDrawFloor();
     drawGroundShards();
     drawBossDeaths();
+    stoneDraw();
     if (activeEffects.god > 0 || activeEffects.buddhaTimer > 0) {
         ctx.save();
         ctx.strokeStyle = "#fde047";
@@ -16332,7 +16367,7 @@ function drawKillStreakHUD() {
 function drawSpecialSkillHUD() {
     const list = getSpecialSkills();
     const size = 64, gap = 10;
-    const y = canvas.height - size - (isTouchDevice ? 190 : 18);
+    const y = canvas.height - size - (isTouchDevice ? 190 : 18) - (stone.owned.length ? 136 : 0);
     list.forEach((sk, i) => {
         const x = canvas.width - (isTouchDevice ? 140 : 18) - (list.length - i) * (size + gap) + gap;
         renderedSkillSlotRects.push({ x, y, w: size, h: size, skill: sk });
@@ -16978,6 +17013,7 @@ function update(dt) {
     lnUpdate(dt);
     voidUpdate(dt);
     shardUpdate();
+    stoneUpdate(dt);
     updateEnemyBullets(dt);
     updateEnemies(dt);
     updateBosses(dt);
@@ -17258,6 +17294,7 @@ combatState.killComboTimer = 0;
     characterCombatState.hakariGlassBreakTimer = 0;
     lnReset();
     shardUsed = 0;
+    stoneReset();
     bossFx.clear();
     bossDeaths.length = 0;
     groundShards.length = 0;
@@ -21057,6 +21094,7 @@ document.addEventListener("keydown", (e) => {
         { label: "❤️ Hồi Full", code: "player.hp = player.maxHp; player.energy = player.maxEnergy;" },
         { label: "✨ Hồi sinh", code: "if (!gameRunning) { gameRunning = true; gameOverScreen.classList.add('hidden'); lastTime = performance.now(); requestAnimationFrame(gameLoop); } player.alive = true; player.reviveProgress = 0; player.hp = player.maxHp; player.energy = player.maxEnergy; player.invuln = 3;" },
         { label: "💠 Mảnh Vỡ", code: "spawnShard();" },
+        { label: "💎 Đá vô cực", code: "Object.keys(STONES).forEach(giveStone);" },
         { label: "🛡️ Bất tử", code: "activeEffects.god = 999999;" },
         { label: "💀 Diệt quái", code: "enemies.slice().forEach(e => killEnemy(e));" },
         { label: "🎰 Jackpot ∞", code: "characterCombatState.hakariDomainTimer = 0; characterCombatState.hakariJackpotTimer = 999999; if (!characterCombatState.hakariJackpotBonusHp) { const bHp = Math.round(player.maxHp * 2.0); characterCombatState.hakariJackpotBonusHp = bHp; player.maxHp += bHp; } player.hp = player.maxHp; hakariMusic.currentTime = 0; hakariMusic.volume = gameSettings.hakariMusicEnabled ? Math.pow(gameSettings.hakariMusicVolume, 2) : 0; hakariMusic.play().catch(() => { window._hakariSynthFallback = true; });" }
@@ -22075,6 +22113,266 @@ function drawBossDeaths() {
         }
     }
 }
+
+/* ===== UPDATE 8: ĐÁ VÔ CỰC (chỉ chơi offline) ===== */
+const STONES = {
+    power: { name: "Sức mạnh", img: "viendasucmanh", desc: "x10 sát thương. Z: Cú đấm hủy diệt." },
+    soul: { name: "Linh hồn", img: "viendalinhhon", desc: "Diệt quái hồi 1 máu, đồng minh x2, 50% thu linh hồn. X: Binh đoàn." },
+    reality: { name: "Thực tại", img: "viendathuctai", desc: "Mỗi 5s xóa chiêu quái. C: Mưa sao băng." },
+    time: { name: "Thời gian", img: "viendathoigian", desc: "Quái chậm 50%, ngưng đọng +3s. B: Tua ngược 10s." },
+    mind: { name: "Trí tuệ", img: "viendatritue", desc: "Robot x10, giảm 3s hồi chiêu. V: Tia hủy diệt." }
+};
+const STONE_SKILL = { power: ["KeyZ", 20], soul: ["KeyX", 30], reality: ["KeyC", 45], time: ["KeyB", 60], mind: ["KeyV", 35] };
+const stone = { owned: [], on: new Set(), cd: {}, punch: null, rain: 0, rainTick: 0, meteors: [], beam: 0, beamTick: 0, wipe: 0, snaps: [], snapTick: 0, rewind: 0 };
+const hasStone = (k) => !isOnline && stone.on.has(k);
+const powerMul = () => (hasStone("power") ? 10 : 1);
+const meteorSheet = new Image();
+meteorSheet.src = "muasaobang.png";
+
+function stoneReset() {
+    Object.assign(stone, { owned: [], cd: {}, punch: null, rain: 0, meteors: [], beam: 0, wipe: 0, snaps: [], snapTick: 0, rewind: 0 });
+    stone.on.clear();
+    stonePanel();
+}
+
+function giveStone(key) {
+    const left = Object.keys(STONES).filter((k) => !stone.owned.includes(k));
+    const k = key || left[Math.floor(Math.random() * left.length)];
+    if (!STONES[k] || stone.owned.includes(k)) return;
+    stone.owned.push(k);
+    showToast(`💎 Nhận được Viên đá ${STONES[k].name}!`, "#facc15");
+    stonePanel();
+}
+
+// Bảng đá: bấm để trang bị / tháo
+function stonePanel() {
+    let el = document.getElementById("stonePanel");
+    if (!el) {
+        el = document.createElement("div");
+        el.id = "stonePanel";
+        document.getElementById("game").appendChild(el);
+        el.addEventListener("click", (e) => {
+            const k = e.target.closest("[data-stone]")?.dataset.stone;
+            if (!k) return;
+            if (stone.on.has(k)) stone.on.delete(k);
+            else if (stone.on.size < 6) stone.on.add(k);
+            stonePanel();
+        });
+    }
+    el.style.display = stone.owned.length && !isOnline ? "block" : "none";
+    const row = (title, on) => `<div class="stone-title">${title}</div><div class="stone-row">${stone.owned.filter((k) => stone.on.has(k) === on).map((k) =>
+        `<button data-stone="${k}" title="${STONES[k].name}: ${STONES[k].desc}"><i style="background-image:url(${STONES[k].img}.png)"></i><span>${on ? STONE_SKILL[k][0].slice(3) : STONES[k].name}</span><b></b></button>`).join("")}</div>`;
+    el.innerHTML = row("ĐANG TRANG BỊ", true) + row("CHƯA TRANG BỊ", false);
+}
+
+function useStone(code) {
+    const k = Object.keys(STONE_SKILL).find((x) => STONE_SKILL[x][0] === code);
+    if (!k || !hasStone(k) || !stoneReady() || stone.cd[k] > 0) return false;
+    if (k === "time" && !stoneRewind()) return true;
+    if (k === "power") stone.punch = { t: 0, x: player.x + Math.cos(player.angle) * 180, y: player.y + Math.sin(player.angle) * 180 };
+    if (k === "soul") {
+        const types = ["runner", "tank", "shooter", "ghost", "bomber", "healer"];
+        for (let i = 0; i < 20; i++) {
+            const a = i * Math.PI / 10;
+            spawnSoul({ type: types[Math.floor(Math.random() * types.length)], x: player.x + Math.cos(a) * 110, y: player.y + Math.sin(a) * 110, maxHp: 60, damage: 20, speed: 160, radius: 16 });
+        }
+    }
+    if (k === "reality") stone.rain = 10;
+    if (k === "mind") stone.beam = 10;
+    stone.cd[k] = Math.max(1, STONE_SKILL[k][1] - (hasStone("mind") ? 3 : 0));
+    return true;
+}
+const stoneReady = () => player.alive && !gamePaused;
+window.addEventListener("keydown", (e) => {
+    if (e.repeat || /INPUT|TEXTAREA/.test(e.target.tagName)) return;
+    useStone(e.code);
+});
+
+function spawnSoul(d) {
+    if (soulAllies.length >= 40) soulAllies.shift();
+    const hp = Math.max(5, Math.round((d.maxHp || 10) * 0.5));
+    soulAllies.push({ name: d.type || "Linh hồn", type: d.type || "normal", tier: d.tier || 0, x: d.x, y: d.y, hp, maxHp: hp,
+        damage: Math.max(5, Math.round((d.damage || 10) * 0.5)), speed: Math.max(150, d.speed || 150), radius: Math.min(26, d.radius || 16),
+        isBoss: false, attackTimer: 0, skillTimer: 1, spinAngle: 0, buffApplied: false });
+}
+
+function stoneOnKill(enemy) {
+    if (!hasStone("soul")) return;
+    player.hp = Math.min(player.maxHp, player.hp + 1);
+    if (Math.random() < 0.5) spawnSoul(enemy);
+}
+
+// Lưu trạng thái mỗi 0,5s để tua ngược
+function stoneSnap() {
+    const keep = (arr) => arr.map((o) => ({ o, x: o.x, y: o.y, hp: o.hp }));
+    stone.snaps.push({ x: player.x, y: player.y, hp: player.hp, energy: player.energy, foes: keep(enemies.concat(bosses)),
+        allies: [soulAllies, clones, goldenRobots, bloodRobots].map((arr) => ({ arr, list: keep(arr) })) });
+    if (stone.snaps.length > 20) stone.snaps.shift();
+}
+
+function stoneRewind() {
+    const s = stone.snaps[0];
+    if (!s) return false;
+    player.x = s.x;
+    player.y = s.y;
+    player.hp = Math.max(player.hp, s.hp, 1);
+    player.energy = s.energy;
+    for (const f of s.foes) if (!f.o.dead && f.o.hp > 0) Object.assign(f.o, { x: f.x, y: f.y, hp: f.hp });
+    for (const { arr, list } of s.allies) {
+        arr.length = 0;
+        for (const a of list) arr.push(Object.assign(a.o, { x: a.x, y: a.y, hp: a.hp, dead: false }));
+    }
+    enemyBullets.length = 0;
+    stone.snaps.length = 0;
+    stone.rewind = 1.6;
+    return true;
+}
+
+// Chết khi đang đeo đá Thời gian: tự tua ngược, đá vỡ, 500 sát thương toàn bản đồ
+function stoneRevive() {
+    if (!hasStone("time")) return false;
+    player.hp = player.maxHp;
+    stoneRewind();
+    player.invuln = 2;
+    stone.on.delete("time");
+    stone.owned = stone.owned.filter((k) => k !== "time");
+    damageEnemiesInRadius(player.x, player.y, 1e6, 500);
+    bosses.slice().forEach((b) => applyDamageToBoss(b, 500));
+    stone.rewind = 2.5;
+    showToast("⏳ Viên đá Thời gian đã vỡ và cứu bạn!", "#4ade80");
+    stonePanel();
+    return true;
+}
+
+function stoneHit(x, y, r, normal, boss) {
+    for (const e of enemies.slice()) if (!e.dead && Math.hypot(e.x - x, e.y - y) <= r + e.radius) applyDamageToEnemy(e, normal);
+    for (const b of bosses.slice()) if (Math.hypot(b.x - x, b.y - y) <= r + b.radius) applyDamageToBoss(b, boss);
+}
+
+function stoneUpdate(dt) {
+    stone.rewind = Math.max(0, stone.rewind - dt);
+    for (const k in stone.cd) stone.cd[k] = Math.max(0, stone.cd[k] - dt);
+    if (hasStone("time") && (stone.snapTick += dt) >= 0.5) {
+        stone.snapTick = 0;
+        stoneSnap();
+    }
+    const p = stone.punch;
+    if (p) {
+        const before = p.t;
+        p.t += dt;
+        if (before < 0.25 && p.t >= 0.25) stoneHit(p.x, p.y, 170, 1000 * powerMul(), 1000 * powerMul());
+        if (p.t > 0.6) stone.punch = null;
+    }
+    if (hasStone("soul")) {
+        for (const a of soulAllies.concat(clones)) {
+            if (!a.soulBuff) {
+                a.soulBuff = true;
+                a.hp *= 2;
+                a.maxHp *= 2;
+                a.damage *= 2;
+                a.speed *= 2;
+            }
+            if (a.attackTimer > 0) a.attackTimer -= dt;
+            if (a.shootTimer > 0) a.shootTimer -= dt;
+        }
+    }
+    if (hasStone("reality") && (stone.wipe += dt) >= 5) {
+        stone.wipe = 0;
+        for (const arr of [enemyBullets, enemyMeteors, fortressLasers, lightningWalls, lightningFX]) arr.length = 0;
+    }
+    if (stone.rain > 0) {
+        stone.rain -= dt;
+        if ((stone.rainTick += dt) >= 1) {
+            stone.rainTick = 0;
+            const foes = enemies.concat(bosses);
+            for (let i = 0; i < 3; i++) {
+                const f = foes[Math.floor(Math.random() * foes.length)];
+                stone.meteors.push({ t: 0, x: f ? f.x : player.x + (Math.random() - 0.5) * 700, y: f ? f.y : player.y + (Math.random() - 0.5) * 450 });
+            }
+        }
+    }
+    for (let i = stone.meteors.length - 1; i >= 0; i--) {
+        const m = stone.meteors[i], before = m.t;
+        m.t += dt;
+        if (before < 0.45 && m.t >= 0.45) stoneHit(m.x, m.y, 100, 1e7, 250);
+        if (m.t > 1.2) stone.meteors.splice(i, 1);
+    }
+    if (stone.beam > 0) {
+        stone.beam -= dt;
+        if ((stone.beamTick += dt) >= 0.05) {
+            stone.beamTick = 0;
+            const dx = Math.cos(player.angle), dy = Math.sin(player.angle);
+            const inBeam = (o) => {
+                const rx = o.x - player.x, ry = o.y - player.y;
+                return rx * dx + ry * dy > 0 && Math.abs(rx * dy - ry * dx) <= 55 + (o.radius || 14);
+            };
+            enemies.filter((e) => !e.dead && inBeam(e)).forEach((e) => applyDamageToEnemy(e, 25));
+            bosses.filter(inBeam).forEach((b) => applyDamageToBoss(b, 25));
+        }
+    }
+}
+
+function stoneDraw() {
+    if (stone.beam > 0) {
+        ctx.save();
+        ctx.translate(player.x, player.y);
+        ctx.rotate(player.angle);
+        ctx.globalCompositeOperation = "lighter";
+        for (const [h, c] of [[110, "rgba(250,204,21,0.35)"], [70, "rgba(253,224,71,0.7)"], [30, "#ffffff"]]) {
+            const hh = h + Math.sin(elapsedTime * 40) * 6;
+            ctx.fillStyle = c;
+            ctx.fillRect(20, -hh / 2, 1600, hh);
+        }
+        artOrb(24, 0, 80, "#ffffff", "rgba(250,204,21,0)");
+        ctx.restore();
+    }
+    const p = stone.punch;
+    if (p) {
+        const k = Math.min(1, p.t / 0.25);
+        ctx.save();
+        ctx.translate(p.x, p.y - (1 - k) * 260);
+        ctx.scale(2.6, 2.6);
+        artShape([-30, -20, 0, -34, 30, -20, 34, 6, 24, 26, 0, 32, -24, 26, -34, 6, -30, -20], artGrad(0, -30, 0, 30, "#e9d5ff", "#9333ea", "#3b0764"), "#1e0533", 3);
+        for (let i = -2; i < 2; i++) artShape([i * 15, 8, i * 15 + 7, 0, i * 15 + 14, 8, i * 15 + 13, 28, i * 15 + 7, 32, i * 15 + 1, 28, i * 15, 8], "#a855f7", "#1e0533", 2);
+        ctx.restore();
+        if (p.t > 0.25) artOrb(p.x, p.y, 120 + (p.t - 0.25) * 500, "rgba(216,180,254," + Math.max(0, 1 - (p.t - 0.25) * 3) + ")", "rgba(126,34,206,0)");
+    }
+    if (meteorSheet.naturalWidth) {
+        for (const m of stone.meteors) {
+            const f = Math.min(63, Math.floor(m.t / 1.2 * 64));
+            ctx.drawImage(meteorSheet, (f % 8) * 232, Math.floor(f / 8) * 172, 232, 172, m.x - 150, m.y - 165, 300, 222);
+        }
+    }
+    if (stone.rewind > 0) {
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.fillStyle = "rgba(74, 222, 128, " + 0.22 * Math.min(1, stone.rewind) + ")";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.translate(canvas.width / 2, canvas.height / 2);
+        ctx.strokeStyle = "rgba(220, 252, 231, " + Math.min(1, stone.rewind) + ")";
+        ctx.lineWidth = 6;
+        for (let i = 1; i <= 3; i++) {
+            ctx.beginPath();
+            ctx.arc(0, 0, i * 55, -stone.rewind * 9 * i, -stone.rewind * 9 * i + 4.6);
+            ctx.stroke();
+        }
+        for (const [a, len] of [[-stone.rewind * 12, 130], [-stone.rewind * 2, 85]]) {
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.lineTo(Math.cos(a) * len, Math.sin(a) * len);
+            ctx.stroke();
+        }
+        ctx.restore();
+    }
+}
+
+// Hồi chiêu hiện trên nút đá
+setInterval(() => {
+    document.querySelectorAll("#stonePanel [data-stone]").forEach((btn) => {
+        const left = stone.cd[btn.dataset.stone];
+        btn.querySelector("b").textContent = left > 0 ? Math.ceil(left) : "";
+    });
+}, 200);
 
 const timerPeak = {};
 function drawEffectTimers() {
