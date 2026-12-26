@@ -21809,7 +21809,35 @@ function drawNewSage() {
 }
 
 // Bảy boss còn lại (vẽ theo cỡ chuẩn bán kính 36 rồi phóng theo boss)
+const fortressImg = new Image();
+fortressImg.src = "phadaidigioi.png";
+
+// Pháo Đài dùng ảnh: lơ lửng, lõi nhấp nháy, hạt sáng bị hút vào
+function drawFortressImage(b) {
+    const t = elapsedTime, W = 118, H = W * fortressImg.naturalHeight / fortressImg.naturalWidth;
+    const cx = -W / 2 + W * 0.447, cy = -H / 2 + H * 0.503; // vị trí lõi trong ảnh
+    ctx.save();
+    ctx.scale(b.radius / 36, b.radius / 36);
+    ctx.drawImage(fortressImg, -W / 2, -H / 2, W, H);
+    ctx.globalCompositeOperation = "lighter";
+    artOrb(cx, cy, 13 + Math.sin(t * 4) * 3, "rgba(232,121,249,0.8)", "rgba(126,34,206,0)");
+    for (let i = 0; i < 14; i++) {
+        const k = (t * 0.6 + i / 14) % 1, a = i * 2.4 + t;
+        artOrb(cx + Math.cos(a) * 24 * (1 - k), cy + Math.sin(a) * 24 * (1 - k), 1 + 2 * k, "#f5d0fe", "rgba(168,85,247,0)");
+    }
+    ctx.globalCompositeOperation = "source-over";
+    if (b.hasShield) {
+        ctx.strokeStyle = "rgba(216,180,254,0.85)";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, 58 + Math.sin(t * 4), 0, Math.PI * 2);
+        ctx.stroke();
+    }
+    ctx.restore();
+}
+
 function drawNewBoss(b) {
+    if (b.tier === 4 && fortressImg.complete && fortressImg.naturalWidth) return drawFortressImage(b);
     const t = elapsedTime, w = Math.sin(t * 4), ink = "#0b0713";
     const eyes = (x, y, color) => {
         for (const s of [-1, 1]) {
